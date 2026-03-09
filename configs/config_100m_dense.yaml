@@ -1,0 +1,52 @@
+# NeMo config for GenomeOcean 100M Dense (Stage 1)
+# Derived from DOEJGI/GenomeOcean-100M (HF)
+name: "GenomeOcean-100M-Dense"
+
+model:
+  name: "MistralModel"
+  num_layers: 12
+  hidden_size: 768
+  ffn_hidden_size: 3072  # Matches intermediate_size
+  num_attention_heads: 8
+  num_query_groups: 8    # Matches num_key_value_heads=8 (MHA)
+  seq_length: 1024
+  max_position_embeddings: 32768 # Matches HF config
+  rotary_base: 1000000.0
+  normalization: "RMSNorm"
+  activation_func: "silu"
+  gated_linear_unit: true
+  position_embedding_type: "rope"
+  add_bias_linear: false
+  layernorm_epsilon: 1.0e-5
+  rotary_percent: 1.0
+  
+  # Vocab size from HF
+  make_vocab_size_divisible_by: 128 # MCore requirement usually
+  # vocab_size: 4096. NeMo/Megatron might require padding. 4096 is divisible by 128.
+
+  # No MoE
+  num_moe_experts: null
+
+  # Dropout settings
+  attention_dropout: 0.0
+  hidden_dropout: 0.0
+
+  # Initialization
+  init_method_std: 0.02
+  share_embeddings_and_output_weights: false
+
+  # Parallelism Strategy
+  strategy:
+    tensor_model_parallel_size: 1
+    pipeline_model_parallel_size: 1
+    expert_model_parallel_size: 1
+    pipeline_dtype: "bfloat16"
+  
+  transformer_impl: "local"
+  bias_activation_fusion: false
+
+optimizer:
+  name: "Adam"
+  lr: 3.0e-4 # Standard default
+  betas: [0.9, 0.95]
+  weight_decay: 0.1

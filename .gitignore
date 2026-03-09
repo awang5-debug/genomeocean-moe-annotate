@@ -1,0 +1,52 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Training outputs
+output/
+checkpoints/
+logs/
+*.out
+*.err
+*.log
+
+# Data
+data/
+
+# Temporary files
+*.tmp
+*.bak
+*~
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Documentation (temporary analysis files)
+OOM_*.md
+CHECKPOINT_*.md
+CHANGES_*.md
+CRITICAL_*.md
+
+# Security - Credentials and sensitive files
+.env
+.env.*
+*.pem
+*.key
+.netrc
+.secrets*
+
+# megatron library
+Megatron-LM/
+
+*.sif
