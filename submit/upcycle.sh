@@ -13,9 +13,9 @@
 #SBATCH --error=experiments/logs/upcycle_%j.err
 
 # Usage:
-#   sbatch submit_upcycle_100m.sh mcore
-#   sbatch submit_upcycle_100m.sh dropout05 0.5
-#   sbatch submit_upcycle_100m.sh noise 0.02
+#   sbatch submit/upcycle.sh mcore
+#   sbatch submit/upcycle.sh dropout05 0.5
+#   sbatch submit/upcycle.sh noise 0.02
 #
 # Arguments:
 #   $1 - Strategy name: mcore, dropout05, noise, etc.

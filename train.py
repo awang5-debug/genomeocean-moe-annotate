@@ -654,6 +654,7 @@ def main():
     parser.add_argument("--sequence-parallel", action="store_true")
 
     parser.add_argument("--limit-val-batches", type=int, default=50, help="Limit number of validation batches (0 to disable)")
+    parser.add_argument("--val-check-interval", type=int, default=None, help="Validation check interval in steps (defaults to save-interval)")
 
     parser.add_argument("--warmup-steps", type=int, default=None, help="Number of warmup steps")
     parser.add_argument("--lr", type=float, default=None,
@@ -914,7 +915,11 @@ def main():
         global_batch_size=args.global_batch_size,
         seed=42,
         tokenizer=tokenizer,
-        num_workers=4, # Reasonable default
+        num_workers=4,
+        reset_position_ids=True,
+        reset_attention_mask=True,
+        eod_mask_loss=True,
+        create_attention_mask=True,
     )
     # Setup strategy
     ddp_config = DistributedDataParallelConfig(
@@ -1068,7 +1073,7 @@ def main():
         plugins=precision_plugin,
         logger=trainer_loggers,
         log_every_n_steps=10,
-        val_check_interval=args.save_interval,
+        val_check_interval=args.val_check_interval or args.save_interval,
         limit_val_batches=args.limit_val_batches,
         callbacks=extra_callbacks,
     )

@@ -5,149 +5,27 @@ Uses the same validation split as MoE training for fair comparison.
 """
 
 import argparse
+import json
 import logging
 import os
 
 import torch
 import torch.nn.functional as F
-from omegaconf import OmegaConf
-from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from nemo.collections import llm
-from nemo.collections.llm.gpt.model.mixtral import MixtralConfig, MixtralModel
+from eval_utils import (
+    init_distributed,
+    init_parallel_state,
+    load_dense_model,
+    load_moe_model,
+    move_batch,
+    setup_dataloader,
+)
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] - %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
-
-
-def _init_distributed():
-    if not torch.distributed.is_initialized():
-        os.environ.setdefault("MASTER_ADDR", "localhost")
-        os.environ.setdefault("MASTER_PORT", "29500")
-        torch.distributed.init_process_group(backend="gloo", rank=0, world_size=1)
-
-
-def _build_mixtral_config(config_path: str, seq_length: int = 1024) -> MixtralConfig:
-    yaml_conf = OmegaConf.load(config_path)
-    model_conf = yaml_conf.model if "model" in yaml_conf else yaml_conf
-    return MixtralConfig(
-        num_layers=model_conf.num_layers,
-        hidden_size=model_conf.hidden_size,
-        ffn_hidden_size=model_conf.ffn_hidden_size,
-        num_attention_heads=model_conf.num_attention_heads,
-        num_query_groups=model_conf.num_query_groups,
-        seq_length=seq_length,
-        max_position_embeddings=model_conf.get("max_position_embeddings", 32768),
-        num_moe_experts=model_conf.get("num_moe_experts", 8),
-        moe_router_topk=model_conf.get("moe_router_topk", 2),
-        moe_router_load_balancing_type=model_conf.get("moe_router_load_balancing_type", "aux_loss"),
-        moe_aux_loss_coeff=model_conf.get("moe_aux_loss_coeff", 0.01),
-        activation_func=F.silu,
-        normalization=model_conf.get("normalization", "RMSNorm"),
-        layernorm_epsilon=model_conf.get("layernorm_epsilon", 1e-5),
-        gated_linear_unit=model_conf.get("gated_linear_unit", True),
-        position_embedding_type="rope",
-        rotary_base=model_conf.get("rotary_base", 1000000.0),
-        rotary_percent=1.0,
-        init_method_std=0.02,
-        attention_dropout=0.0,
-        hidden_dropout=0.0,
-        add_bias_linear=False,
-        share_embeddings_and_output_weights=False,
-    )
-
-
-def load_dense_model(args) -> tuple:
-    # Use model's tokenizer for vocab alignment (GenomeOcean 100M/4B share tokenizer)
-    tokenizer = AutoTokenizer.from_pretrained(
-        args.model,
-        trust_remote_code=True,
-        use_fast=True,
-    )
-    tokenizer.unique_identifiers = []
-    tokenizer.eod = getattr(tokenizer, "eos_token_id", 0)
-
-    model = AutoModelForCausalLM.from_pretrained(
-        args.model,
-        torch_dtype=torch.bfloat16,
-        device_map=args.device,
-    )
-    model.eval()
-    return model, tokenizer
-
-
-def load_moe_model(args) -> tuple:
-    from megatron.core import dist_checkpointing
-    from megatron.core.tensor_parallel.random import model_parallel_cuda_manual_seed
-
-    cfg = _build_mixtral_config(args.config, seq_length=args.seq_length)
-    model = MixtralModel(cfg, optim=None)
-    model.tokenizer = AutoTokenizer.from_pretrained(
-        args.tokenizer,
-        trust_remote_code=True,
-        use_fast=True,
-    )
-    model.tokenizer.unique_identifiers = []
-    model.tokenizer.eod = getattr(model.tokenizer, "eos_token_id", 0)
-
-    # CUDA RNG state required by VocabParallelEmbedding etc.
-    model_parallel_cuda_manual_seed(seed=42, inference_rng_tracker=True)
-    model.configure_model()
-
-    mc_model = model
-    while hasattr(mc_model, "module"):
-        mc_model = mc_model.module
-
-    if not hasattr(mc_model, "sharded_state_dict"):
-        raise RuntimeError("Model has no sharded_state_dict (not Megatron-backed)")
-
-    ckpt_path = args.checkpoint
-    # NeMo checkpoints (step-step=*) store .distcp in weights/; Megatron/upcycle use root
-    weights_sub = os.path.join(ckpt_path, "weights")
-    if os.path.isdir(weights_sub) and any(
-        f.endswith(".distcp") for f in os.listdir(weights_sub)
-    ):
-        ckpt_path = weights_sub
-    logging.info("Loading MoE checkpoint from %s", ckpt_path)
-
-    # NeMo/Lightning training outputs (outputs/.../step-step=*-last/) use "module." prefix;
-    # upcycle/control (checkpoints/.../iter_0000001) use no prefix. Try the right one first.
-    param_map = dict(mc_model.named_parameters())
-    buf_map = dict(mc_model.named_buffers())
-    is_upcycle_style = "iter_0000001" in args.checkpoint or "upcycled" in args.checkpoint
-    prefix_order = ("", "module.") if is_upcycle_style else ("module.", "")
-
-    for prefix in prefix_order:
-        sharded_state_dict = mc_model.sharded_state_dict(prefix=prefix)
-        try:
-            loaded_sd = dist_checkpointing.load(sharded_state_dict, ckpt_path)
-            break
-        except Exception as e:
-            if (prefix == "module." and is_upcycle_style) or (prefix == "" and not is_upcycle_style):
-                logging.info(
-                    "Load failed, retrying with %s prefix",
-                    "module." if prefix == "" else "no",
-                )
-                continue
-            raise
-
-    def strip_prefix(k: str) -> str:
-        return k[len(prefix) :] if prefix and k.startswith(prefix) else k
-
-    with torch.no_grad():
-        for key, tensor in loaded_sd.items():
-            model_key = strip_prefix(key)
-            if model_key in param_map and param_map[model_key].shape == tensor.shape:
-                param_map[model_key].copy_(tensor)
-            elif model_key in buf_map and buf_map[model_key].shape == tensor.shape:
-                buf_map[model_key].copy_(tensor)
-    del loaded_sd
-
-    model = model.cuda().eval()
-    return model, model.tokenizer
 
 
 def compute_loss_dense(model, batch, tokenizer, device):
@@ -197,7 +75,7 @@ def compute_loss_dense(model, batch, tokenizer, device):
             labels_flat = labels_flat.clone()
             labels_flat[labels_flat == pad_id] = -100
 
-    return torch.nn.functional.cross_entropy(
+    return F.cross_entropy(
         logits.float(),
         labels_flat,
         ignore_index=-100,
@@ -205,22 +83,13 @@ def compute_loss_dense(model, batch, tokenizer, device):
     )
 
 
-def _move_batch_to_device(batch, device):
-    if isinstance(batch, dict):
-        return {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in batch.items()}
-    if isinstance(batch, (list, tuple)):
-        return type(batch)(v.to(device) if isinstance(v, torch.Tensor) else v for v in batch)
-    return batch.to(device) if isinstance(batch, torch.Tensor) else batch
-
-
 def compute_loss_moe(model, batch, tokenizer, device):
     """
     Compute CE loss only (exclude auxiliary loss) for fair dense vs MoE comparison.
     CE = total_loss - aux_coeff * aux_loss when both are available.
     """
-    batch = _move_batch_to_device(batch, device)
+    batch = move_batch(batch, device)
     out = model.validation_step(batch, 0)
-
 
     if not isinstance(out, dict):
         loss = out
@@ -263,7 +132,6 @@ def compute_loss_moe(model, batch, tokenizer, device):
     loss_mask = batch.get("loss_mask")
     if tokens is not None and labels is not None:
         try:
-            # NeMo/Megatron may expect batch as single arg or input_ids
             forward_kw = dict(batch) if isinstance(batch, dict) else {}
             forward_kw.setdefault("input_ids", forward_kw.get("tokens"))
             forward_out = model.forward(**{k: v for k, v in forward_kw.items() if v is not None})
@@ -285,7 +153,7 @@ def compute_loss_moe(model, batch, tokenizer, device):
                     if pad_id >= 0:
                         labels_flat = labels_flat.clone()
                         labels_flat[labels_flat == pad_id] = -100
-                return torch.nn.functional.cross_entropy(
+                return F.cross_entropy(
                     logits.float(), labels_flat, ignore_index=-100, reduction="mean"
                 )
         except Exception as e:
@@ -303,18 +171,8 @@ def compute_loss_moe(model, batch, tokenizer, device):
 
 
 def main():
-    _init_distributed()
-
-    # Megatron data builder & MoE model need parallel_state (TP=1, PP=1, EP=1)
-    from megatron.core import parallel_state
-
-    if not parallel_state.is_initialized():
-        parallel_state.initialize_model_parallel(
-            tensor_model_parallel_size=1,
-            pipeline_model_parallel_size=1,
-            virtual_pipeline_model_parallel_size=None,
-            expert_model_parallel_size=1,
-        )
+    init_distributed()
+    init_parallel_state()
 
     parser = argparse.ArgumentParser(description="Evaluate val_loss (dense or MoE)")
     parser.add_argument(
@@ -333,6 +191,7 @@ def main():
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--limit-batches", type=int, default=20)
     parser.add_argument("--device", type=str, default="cuda")
+    parser.add_argument("--output-json", type=str, default=None, help="Path to write JSON results")
     args = parser.parse_args()
 
     if args.model_type == "moe":
@@ -348,31 +207,11 @@ def main():
     device = next(model.parameters()).device
 
     logging.info("Setting up data from: %s", args.data_path)
-    # global_batch_size=64 matches training; cache hit avoids OOM on index build
-    data = llm.PreTrainingDataModule(
-        paths={"train": [args.data_path], "validation": [args.data_path], "test": [args.data_path]},
-        seq_length=args.seq_length,
-        micro_batch_size=args.batch_size,
-        global_batch_size=64,
-        seed=42,
-        tokenizer=tokenizer,
-        num_workers=0,
-    )
-    # PreTrainingDataModule requires trainer for setup(). Use training-compatible
-    # params so we reuse cached GPTDataset indices (avoids OOM rebuilding from 1B seqs).
-    class _MockTrainer:
-        max_steps = 10000
-        val_check_interval = 2000
-        limit_val_batches = 10  # Must match training for cache hit
-        limit_test_batches = 20
-        global_step = 0
-
-    data.trainer = _MockTrainer()
-    data.setup("validate")
-    val_loader = data.val_dataloader()
+    val_loader = setup_dataloader(args, tokenizer)
 
     total_loss = 0.0
     num_batches = 0
+    per_batch_losses = []
 
     with torch.no_grad():
         for i, batch in enumerate(val_loader):
@@ -384,6 +223,7 @@ def main():
             if isinstance(loss, torch.Tensor) and loss.numel() > 1:
                 loss = loss.mean()
             loss_val = loss.item() if hasattr(loss, "item") else float(loss)
+            per_batch_losses.append(loss_val)
             total_loss += loss_val
             num_batches += 1
             logging.info("  batch %d loss=%.4f", i, loss_val)
@@ -401,6 +241,21 @@ def main():
         avg_loss,
     )
     logging.info("=" * 50)
+
+    if args.output_json:
+        os.makedirs(os.path.dirname(args.output_json) or ".", exist_ok=True)
+        result = {
+            "model_type": args.model_type,
+            "model_name": args.model if args.model_type == "dense" else os.path.basename(os.path.dirname(args.checkpoint or "")),
+            "val_loss": avg_loss,
+            "per_batch_losses": per_batch_losses,
+            "num_batches": num_batches,
+            "checkpoint": args.checkpoint or args.model,
+            "config": args.config,
+        }
+        with open(args.output_json, "w") as f:
+            json.dump(result, f, indent=2)
+        logging.info("Results written to %s", args.output_json)
 
 
 if __name__ == "__main__":

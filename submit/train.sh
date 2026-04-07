@@ -1,26 +1,26 @@
 #!/bin/bash
 #SBATCH --job-name=train_moe
 #SBATCH --account=pc_jgiga
-#SBATCH --partition=es1
-#SBATCH --qos=es_normal
+#SBATCH --partition=es2
+#SBATCH --qos=es2_normal
 #SBATCH --nodes=1
-#SBATCH --ntasks-per-node=2
+#SBATCH --ntasks-per-node=4
 #SBATCH --cpus-per-task=14
-#SBATCH --gres=gpu:A40:2
+#SBATCH --gres=gpu:H200:4
 #SBATCH --time=72:00:00
-#SBATCH --output=experiments/logs/%x_%j.out
-#SBATCH --error=experiments/logs/%x_%j.err
+#SBATCH --output=experiments/logs/pilot3/training/%x_%j.out
+#SBATCH --error=experiments/logs/pilot3/training/%x_%j.err
 
 # Usage:
-#   sbatch submit_train.sh noise               # train from noise-upcycled ckpt (lr=5e-5)
-#   sbatch submit_train.sh dropout05           # train from dropout-upcycled ckpt
-#   sbatch submit_train.sh scratch             # MoE from scratch (lr from config)
-#   sbatch submit_train.sh dense_active        # Dense baseline (active-param matched), from scratch
-#   sbatch submit_train.sh noise resume        # resume a noise training run
+#   sbatch submit/train.sh noise               # train from noise-upcycled ckpt (lr=5e-5)
+#   sbatch submit/train.sh dropout05           # train from dropout-upcycled ckpt
+#   sbatch submit/train.sh scratch             # MoE from scratch (lr from config)
+#   sbatch submit/train.sh dense_active        # Dense baseline (active-param matched), from scratch
+#   sbatch submit/train.sh noise resume        # resume a noise training run
 #
-# Chinchilla (single schedule for full runs): 20 tokens/param, 218K steps.
-RESEARCH_MAX_STEPS=218000
-RESEARCH_WARMUP_STEPS=10000
+# 50K steps × 1M tokens/step = 52B tokens
+RESEARCH_MAX_STEPS=50000
+RESEARCH_WARMUP_STEPS=2000
 
 STRATEGY=${1:-noise}
 PHASE=${2:-}              # "" | resume
@@ -96,7 +96,7 @@ mkdir -p "$APPTAINER_CACHEDIR"
 mkdir -p "$(dirname $SAVE_DIR)"
 mkdir -p experiments/logs
 
-PILOT="pilot1_${STRATEGY}"
+PILOT="pilot3_${STRATEGY}"
 
 if [ "$PHASE" = "resume" ]; then
     CKPT_ARG="--resume"
@@ -127,11 +127,13 @@ export MASTER_PORT=$((29500 + SLURM_JOB_ID % 1000))
 export APPTAINERENV_MASTER_PORT="$MASTER_PORT"
 echo "MASTER_PORT: $MASTER_PORT"
 
-# Lower LR for upcycled models to prevent catastrophic forgetting
-LR_ARG=""
-if [ "$STRATEGY" != "scratch" ] && [ "$STRATEGY" != "dense_active" ]; then
+# LR: match original GO paper (4e-4) for from-scratch, lower (5e-5) for upcycled
+if [ "$STRATEGY" = "scratch" ] || [ "$STRATEGY" = "dense_active" ]; then
+    LR_ARG="--lr 4e-4"
+    echo "Learning rate: 4e-4 (from-scratch, matching GO paper)"
+else
     LR_ARG="--lr 5e-5"
-    echo "Learning rate override: 5e-5 (upcycled model)"
+    echo "Learning rate: 5e-5 (upcycled, prevent catastrophic forgetting)"
 fi
 
 # Training arguments
@@ -148,12 +150,13 @@ srun apptainer exec --nv \
         $LR_ARG \
         --save-dir "$SAVE_DIR" \
         --num-nodes 1 \
-        --devices 2 \
+        --devices 4 \
         --max-steps $MAX_STEPS \
-        --save-interval 2000 \
+        --save-interval 1000 \
+        --val-check-interval 500 \
         --warmup-steps $RESEARCH_WARMUP_STEPS \
-        --global-batch-size 64 \
-        --micro-batch-size 32 \
+        --global-batch-size 1024 \
+        --micro-batch-size 128 \
         --tensor-parallel 1 \
         --pipeline-parallel 1 \
         --expert-parallel 1 \

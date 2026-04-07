@@ -5,6 +5,7 @@ Runs forward on validation batches and collects which experts are selected.
 """
 
 import argparse
+import json
 import logging
 import os
 
@@ -24,8 +25,9 @@ logging.basicConfig(
 
 def _init_distributed():
     if not torch.distributed.is_initialized():
-        os.environ.setdefault("MASTER_ADDR", "localhost")
-        os.environ.setdefault("MASTER_PORT", "29500")
+        os.environ["MASTER_ADDR"] = "localhost"
+        port = 29500 + int(os.environ.get("SLURM_JOB_ID", 0)) % 1000
+        os.environ["MASTER_PORT"] = str(port)
         torch.distributed.init_process_group(backend="gloo", rank=0, world_size=1)
 
 
@@ -46,6 +48,7 @@ def _build_mixtral_config(config_path: str, seq_length: int = 1024) -> MixtralCo
         moe_router_topk=model_conf.get("moe_router_topk", 2),
         moe_router_load_balancing_type=model_conf.get("moe_router_load_balancing_type", "aux_loss"),
         moe_aux_loss_coeff=model_conf.get("moe_aux_loss_coeff", 0.01),
+        moe_router_pre_softmax=model_conf.get("moe_router_pre_softmax", model_conf.get("moe_router_topk", 2) == 1),
         activation_func=F.silu,
         normalization=model_conf.get("normalization", "RMSNorm"),
         layernorm_epsilon=model_conf.get("layernorm_epsilon", 1e-5),
@@ -110,27 +113,46 @@ def load_moe_model(args) -> tuple:
 
 
 def _compute_aux_loss_from_probs_routing(probs: torch.Tensor, routing_map: torch.Tensor, num_experts: int) -> float:
-    """Compute load-balance aux loss from router output. L_aux = N * sum_i (f_i * P_i)."""
+    """Compute Switch Transformer load-balance aux loss: L_aux = N * sum_i (f_i * P_i).
+
+    f_i = fraction of tokens routed to expert i
+    P_i = mean router probability for expert i over ALL tokens
+
+    For perfect balance: f_i = 1/N, P_i = 1/N => L_aux = 1.0 (minimum).
+    """
     try:
-        if probs.shape != routing_map.shape:
-            return 0.0
         with torch.no_grad():
-            probs = probs.float().flatten(0, -2)  # [N, top_k]
-            routing_map = routing_map.to(torch.long).flatten(0, -2)  # [N, top_k]
-            n = probs.shape[0] * probs.shape[1]
-            if n == 0:
-                return 0.0
-            # P_i = mean router prob for expert i (over tokens that selected it)
-            # f_i = fraction of (token, slot) assignments to expert i
-            f = torch.zeros(num_experts, device=probs.device, dtype=torch.float32)
-            p_mean = torch.zeros(num_experts, device=probs.device, dtype=torch.float32)
-            for i in range(num_experts):
-                mask = routing_map == i
-                cnt = mask.sum().item()
-                f[i] = cnt / n
-                if cnt > 0:
-                    p_mean[i] = probs[mask].sum().item() / cnt
-            return (num_experts * (f * p_mean).sum()).item()
+            probs = probs.float()
+            # Case: boolean routing_map [tokens, experts] — Megatron-Core format
+            if routing_map.dtype == torch.bool and routing_map.shape == probs.shape:
+                num_tokens = probs.shape[0]
+                if num_tokens == 0:
+                    return 0.0
+                # f_i = fraction of tokens dispatched to expert i
+                f = routing_map.float().sum(dim=0) / num_tokens  # [experts]
+                # P_i = mean probability assigned to expert i across ALL tokens
+                p_mean = probs.mean(dim=0)  # [experts]
+                return (num_experts * (f * p_mean).sum()).item()
+
+            # Case: index routing_map [tokens, top_k] with expert indices
+            if probs.shape == routing_map.shape:
+                routing_map = routing_map.to(torch.long)
+                num_tokens = probs.shape[0]
+                if num_tokens == 0:
+                    return 0.0
+                f = torch.zeros(num_experts, device=probs.device, dtype=torch.float32)
+                p_mean = torch.zeros(num_experts, device=probs.device, dtype=torch.float32)
+                n_slots = probs.shape[0] * probs.shape[1]
+                flat_map = routing_map.flatten()
+                for i in range(num_experts):
+                    mask = flat_map == i
+                    f[i] = mask.sum().item() / n_slots
+                # P_i should be over ALL tokens — but we only have top-k probs here,
+                # so this is an approximation
+                p_mean = probs.mean(dim=0) if probs.shape[-1] == num_experts else torch.zeros(num_experts)
+                return (num_experts * (f * p_mean).sum()).item()
+
+            return 0.0
     except Exception:
         return 0.0
 
@@ -144,22 +166,56 @@ def collect_expert_stats(model, dataloader, num_batches: int, device):
     expert_counts = torch.zeros(num_layers, num_experts, device=device)
     aux_losses_per_batch = []
 
-    captured = {"counts": expert_counts, "aux_list": aux_losses_per_batch}
+    captured = {"counts": expert_counts, "aux_list": aux_losses_per_batch, "logged_format": False}
 
     def make_router_hook(layer_idx):
         def hook(module, inp, outp):
-            # Megatron TopKRouter.forward returns (probs, routing_map)
+            # Log the output format once for debugging
+            if not captured["logged_format"]:
+                captured["logged_format"] = True
+                if isinstance(outp, tuple):
+                    fmt = [(type(x).__name__, getattr(x, "shape", None), getattr(x, "dtype", None)) for x in outp]
+                    logging.info("Router output format (layer %d): tuple of %d: %s", layer_idx, len(outp), fmt)
+                else:
+                    logging.info("Router output format (layer %d): %s shape=%s dtype=%s",
+                                 layer_idx, type(outp).__name__,
+                                 getattr(outp, "shape", None), getattr(outp, "dtype", None))
+
             if isinstance(outp, tuple) and len(outp) >= 2:
                 probs, routing_map = outp[0], outp[1]
                 if isinstance(probs, torch.Tensor) and isinstance(routing_map, torch.Tensor):
+                    # Case 1: routing_map contains integer expert indices
                     if routing_map.dtype in (torch.long, torch.int32, torch.int64):
                         idx = routing_map.flatten()
                         for i in idx.cpu().tolist():
                             if 0 <= i < num_experts:
                                 captured["counts"][layer_idx, i] += 1
+                    # Case 2: routing_map is a bool or float binary map [tokens, experts]
+                    elif routing_map.dtype in (torch.bool, torch.float32, torch.float16, torch.bfloat16):
+                        # Binary routing map: 1.0 where expert is selected
+                        if routing_map.dim() == 2 and routing_map.shape[-1] == num_experts:
+                            selected = routing_map.bool()
+                            for e in range(num_experts):
+                                captured["counts"][layer_idx, e] += selected[:, e].sum().item()
+                        # Could also be [tokens, top_k] with float expert indices
+                        elif routing_map.dim() == 2 and routing_map.shape[-1] == top_k:
+                            idx = routing_map.long().flatten()
+                            for i in idx.cpu().tolist():
+                                if 0 <= i < num_experts:
+                                    captured["counts"][layer_idx, i] += 1
+
                     aux = _compute_aux_loss_from_probs_routing(probs, routing_map, num_experts)
                     if aux > 0:
                         captured["aux_list"].append(aux)
+
+            # Case 3: single tensor output — try to extract top-k indices from input logits
+            elif isinstance(outp, torch.Tensor) and outp.dim() == 2 and outp.shape[-1] == num_experts:
+                # Router logits [tokens, num_experts] — take top-k
+                _, top_idx = outp.topk(top_k, dim=-1)
+                idx = top_idx.flatten()
+                for i in idx.cpu().tolist():
+                    if 0 <= i < num_experts:
+                        captured["counts"][layer_idx, i] += 1
 
         return hook
 
@@ -256,6 +312,7 @@ def main():
     parser.add_argument("--seq-length", type=int, default=1024)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--num-batches", type=int, default=20)
+    parser.add_argument("--output-json", type=str, default=None, help="Path to write JSON results")
     args = parser.parse_args()
 
     logging.info("Loading MoE model from %s", args.checkpoint)
@@ -325,7 +382,7 @@ def main():
     if aux_list:
         avg_aux = sum(aux_list) / len(aux_list)
         print(f"\nAuxiliary (load balance) loss avg: {avg_aux:.4f}")
-        print("  -> Lower = more balanced. Typical range 0.01-0.1.")
+        print("  -> Minimum = 1.0 (perfect balance). Higher = more imbalanced.")
     else:
         print("\n(No aux_loss in validation_step output - check NeMo/Megatron format)")
 
@@ -364,6 +421,40 @@ def main():
     if not found:
         print("  (Router module not found in expected path)")
     print("=" * 60)
+
+    if args.output_json:
+        os.makedirs(os.path.dirname(args.output_json), exist_ok=True)
+        # Build router weight norms data
+        router_norms = {}
+        mc2 = model.module if hasattr(model, "module") else model
+        for i, layer in enumerate(mc2.decoder.layers):
+            if hasattr(layer, "mlp") and hasattr(layer.mlp, "router"):
+                w = layer.mlp.router.weight.data
+                norms = w.norm(dim=1).cpu().tolist()
+                router_norms[str(i)] = {
+                    "norms": norms,
+                    "min": min(norms),
+                    "max": max(norms),
+                    "std": float(torch.tensor(norms).std().item()),
+                }
+        result = {
+            "model_name": os.path.basename(os.path.dirname(args.checkpoint or "")),
+            "num_layers": num_layers,
+            "num_experts": num_experts,
+            "top_k": top_k,
+            "expert_counts": expert_counts.tolist(),
+            "global_pct": (100 * expert_counts.sum(0) / expert_counts.sum()).tolist() if expert_counts.sum() > 0 else [],
+            "imbalance_ratio": float(imbalance) if total_sel > 0 else None,
+            "avg_aux_loss": float(sum(aux_list) / len(aux_list)) if aux_list else None,
+            "router_weight_norms": router_norms,
+            "total_params_M": float(total_M),
+            "active_params_M": float(active_M),
+            "checkpoint": args.checkpoint,
+            "config": args.config,
+        }
+        with open(args.output_json, "w") as f:
+            json.dump(result, f, indent=2)
+        logging.info("Results written to %s", args.output_json)
 
 
 if __name__ == "__main__":
