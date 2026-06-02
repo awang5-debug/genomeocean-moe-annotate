@@ -17,25 +17,19 @@ DATA_PATH="/global/scratch/users/junhohong2028/data_1024/forward/genome_1024"
 CONTAINER_IMAGE="$REPO_DIR/nemo_25.09.sif"
 
 # Pilot selection: PILOT=pilot2 bash submit/eval_all.sh ...
-PILOT=${PILOT:-pilot1}
+PILOT=${PILOT:-main}
 
 # Find latest checkpoint for a given pilot/strategy
-latest_ckpt() {
-    ls -d "$SCRATCH_DIR/outputs/${PILOT}_${1}/stage1"/step-step=* 2>/dev/null \
-        | grep -v 'last' | sort -t= -k3 -n | tail -1
-}
+source "$REPO_DIR/submit/lib/checkpoints.sh"
 
-CKPT_DENSE_ACTIVE=$(latest_ckpt dense_active)
 CKPT_UPCYCLED=$(latest_ckpt dropout05)
 CKPT_SCRATCH=$(latest_ckpt scratch)
 
 echo "Using PILOT=$PILOT"
-echo "  Dense-active ckpt: $CKPT_DENSE_ACTIVE"
 echo "  Upcycled ckpt:     $CKPT_UPCYCLED"
 echo "  Scratch ckpt:      $CKPT_SCRATCH"
 
 # Configs
-CONFIG_DENSE_ACTIVE="$REPO_DIR/configs/config_100m_dense_active.yaml"
 CONFIG_MOE="$REPO_DIR/configs/config_100m_moe.yaml"
 
 # Results directories
@@ -50,22 +44,7 @@ LOG_BL_TPUT="$LOG_BASE/baselines/throughput"
 mkdir -p "$LOG_PILOT_EVAL" "$LOG_BL_VAL" "$LOG_BL_TPUT"
 
 # Environment setup (shared across all jobs)
-ENV_SETUP=$(cat <<'ENVEOF'
-export HF_HOME="SCRATCH_DIR/.cache/huggingface"
-export TRANSFORMERS_CACHE="$HF_HOME"
-export TORCH_HOME="SCRATCH_DIR/.cache/torch"
-export TMPDIR="SCRATCH_DIR/.tmp"
-export APPTAINER_TMPDIR="$TMPDIR"
-export APPTAINER_CACHEDIR="SCRATCH_DIR/.apptainer_cache"
-export APPTAINERENV_HF_HOME="$HF_HOME"
-export APPTAINERENV_TRANSFORMERS_CACHE="$HF_HOME"
-export APPTAINERENV_TORCH_HOME="$TORCH_HOME"
-export APPTAINERENV_TMPDIR="$TMPDIR"
-mkdir -p "$HF_HOME" "$TORCH_HOME" "$TMPDIR" "$APPTAINER_CACHEDIR"
-ENVEOF
-)
-# Replace SCRATCH_DIR placeholder
-ENV_SETUP="${ENV_SETUP//SCRATCH_DIR/$SCRATCH_DIR}"
+source "$REPO_DIR/submit/lib/env.sh"
 
 SRUN_PREFIX="srun apptainer exec --nv --bind /global/scratch/users/junhohong2028 --bind /global/scratch/users/zhongwang $CONTAINER_IMAGE"
 
@@ -110,17 +89,6 @@ submit_val_loss() {
             --data-path $DATA_PATH \
             --batch-size 4 --limit-batches 20 \
             --output-json $RESULTS_DIR/val_loss/dense_100m.json" \
-        "$LOG_BL_VAL"
-
-    # Dense 200M (active-param matched, uses MoE loader with 1 expert)
-    submit_job "eval_val_dense200m" \
-        "$SRUN_PREFIX python eval/eval_val_loss.py \
-            --model-type moe \
-            --checkpoint $CKPT_DENSE_ACTIVE \
-            --config $CONFIG_DENSE_ACTIVE \
-            --data-path $DATA_PATH \
-            --batch-size 4 --limit-batches 20 \
-            --output-json $RESULTS_DIR/val_loss/dense_200m.json" \
         "$LOG_BL_VAL"
 
     # MoE Upcycled (dropout)
@@ -177,17 +145,6 @@ submit_throughput() {
             --data-path $DATA_PATH \
             --batch-size 4 --num-batches 50 \
             --output-json $RESULTS_DIR/throughput/dense_100m.json" \
-        "$LOG_BL_TPUT"
-
-    # Dense 200M
-    submit_job "eval_tput_dense200m" \
-        "$SRUN_PREFIX python eval/eval_throughput.py \
-            --model-type moe \
-            --checkpoint $CKPT_DENSE_ACTIVE \
-            --config $CONFIG_DENSE_ACTIVE \
-            --data-path $DATA_PATH \
-            --batch-size 4 --num-batches 50 \
-            --output-json $RESULTS_DIR/throughput/dense_200m.json" \
         "$LOG_BL_TPUT"
 
     # MoE Upcycled

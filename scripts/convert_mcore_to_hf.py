@@ -7,7 +7,7 @@ that can be loaded with AutoModelForCausalLM without custom code.
 
 Usage:
     python scripts/convert_mcore_to_hf.py \
-        --checkpoint /path/to/pilot3_dropout05/stage1/step-step=49999 \
+        --checkpoint /path/to/main_dropout05/stage1/step-step=49999 \
         --config configs/config_100m_moe.yaml \
         --output /path/to/hf_output_dir \
         --model-name "GenomeOcean-MoE-Upcycled"
@@ -17,7 +17,6 @@ import argparse
 import gc
 import logging
 import os
-import sys
 
 import torch
 from omegaconf import OmegaConf

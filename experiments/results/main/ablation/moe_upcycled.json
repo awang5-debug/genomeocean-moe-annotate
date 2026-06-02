@@ -1,0 +1,679 @@
+{
+  "model_label": "moe_upcycled",
+  "checkpoint": "/global/scratch/users/junhohong2028/genomeocean_moe/outputs/pilot3_dropout05/stage1/step-step=49999-last",
+  "config": "/global/scratch/users/junhohong2028/genomeocean-moe/configs/config_100m_moe.yaml",
+  "seq_length": 1024,
+  "purity_threshold": 0.8,
+  "num_experts": 8,
+  "num_layers": 12,
+  "num_windows": 4324,
+  "num_tokens": 4406258,
+  "classes": [
+    "intergenic",
+    "CDS",
+    "ncRNA",
+    "tRNA",
+    "rRNA"
+  ],
+  "conditions": [
+    {
+      "name": "baseline",
+      "ablations": [],
+      "per_class_mean_ce": {
+        "intergenic": 9.383989598498115,
+        "CDS": 9.360014165654887,
+        "ncRNA": 8.712595421960456,
+        "tRNA": 5.814687728630422,
+        "rRNA": 8.592777173844635
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "is_baseline": true
+    },
+    {
+      "name": "moe_upcycled_best_intergenic_L6E7",
+      "ablations": [
+        {
+          "layer": 6,
+          "expert": 7
+        }
+      ],
+      "per_class_mean_ce": {
+        "intergenic": 9.388868902490405,
+        "CDS": 9.3625170632785,
+        "ncRNA": 8.730591422011058,
+        "tRNA": 5.872816133393921,
+        "rRNA": 8.996591055482895
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "vs_baseline": {
+        "intergenic": {
+          "baseline_mean_ce": 9.383989598498115,
+          "condition_mean_ce": 9.388868902490405,
+          "delta_mean_ce": 0.004879303992289863,
+          "delta_minus_delta_cds": 0.0023764063686773085,
+          "paired_mean_diff_per_window": 0.004432094922840032,
+          "paired_t_stat": 9.364696951722241,
+          "paired_n_windows": 4236,
+          "n_tokens_baseline": 516418,
+          "n_tokens_condition": 516418
+        },
+        "CDS": {
+          "baseline_mean_ce": 9.360014165654887,
+          "condition_mean_ce": 9.3625170632785,
+          "delta_mean_ce": 0.0025028976236125544,
+          "delta_minus_delta_cds": 0.0,
+          "paired_mean_diff_per_window": 0.002452183989227775,
+          "paired_t_stat": 13.176935085778615,
+          "paired_n_windows": 4313,
+          "n_tokens_baseline": 3850131,
+          "n_tokens_condition": 3850131
+        },
+        "ncRNA": {
+          "baseline_mean_ce": 8.712595421960456,
+          "condition_mean_ce": 8.730591422011058,
+          "delta_mean_ce": 0.017996000050601424,
+          "delta_minus_delta_cds": 0.01549310242698887,
+          "paired_mean_diff_per_window": 0.014352490370978566,
+          "paired_t_stat": 2.6930688303642643,
+          "paired_n_windows": 149,
+          "n_tokens_baseline": 4644,
+          "n_tokens_condition": 4644
+        },
+        "tRNA": {
+          "baseline_mean_ce": 5.814687728630422,
+          "condition_mean_ce": 5.872816133393921,
+          "delta_mean_ce": 0.05812840476349912,
+          "delta_minus_delta_cds": 0.055625507139886565,
+          "paired_mean_diff_per_window": 0.04543942623437557,
+          "paired_t_stat": 5.516897207566423,
+          "paired_n_windows": 155,
+          "n_tokens_baseline": 5137,
+          "n_tokens_condition": 5137
+        },
+        "rRNA": {
+          "baseline_mean_ce": 8.592777173844635,
+          "condition_mean_ce": 8.996591055482895,
+          "delta_mean_ce": 0.4038138816382606,
+          "delta_minus_delta_cds": 0.40131098401464804,
+          "paired_mean_diff_per_window": 0.5574894387544522,
+          "paired_t_stat": 6.7340094770622825,
+          "paired_n_windows": 55,
+          "n_tokens_baseline": 25628,
+          "n_tokens_condition": 25628
+        }
+      }
+    },
+    {
+      "name": "moe_upcycled_ctrl_intergenic_L6E3",
+      "ablations": [
+        {
+          "layer": 6,
+          "expert": 3
+        }
+      ],
+      "per_class_mean_ce": {
+        "intergenic": 9.378032699012076,
+        "CDS": 9.358832861649203,
+        "ncRNA": 8.717718023161863,
+        "tRNA": 5.969785125500542,
+        "rRNA": 8.604625349596324
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "vs_baseline": {
+        "intergenic": {
+          "baseline_mean_ce": 9.383989598498115,
+          "condition_mean_ce": 9.378032699012076,
+          "delta_mean_ce": -0.005956899486038836,
+          "delta_minus_delta_cds": -0.004775595480355221,
+          "paired_mean_diff_per_window": -0.005866235605090262,
+          "paired_t_stat": -6.342352187389872,
+          "paired_n_windows": 4236,
+          "n_tokens_baseline": 516418,
+          "n_tokens_condition": 516418
+        },
+        "CDS": {
+          "baseline_mean_ce": 9.360014165654887,
+          "condition_mean_ce": 9.358832861649203,
+          "delta_mean_ce": -0.0011813040056836144,
+          "delta_minus_delta_cds": 0.0,
+          "paired_mean_diff_per_window": -0.0010928614838515303,
+          "paired_t_stat": -2.0258538241117394,
+          "paired_n_windows": 4313,
+          "n_tokens_baseline": 3850131,
+          "n_tokens_condition": 3850131
+        },
+        "ncRNA": {
+          "baseline_mean_ce": 8.712595421960456,
+          "condition_mean_ce": 8.717718023161863,
+          "delta_mean_ce": 0.005122601201406951,
+          "delta_minus_delta_cds": 0.0063039052070905655,
+          "paired_mean_diff_per_window": 0.005938856810920148,
+          "paired_t_stat": 1.1018608379702204,
+          "paired_n_windows": 149,
+          "n_tokens_baseline": 4644,
+          "n_tokens_condition": 4644
+        },
+        "tRNA": {
+          "baseline_mean_ce": 5.814687728630422,
+          "condition_mean_ce": 5.969785125500542,
+          "delta_mean_ce": 0.15509739687012036,
+          "delta_minus_delta_cds": 0.15627870087580398,
+          "paired_mean_diff_per_window": 0.18133461324219222,
+          "paired_t_stat": 7.933225383288335,
+          "paired_n_windows": 155,
+          "n_tokens_baseline": 5137,
+          "n_tokens_condition": 5137
+        },
+        "rRNA": {
+          "baseline_mean_ce": 8.592777173844635,
+          "condition_mean_ce": 8.604625349596324,
+          "delta_mean_ce": 0.011848175751689283,
+          "delta_minus_delta_cds": 0.013029479757372897,
+          "paired_mean_diff_per_window": 0.006202037996083544,
+          "paired_t_stat": 1.4334244192441548,
+          "paired_n_windows": 55,
+          "n_tokens_baseline": 25628,
+          "n_tokens_condition": 25628
+        }
+      }
+    },
+    {
+      "name": "moe_upcycled_best_CDS_L9E0",
+      "ablations": [
+        {
+          "layer": 9,
+          "expert": 0
+        }
+      ],
+      "per_class_mean_ce": {
+        "intergenic": 9.412687762721008,
+        "CDS": 9.397635022195402,
+        "ncRNA": 8.736738819326535,
+        "tRNA": 5.907023293665631,
+        "rRNA": 8.636900832043674
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "vs_baseline": {
+        "intergenic": {
+          "baseline_mean_ce": 9.383989598498115,
+          "condition_mean_ce": 9.412687762721008,
+          "delta_mean_ce": 0.028698164222893396,
+          "delta_minus_delta_cds": -0.008922692317621994,
+          "paired_mean_diff_per_window": 0.024852539455295728,
+          "paired_t_stat": 33.473278682084896,
+          "paired_n_windows": 4236,
+          "n_tokens_baseline": 516418,
+          "n_tokens_condition": 516418
+        },
+        "CDS": {
+          "baseline_mean_ce": 9.360014165654887,
+          "condition_mean_ce": 9.397635022195402,
+          "delta_mean_ce": 0.03762085654051539,
+          "delta_minus_delta_cds": 0.0,
+          "paired_mean_diff_per_window": 0.03776399508894847,
+          "paired_t_stat": 81.5692922732895,
+          "paired_n_windows": 4313,
+          "n_tokens_baseline": 3850131,
+          "n_tokens_condition": 3850131
+        },
+        "ncRNA": {
+          "baseline_mean_ce": 8.712595421960456,
+          "condition_mean_ce": 8.736738819326535,
+          "delta_mean_ce": 0.02414339736607829,
+          "delta_minus_delta_cds": -0.0134774591744371,
+          "paired_mean_diff_per_window": 0.02378717746888061,
+          "paired_t_stat": 5.025219636519504,
+          "paired_n_windows": 149,
+          "n_tokens_baseline": 4644,
+          "n_tokens_condition": 4644
+        },
+        "tRNA": {
+          "baseline_mean_ce": 5.814687728630422,
+          "condition_mean_ce": 5.907023293665631,
+          "delta_mean_ce": 0.09233556503520912,
+          "delta_minus_delta_cds": 0.05471470849469373,
+          "paired_mean_diff_per_window": 0.08930449710935194,
+          "paired_t_stat": 8.30361746224241,
+          "paired_n_windows": 155,
+          "n_tokens_baseline": 5137,
+          "n_tokens_condition": 5137
+        },
+        "rRNA": {
+          "baseline_mean_ce": 8.592777173844635,
+          "condition_mean_ce": 8.636900832043674,
+          "delta_mean_ce": 0.044123658199039184,
+          "delta_minus_delta_cds": 0.0065028016585237935,
+          "paired_mean_diff_per_window": 0.03794978411515056,
+          "paired_t_stat": 6.936392776629623,
+          "paired_n_windows": 55,
+          "n_tokens_baseline": 25628,
+          "n_tokens_condition": 25628
+        }
+      }
+    },
+    {
+      "name": "moe_upcycled_ctrl_CDS_L9E6",
+      "ablations": [
+        {
+          "layer": 9,
+          "expert": 6
+        }
+      ],
+      "per_class_mean_ce": {
+        "intergenic": 9.787098554035216,
+        "CDS": 9.741241418437683,
+        "ncRNA": 9.030894772441613,
+        "tRNA": 5.98729408548317,
+        "rRNA": 9.009851762952813
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "vs_baseline": {
+        "intergenic": {
+          "baseline_mean_ce": 9.383989598498115,
+          "condition_mean_ce": 9.787098554035216,
+          "delta_mean_ce": 0.40310895553710147,
+          "delta_minus_delta_cds": 0.02188170275430501,
+          "paired_mean_diff_per_window": 0.37849219613837376,
+          "paired_t_stat": 52.61969921639028,
+          "paired_n_windows": 4236,
+          "n_tokens_baseline": 516418,
+          "n_tokens_condition": 516418
+        },
+        "CDS": {
+          "baseline_mean_ce": 9.360014165654887,
+          "condition_mean_ce": 9.741241418437683,
+          "delta_mean_ce": 0.38122725278279646,
+          "delta_minus_delta_cds": 0.0,
+          "paired_mean_diff_per_window": 0.38241868738671014,
+          "paired_t_stat": 183.14664869871194,
+          "paired_n_windows": 4313,
+          "n_tokens_baseline": 3850131,
+          "n_tokens_condition": 3850131
+        },
+        "ncRNA": {
+          "baseline_mean_ce": 8.712595421960456,
+          "condition_mean_ce": 9.030894772441613,
+          "delta_mean_ce": 0.31829935048115665,
+          "delta_minus_delta_cds": -0.0629279023016398,
+          "paired_mean_diff_per_window": 0.31907841543802684,
+          "paired_t_stat": 5.1118810747470045,
+          "paired_n_windows": 149,
+          "n_tokens_baseline": 4644,
+          "n_tokens_condition": 4644
+        },
+        "tRNA": {
+          "baseline_mean_ce": 5.814687728630422,
+          "condition_mean_ce": 5.98729408548317,
+          "delta_mean_ce": 0.17260635685274828,
+          "delta_minus_delta_cds": -0.20862089593004818,
+          "paired_mean_diff_per_window": 0.18429884059157864,
+          "paired_t_stat": 4.617105229757084,
+          "paired_n_windows": 155,
+          "n_tokens_baseline": 5137,
+          "n_tokens_condition": 5137
+        },
+        "rRNA": {
+          "baseline_mean_ce": 8.592777173844635,
+          "condition_mean_ce": 9.009851762952813,
+          "delta_mean_ce": 0.41707458910817863,
+          "delta_minus_delta_cds": 0.03584733632538217,
+          "paired_mean_diff_per_window": 0.3383923418987412,
+          "paired_t_stat": 8.211860636594558,
+          "paired_n_windows": 55,
+          "n_tokens_baseline": 25628,
+          "n_tokens_condition": 25628
+        }
+      }
+    },
+    {
+      "name": "moe_upcycled_ctrl_ncRNA_L6E4",
+      "ablations": [
+        {
+          "layer": 6,
+          "expert": 4
+        }
+      ],
+      "per_class_mean_ce": {
+        "intergenic": 9.383814206232689,
+        "CDS": 9.369039711431338,
+        "ncRNA": 8.713198134351543,
+        "tRNA": 5.842527202244912,
+        "rRNA": 8.606265683150056
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "vs_baseline": {
+        "intergenic": {
+          "baseline_mean_ce": 9.383989598498115,
+          "condition_mean_ce": 9.383814206232689,
+          "delta_mean_ce": -0.00017539226542595543,
+          "delta_minus_delta_cds": -0.009200938041876938,
+          "paired_mean_diff_per_window": -0.0003031294077125587,
+          "paired_t_stat": -0.8592171745385417,
+          "paired_n_windows": 4236,
+          "n_tokens_baseline": 516418,
+          "n_tokens_condition": 516418
+        },
+        "CDS": {
+          "baseline_mean_ce": 9.360014165654887,
+          "condition_mean_ce": 9.369039711431338,
+          "delta_mean_ce": 0.009025545776450983,
+          "delta_minus_delta_cds": 0.0,
+          "paired_mean_diff_per_window": 0.008834379431843072,
+          "paired_t_stat": 24.91167111936942,
+          "paired_n_windows": 4313,
+          "n_tokens_baseline": 3850131,
+          "n_tokens_condition": 3850131
+        },
+        "ncRNA": {
+          "baseline_mean_ce": 8.712595421960456,
+          "condition_mean_ce": 8.713198134351543,
+          "delta_mean_ce": 0.0006027123910872234,
+          "delta_minus_delta_cds": -0.00842283338536376,
+          "paired_mean_diff_per_window": -0.0003711916503639551,
+          "paired_t_stat": -0.2092050466699939,
+          "paired_n_windows": 149,
+          "n_tokens_baseline": 4644,
+          "n_tokens_condition": 4644
+        },
+        "tRNA": {
+          "baseline_mean_ce": 5.814687728630422,
+          "condition_mean_ce": 5.842527202244912,
+          "delta_mean_ce": 0.027839473614490018,
+          "delta_minus_delta_cds": 0.018813927838039035,
+          "paired_mean_diff_per_window": 0.03227013177580494,
+          "paired_t_stat": 5.058711358302143,
+          "paired_n_windows": 155,
+          "n_tokens_baseline": 5137,
+          "n_tokens_condition": 5137
+        },
+        "rRNA": {
+          "baseline_mean_ce": 8.592777173844635,
+          "condition_mean_ce": 8.606265683150056,
+          "delta_mean_ce": 0.013488509305421559,
+          "delta_minus_delta_cds": 0.004462963528970576,
+          "paired_mean_diff_per_window": 0.006515192201747528,
+          "paired_t_stat": 1.323642240626551,
+          "paired_n_windows": 55,
+          "n_tokens_baseline": 25628,
+          "n_tokens_condition": 25628
+        }
+      }
+    },
+    {
+      "name": "moe_upcycled_best_tRNA_L7E7",
+      "ablations": [
+        {
+          "layer": 7,
+          "expert": 7
+        }
+      ],
+      "per_class_mean_ce": {
+        "intergenic": 9.80297579199088,
+        "CDS": 9.79935925617627,
+        "ncRNA": 9.046309623003333,
+        "tRNA": 6.8127565467816735,
+        "rRNA": 9.144938320451795
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "vs_baseline": {
+        "intergenic": {
+          "baseline_mean_ce": 9.383989598498115,
+          "condition_mean_ce": 9.80297579199088,
+          "delta_mean_ce": 0.4189861934927652,
+          "delta_minus_delta_cds": -0.020358897028618372,
+          "paired_mean_diff_per_window": 0.39639022509261934,
+          "paired_t_stat": 55.86856151726607,
+          "paired_n_windows": 4236,
+          "n_tokens_baseline": 516418,
+          "n_tokens_condition": 516418
+        },
+        "CDS": {
+          "baseline_mean_ce": 9.360014165654887,
+          "condition_mean_ce": 9.79935925617627,
+          "delta_mean_ce": 0.4393450905213836,
+          "delta_minus_delta_cds": 0.0,
+          "paired_mean_diff_per_window": 0.44052504720626406,
+          "paired_t_stat": 139.80429009685685,
+          "paired_n_windows": 4313,
+          "n_tokens_baseline": 3850131,
+          "n_tokens_condition": 3850131
+        },
+        "ncRNA": {
+          "baseline_mean_ce": 8.712595421960456,
+          "condition_mean_ce": 9.046309623003333,
+          "delta_mean_ce": 0.3337142010428771,
+          "delta_minus_delta_cds": -0.10563088947850652,
+          "paired_mean_diff_per_window": 0.3417253089709434,
+          "paired_t_stat": 5.45311103583823,
+          "paired_n_windows": 149,
+          "n_tokens_baseline": 4644,
+          "n_tokens_condition": 4644
+        },
+        "tRNA": {
+          "baseline_mean_ce": 5.814687728630422,
+          "condition_mean_ce": 6.8127565467816735,
+          "delta_mean_ce": 0.9980688181512516,
+          "delta_minus_delta_cds": 0.558723727629868,
+          "paired_mean_diff_per_window": 0.9955070790189358,
+          "paired_t_stat": 20.954580033794908,
+          "paired_n_windows": 155,
+          "n_tokens_baseline": 5137,
+          "n_tokens_condition": 5137
+        },
+        "rRNA": {
+          "baseline_mean_ce": 8.592777173844635,
+          "condition_mean_ce": 9.144938320451795,
+          "delta_mean_ce": 0.5521611466071601,
+          "delta_minus_delta_cds": 0.1128160560857765,
+          "paired_mean_diff_per_window": 0.5010632019357169,
+          "paired_t_stat": 11.65241494869287,
+          "paired_n_windows": 55,
+          "n_tokens_baseline": 25628,
+          "n_tokens_condition": 25628
+        }
+      }
+    },
+    {
+      "name": "moe_upcycled_ctrl_tRNA_L7E3",
+      "ablations": [
+        {
+          "layer": 7,
+          "expert": 3
+        }
+      ],
+      "per_class_mean_ce": {
+        "intergenic": 9.617237385227073,
+        "CDS": 9.616323864911589,
+        "ncRNA": 8.928191240390797,
+        "tRNA": 6.005333389187974,
+        "rRNA": 8.87175525546257
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "vs_baseline": {
+        "intergenic": {
+          "baseline_mean_ce": 9.383989598498115,
+          "condition_mean_ce": 9.617237385227073,
+          "delta_mean_ce": 0.23324778672895796,
+          "delta_minus_delta_cds": -0.023061912527744255,
+          "paired_mean_diff_per_window": 0.22376912705279073,
+          "paired_t_stat": 51.464630587089,
+          "paired_n_windows": 4236,
+          "n_tokens_baseline": 516418,
+          "n_tokens_condition": 516418
+        },
+        "CDS": {
+          "baseline_mean_ce": 9.360014165654887,
+          "condition_mean_ce": 9.616323864911589,
+          "delta_mean_ce": 0.2563096992567022,
+          "delta_minus_delta_cds": 0.0,
+          "paired_mean_diff_per_window": 0.2561494351348648,
+          "paired_t_stat": 183.9064312434229,
+          "paired_n_windows": 4313,
+          "n_tokens_baseline": 3850131,
+          "n_tokens_condition": 3850131
+        },
+        "ncRNA": {
+          "baseline_mean_ce": 8.712595421960456,
+          "condition_mean_ce": 8.928191240390797,
+          "delta_mean_ce": 0.2155958184303408,
+          "delta_minus_delta_cds": -0.040713880826361404,
+          "paired_mean_diff_per_window": 0.2190819606674075,
+          "paired_t_stat": 5.590211452028679,
+          "paired_n_windows": 149,
+          "n_tokens_baseline": 4644,
+          "n_tokens_condition": 4644
+        },
+        "tRNA": {
+          "baseline_mean_ce": 5.814687728630422,
+          "condition_mean_ce": 6.005333389187974,
+          "delta_mean_ce": 0.19064566055755172,
+          "delta_minus_delta_cds": -0.0656640386991505,
+          "paired_mean_diff_per_window": 0.20679748555532274,
+          "paired_t_stat": 6.805075526098815,
+          "paired_n_windows": 155,
+          "n_tokens_baseline": 5137,
+          "n_tokens_condition": 5137
+        },
+        "rRNA": {
+          "baseline_mean_ce": 8.592777173844635,
+          "condition_mean_ce": 8.87175525546257,
+          "delta_mean_ce": 0.2789780816179359,
+          "delta_minus_delta_cds": 0.022668382361233697,
+          "paired_mean_diff_per_window": 0.2405356311257425,
+          "paired_t_stat": 9.714303580942815,
+          "paired_n_windows": 55,
+          "n_tokens_baseline": 25628,
+          "n_tokens_condition": 25628
+        }
+      }
+    },
+    {
+      "name": "moe_upcycled_ctrl_rRNA_L6E2",
+      "ablations": [
+        {
+          "layer": 6,
+          "expert": 2
+        }
+      ],
+      "per_class_mean_ce": {
+        "intergenic": 9.384061198397488,
+        "CDS": 9.36530905709058,
+        "ncRNA": 8.706336057213079,
+        "tRNA": 5.8184626405284625,
+        "rRNA": 8.601175653250932
+      },
+      "per_class_token_counts": {
+        "intergenic": 516418,
+        "CDS": 3850131,
+        "ncRNA": 4644,
+        "tRNA": 5137,
+        "rRNA": 25628
+      },
+      "vs_baseline": {
+        "intergenic": {
+          "baseline_mean_ce": 9.383989598498115,
+          "condition_mean_ce": 9.384061198397488,
+          "delta_mean_ce": 7.159989937299827e-05,
+          "delta_minus_delta_cds": -0.005223291536319508,
+          "paired_mean_diff_per_window": -0.001351923848956556,
+          "paired_t_stat": -1.6246125674886185,
+          "paired_n_windows": 4236,
+          "n_tokens_baseline": 516418,
+          "n_tokens_condition": 516418
+        },
+        "CDS": {
+          "baseline_mean_ce": 9.360014165654887,
+          "condition_mean_ce": 9.36530905709058,
+          "delta_mean_ce": 0.005294891435692506,
+          "delta_minus_delta_cds": 0.0,
+          "paired_mean_diff_per_window": 0.005256443093366227,
+          "paired_t_stat": 7.239565420667097,
+          "paired_n_windows": 4313,
+          "n_tokens_baseline": 3850131,
+          "n_tokens_condition": 3850131
+        },
+        "ncRNA": {
+          "baseline_mean_ce": 8.712595421960456,
+          "condition_mean_ce": 8.706336057213079,
+          "delta_mean_ce": -0.006259364747377205,
+          "delta_minus_delta_cds": -0.011554256183069711,
+          "paired_mean_diff_per_window": -0.0037222136043502064,
+          "paired_t_stat": -0.6810751442401429,
+          "paired_n_windows": 149,
+          "n_tokens_baseline": 4644,
+          "n_tokens_condition": 4644
+        },
+        "tRNA": {
+          "baseline_mean_ce": 5.814687728630422,
+          "condition_mean_ce": 5.8184626405284625,
+          "delta_mean_ce": 0.0037749118980405783,
+          "delta_minus_delta_cds": -0.0015199795376519276,
+          "paired_mean_diff_per_window": 0.0036871311046685696,
+          "paired_t_stat": 0.4594203492116993,
+          "paired_n_windows": 155,
+          "n_tokens_baseline": 5137,
+          "n_tokens_condition": 5137
+        },
+        "rRNA": {
+          "baseline_mean_ce": 8.592777173844635,
+          "condition_mean_ce": 8.601175653250932,
+          "delta_mean_ce": 0.008398479406297454,
+          "delta_minus_delta_cds": 0.0031035879706049485,
+          "paired_mean_diff_per_window": 0.00927899779733995,
+          "paired_t_stat": 2.4182084179547134,
+          "paired_n_windows": 55,
+          "n_tokens_baseline": 25628,
+          "n_tokens_condition": 25628
+        }
+      }
+    }
+  ]
+}

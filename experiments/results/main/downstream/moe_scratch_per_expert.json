@@ -1,0 +1,193 @@
+{
+  "model_name": "moe_scratch",
+  "model_path": "/global/scratch/users/junhohong2028/genomeocean_moe/outputs/pilot3_scratch/stage1/step-step=49999",
+  "probe_mode": "per_expert",
+  "tasks": {
+    "prom_300_all": {
+      "task": "prom_300_all",
+      "description": "Promoter detection (300bp, binary)",
+      "num_classes": 2,
+      "train_size": 47356,
+      "test_size": 5920,
+      "feature_dim": 768,
+      "embed_time_s": 413.6,
+      "probe_time_s": 52.0,
+      "mcc": 0.7797,
+      "f1": 0.8899,
+      "accuracy": 0.8899,
+      "per_expert": {
+        "0": {
+          "n_train": 1421,
+          "n_test": 169,
+          "mcc": 0.727,
+          "accuracy": 0.8639
+        },
+        "1": {
+          "n_train": 1310,
+          "n_test": 167,
+          "mcc": 0.6302,
+          "accuracy": 0.8144
+        },
+        "2": {
+          "n_train": 11046,
+          "n_test": 1388,
+          "mcc": 0.7465,
+          "accuracy": 0.8732
+        },
+        "5": {
+          "n_train": 15,
+          "n_test": 2,
+          "mcc": 0.0,
+          "accuracy": 0.5
+        },
+        "7": {
+          "n_train": 33554,
+          "n_test": 4194,
+          "mcc": 0.7992,
+          "accuracy": 0.8996
+        }
+      }
+    },
+    "splice": {
+      "task": "splice",
+      "description": "Splice site prediction (400bp, 3-class)",
+      "num_classes": 3,
+      "train_size": 36496,
+      "test_size": 4562,
+      "feature_dim": 768,
+      "embed_time_s": 316.4,
+      "probe_time_s": 157.3,
+      "mcc": 0.376,
+      "f1": 0.6384,
+      "accuracy": 0.6515,
+      "per_expert": {
+        "0": {
+          "n_train": 250,
+          "n_test": 39,
+          "mcc": -0.03,
+          "accuracy": 0.4359
+        },
+        "1": {
+          "n_train": 1465,
+          "n_test": 174,
+          "mcc": 0.3737,
+          "accuracy": 0.6149
+        },
+        "2": {
+          "n_train": 12871,
+          "n_test": 1597,
+          "mcc": 0.3827,
+          "accuracy": 0.6587
+        },
+        "5": {
+          "n_train": 17,
+          "n_test": 4,
+          "mcc": -0.5774,
+          "accuracy": 0.25
+        },
+        "6": {
+          "n_train": 945,
+          "n_test": 124,
+          "mcc": 0.2851,
+          "accuracy": 0.5806
+        },
+        "7": {
+          "n_train": 20947,
+          "n_test": 2624,
+          "mcc": 0.3832,
+          "accuracy": 0.6566
+        }
+      }
+    },
+    "H3K4me3": {
+      "task": "H3K4me3",
+      "description": "Histone mark H3K4me3 (500bp, binary)",
+      "num_classes": 2,
+      "train_size": 29439,
+      "test_size": 3680,
+      "feature_dim": 768,
+      "embed_time_s": 257.2,
+      "probe_time_s": 30.9,
+      "mcc": 0.3065,
+      "f1": 0.6546,
+      "accuracy": 0.6552,
+      "per_expert": {
+        "1": {
+          "n_train": 1665,
+          "n_test": 207,
+          "mcc": 0.2707,
+          "accuracy": 0.6425
+        },
+        "2": {
+          "n_train": 9883,
+          "n_test": 1209,
+          "mcc": 0.3384,
+          "accuracy": 0.6716
+        },
+        "6": {
+          "n_train": 2107,
+          "n_test": 282,
+          "mcc": 0.1957,
+          "accuracy": 0.5993
+        },
+        "7": {
+          "n_train": 15779,
+          "n_test": 1980,
+          "mcc": 0.3071,
+          "accuracy": 0.6545
+        }
+      }
+    },
+    "covid": {
+      "task": "covid",
+      "description": "COVID variant classification (1000bp, 9-class)",
+      "num_classes": 9,
+      "train_size": 73335,
+      "test_size": 9168,
+      "feature_dim": 768,
+      "embed_time_s": 642.7,
+      "probe_time_s": 451.3,
+      "mcc": 0.4745,
+      "f1": 0.5321,
+      "accuracy": 0.5344,
+      "per_expert": {
+        "1": {
+          "n_train": 2982,
+          "n_test": 381,
+          "mcc": 0.3011,
+          "accuracy": 0.3806
+        },
+        "2": {
+          "n_train": 17543,
+          "n_test": 2145,
+          "mcc": 0.4746,
+          "accuracy": 0.5343
+        },
+        "3": {
+          "n_train": 1812,
+          "n_test": 225,
+          "mcc": 0.2409,
+          "accuracy": 0.3289
+        },
+        "5": {
+          "n_train": 547,
+          "n_test": 72,
+          "mcc": 0.0945,
+          "accuracy": 0.1944
+        },
+        "6": {
+          "n_train": 5379,
+          "n_test": 674,
+          "mcc": 0.4036,
+          "accuracy": 0.4703
+        },
+        "7": {
+          "n_train": 45072,
+          "n_test": 5671,
+          "mcc": 0.5087,
+          "accuracy": 0.5648
+        }
+      }
+    }
+  }
+}

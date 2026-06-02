@@ -9,7 +9,6 @@ No container needed — runs on login node.
 
 Usage:
     python export_wandb_curves.py                        # pilot3 (default)
-    python export_wandb_curves.py --pilot pilot2         # pilot2 chains
     python export_wandb_curves.py --pilot pilot3 --output custom/path.json
 """
 
@@ -27,11 +26,6 @@ WANDB_DIR = Path("/global/scratch/users/junhohong2028/genomeocean_moe/outputs/wa
 
 # Resume chains: ordered list of run IDs covering the full training for each model.
 # Identified by matching output.log checkpoint paths to pilot names.
-PILOT2_RESUME_CHAINS = {
-    "dense_200m": ["b29uycsx", "o260qrc5", "5si9m3wy"],       # 0-74474, 74000-205372, 204001-217999
-    "moe_upcycled": ["up4g9pde", "gir3yldb", "i7wobuzp"],     # 0-74235, 74000-162066, 162001-217999
-    "moe_scratch": ["0qv6jj5s", "nyecgjcp"],                   # 0-73616, 72001-217999
-}
 
 PILOT3_RESUME_CHAINS = {
     "moe_upcycled": ["kl0jvrgo", "czajwjvk"],    # 0-26891, 26500-49999
@@ -39,7 +33,6 @@ PILOT3_RESUME_CHAINS = {
 }
 
 PILOT_CHAINS = {
-    "pilot2": PILOT2_RESUME_CHAINS,
     "pilot3": PILOT3_RESUME_CHAINS,
 }
 
@@ -58,15 +51,6 @@ def parse_output_log(log_path: Path) -> list[dict]:
         Training epoch 0, iteration 162001/217999 | global_batch_size: 64 | val_loss: 5.738 | lr: 1.258e-05 | consumed_samples: 10368128 | global_step: 162001 | reduced_train_loss: 5.744
     """
     history = []
-    # Pattern matches "key: value" pairs separated by " | "
-    metric_pattern = re.compile(
-        r"global_step:\s*(\d+).*?"
-        r"(?:val_loss:\s*([\d.eE+-]+))?"
-        r".*?"
-        r"(?:lr:\s*([\d.eE+-]+))?"
-        r".*?"
-        r"(?:reduced_train_loss:\s*([\d.eE+-]+))?"
-    )
 
     try:
         with open(log_path) as f:

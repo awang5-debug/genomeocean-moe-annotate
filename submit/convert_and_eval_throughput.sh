@@ -12,7 +12,7 @@
 #SBATCH --output=experiments/logs/convert_throughput_%j.out
 #SBATCH --error=experiments/logs/convert_throughput_%j.err
 
-# Converts pilot3 MoE checkpoints to HuggingFace format, then runs
+# Converts main MoE checkpoints to HuggingFace format, then runs
 # throughput evaluation on the HF models for fair comparison with
 # published GenomeOcean baselines.
 
@@ -25,14 +25,14 @@ CONFIG="$REPO_DIR/configs/config_100m_moe.yaml"
 CONTAINER="$REPO_DIR/nemo_25.09.sif"
 
 # Checkpoint paths
-CKPT_UPCYCLED="$SCRATCH_DIR/outputs/pilot3_dropout05/stage1/step-step=49999"
-CKPT_SCRATCH="$SCRATCH_DIR/outputs/pilot3_scratch/stage1/step-step=49999"
+CKPT_UPCYCLED="$SCRATCH_DIR/outputs/main_dropout05/stage1/step-step=49999"
+CKPT_SCRATCH="$SCRATCH_DIR/outputs/main_scratch/stage1/step-step=49999"
 
 # HF output paths
 HF_UPCYCLED="$SCRATCH_DIR/checkpoints/hf_moe_upcycled"
 HF_SCRATCH="$SCRATCH_DIR/checkpoints/hf_moe_scratch"
 
-RESULTS_DIR="$REPO_DIR/experiments/results/pilot3/throughput_hf"
+RESULTS_DIR="$REPO_DIR/experiments/results/main/throughput_hf"
 
 export HF_HOME="$SCRATCH_DIR/.cache/huggingface"
 export TRANSFORMERS_CACHE="$HF_HOME"

@@ -1,0 +1,28 @@
+{
+  "model_name": "p3_moe_scratch",
+  "results": {
+    "p3_moe_scratch": {
+      "num_sequences": 1000,
+      "total_bp": 696034,
+      "mean_seq_length_bp": 696.0,
+      "total_orfs": 1069,
+      "orfs_per_sequence": 1.07,
+      "coding_density": 0.9513,
+      "mean_orf_length_aa": 206.5,
+      "median_orf_length_aa": 214.0,
+      "num_folded": 1069,
+      "mean_plddt": 58.21,
+      "median_plddt": 56.25,
+      "frac_plddt_gt_50": 0.6258,
+      "frac_plddt_gt_70": 0.2816,
+      "plddt_distribution": {
+        "p10": 37.83,
+        "p25": 45.05,
+        "p50": 56.25,
+        "p75": 72.26,
+        "p90": 79.99
+      },
+      "generation_time_s": 138.8
+    }
+  }
+}

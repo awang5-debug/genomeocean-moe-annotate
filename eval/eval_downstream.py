@@ -12,6 +12,12 @@ Protocol (follows Nucleotide Transformer & DNABERT-2 conventions):
 Supports both:
   - Dense HuggingFace models (GO-100M, GO-500M, GO-4B) via --model
   - MoE NeMo/Megatron checkpoints via --checkpoint + --config
+
+Probe modes (--probe-mode):
+  - embedding:       Standard frozen embeddings (default)
+  - routing_concat:  Embeddings + mean router logits concatenated
+  - routing_only:    Mean router logits only (no embeddings)
+  - per_expert:      Separate linear probe per dominant expert
 """
 
 import argparse
@@ -177,6 +183,131 @@ def extract_embeddings_moe(model, tokenizer, sequences, batch_size, max_length, 
     return np.concatenate(all_embeds, axis=0)
 
 
+def extract_features_moe(model, tokenizer, sequences, batch_size, max_length, device):
+    """Extract embeddings + per-sequence routing vectors from MoE model.
+
+    Captures both final-layer hidden states and router softmax probabilities
+    at all layers in a single forward pass.
+
+    Returns:
+        embeddings: np.ndarray (N, hidden_size) - mean-pooled last-layer hidden states
+        routing: np.ndarray (N, num_layers * num_experts) - mean routing probabilities
+        dominant_experts: np.ndarray (N,) int - dominant expert index per sequence
+    """
+    mc = model.module if hasattr(model, "module") else model
+    cfg = mc.config if hasattr(mc, "config") else model.config
+    num_layers = cfg.num_layers
+    num_experts = cfg.num_moe_experts
+
+    # Hook for hidden states from final layernorm
+    captured = {}
+
+    def hidden_hook(module, inp, outp):
+        captured["hidden"] = outp.detach()
+
+    handle_hidden = mc.decoder.final_layernorm.register_forward_hook(hidden_hook)
+
+    # Hooks for router outputs at each layer
+    router_captured = {}
+
+    def make_router_hook(layer_idx):
+        def hook(module, inp, outp):
+            if isinstance(outp, tuple) and len(outp) >= 2:
+                probs = outp[0]
+                if isinstance(probs, torch.Tensor) and probs.dim() == 2 and probs.shape[-1] == num_experts:
+                    router_captured[layer_idx] = probs.float().detach()
+                    return
+            # Fallback: compute full softmax from gating weights
+            if hasattr(module, "gating"):
+                hidden_in = inp[0] if isinstance(inp, tuple) else inp
+                if isinstance(hidden_in, torch.Tensor):
+                    logits = module.gating(hidden_in.reshape(-1, hidden_in.shape[-1]))
+                    router_captured[layer_idx] = torch.softmax(logits.float(), dim=-1).detach()
+        return hook
+
+    router_handles = []
+    for i, layer in enumerate(mc.decoder.layers):
+        if hasattr(layer, "mlp") and hasattr(layer.mlp, "router"):
+            router_handles.append(layer.mlp.router.register_forward_hook(make_router_hook(i)))
+
+    special_ids = set()
+    for sid in [getattr(tokenizer, "cls_token_id", None),
+                getattr(tokenizer, "sep_token_id", None),
+                getattr(tokenizer, "pad_token_id", None)]:
+        if sid is not None:
+            special_ids.add(sid)
+
+    all_embeds = []
+    all_routing = []
+
+    try:
+        for start in range(0, len(sequences), batch_size):
+            batch_seqs = sequences[start : start + batch_size]
+            encoded = tokenizer(
+                batch_seqs,
+                max_length=max_length,
+                truncation=True,
+                padding="max_length",
+                return_tensors="pt",
+            )
+            input_ids = encoded["input_ids"].to(device)
+            position_ids = torch.arange(input_ids.shape[1], device=device).unsqueeze(0).expand_as(input_ids)
+
+            router_captured.clear()
+
+            with torch.no_grad():
+                mc.forward(input_ids=input_ids, position_ids=position_ids, attention_mask=None)
+
+            B, S = input_ids.shape
+
+            # Hidden states: Megatron (seq, batch, hidden) -> (batch, seq, hidden)
+            hidden = captured["hidden"].transpose(0, 1)
+
+            # Build token mask (exclude special + padding tokens)
+            attention_mask = encoded["attention_mask"].to(device)
+            token_mask = attention_mask.clone()
+            for sid in special_ids:
+                token_mask = token_mask & (input_ids != sid)
+            mask_float = token_mask.unsqueeze(-1).float()  # (B, S, 1)
+
+            # Mean-pool embeddings
+            summed = (hidden * mask_float).sum(dim=1)
+            counts = mask_float.sum(dim=1).clamp(min=1)
+            pooled = summed / counts
+            all_embeds.append(pooled.cpu().float().numpy())
+
+            # Mean-pool routing probabilities at each layer
+            routing_parts = []
+            for layer_idx in range(num_layers):
+                if layer_idx in router_captured:
+                    # Router output: (B*S, num_experts) -> (B, S, num_experts)
+                    rp = router_captured[layer_idx].reshape(B, S, num_experts)
+                    mask_r = token_mask.unsqueeze(-1).float()
+                    rp_pooled = (rp * mask_r).sum(dim=1) / mask_r.sum(dim=1).clamp(min=1)
+                    routing_parts.append(rp_pooled.cpu().float().numpy())
+                else:
+                    routing_parts.append(np.zeros((B, num_experts), dtype=np.float32))
+            # Concatenate across layers: (B, num_layers * num_experts)
+            all_routing.append(np.concatenate(routing_parts, axis=1))
+
+            if (start // batch_size + 1) % 50 == 0:
+                logging.info("  Embedded %d/%d sequences", start + len(batch_seqs), len(sequences))
+    finally:
+        handle_hidden.remove()
+        for h in router_handles:
+            h.remove()
+
+    embeddings = np.concatenate(all_embeds, axis=0)
+    routing = np.concatenate(all_routing, axis=0)
+
+    # Dominant expert: sum routing weight across layers, take argmax
+    N = routing.shape[0]
+    expert_weights = routing.reshape(N, num_layers, num_experts).sum(axis=1)
+    dominant_experts = expert_weights.argmax(axis=1)
+
+    return embeddings, routing, dominant_experts
+
+
 # ---------------------------------------------------------------------------
 # Probing
 # ---------------------------------------------------------------------------
@@ -204,6 +335,79 @@ def run_probe(X_train, y_train, X_test, y_test, num_classes):
     return {"mcc": round(mcc, 4), "f1": round(f1, 4), "accuracy": round(acc, 4)}
 
 
+def run_per_expert_probe(X_train, y_train, dom_train, X_test, y_test, dom_test, num_classes):
+    """Train per-expert linear probes and aggregate predictions.
+
+    For each dominant expert with sufficient training data, trains a separate
+    logistic regression probe. Test samples are classified by their expert's
+    probe. Samples whose expert lacks a probe fall back to a global probe.
+    """
+    # Global probe as fallback
+    scaler_global = StandardScaler()
+    X_train_global = scaler_global.fit_transform(X_train)
+    clf_global = LogisticRegression(max_iter=5000, solver="lbfgs", n_jobs=-1, C=1.0)
+    clf_global.fit(X_train_global, y_train)
+
+    experts = sorted(set(np.concatenate([dom_train, dom_test])))
+    expert_probes = {}
+    expert_scalers = {}
+    expert_detail = {}
+
+    for exp_id in experts:
+        train_mask = dom_train == exp_id
+        n_train = int(train_mask.sum())
+        n_classes_in_expert = len(set(y_train[train_mask])) if n_train > 0 else 0
+
+        # Need enough samples and at least 2 classes to train a classifier
+        if n_train < 10 or n_classes_in_expert < 2:
+            continue
+
+        scaler = StandardScaler()
+        X_tr = scaler.fit_transform(X_train[train_mask])
+        clf = LogisticRegression(max_iter=5000, solver="lbfgs", n_jobs=-1, C=1.0)
+        clf.fit(X_tr, y_train[train_mask])
+
+        expert_probes[exp_id] = clf
+        expert_scalers[exp_id] = scaler
+
+        # Per-expert test metrics
+        test_mask = dom_test == exp_id
+        n_test = int(test_mask.sum())
+        if n_test > 0:
+            y_pred_e = clf.predict(scaler.transform(X_test[test_mask]))
+            expert_detail[int(exp_id)] = {
+                "n_train": n_train,
+                "n_test": n_test,
+                "mcc": round(float(matthews_corrcoef(y_test[test_mask], y_pred_e)), 4),
+                "accuracy": round(float(accuracy_score(y_test[test_mask], y_pred_e)), 4),
+            }
+
+    # Aggregate: each test sample uses its expert's probe (or global fallback)
+    classified = np.zeros(len(y_test), dtype=bool)
+    all_preds = np.empty(len(y_test), dtype=y_test.dtype)
+
+    for exp_id, clf in expert_probes.items():
+        test_mask = dom_test == exp_id
+        if test_mask.any():
+            all_preds[test_mask] = clf.predict(expert_scalers[exp_id].transform(X_test[test_mask]))
+            classified |= test_mask
+
+    # Global fallback for unclassified samples
+    if not classified.all():
+        all_preds[~classified] = clf_global.predict(scaler_global.transform(X_test[~classified]))
+
+    mcc = matthews_corrcoef(y_test, all_preds)
+    f1 = f1_score(y_test, all_preds, average="weighted")
+    acc = accuracy_score(y_test, all_preds)
+
+    return {
+        "mcc": round(mcc, 4),
+        "f1": round(f1, 4),
+        "accuracy": round(acc, 4),
+        "per_expert": expert_detail,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
@@ -225,6 +429,14 @@ def main():
         choices=list(TASKS.keys()),
         help="GUE tasks to evaluate",
     )
+    # Probe mode
+    parser.add_argument(
+        "--probe-mode",
+        type=str,
+        default="embedding",
+        choices=["embedding", "routing_concat", "routing_only", "per_expert"],
+        help="Probe input features: embedding (default), routing_concat, routing_only, per_expert",
+    )
     # Processing
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--seq-length", type=int, default=1024)
@@ -239,6 +451,8 @@ def main():
 
     # Determine model type and load
     if args.model:
+        if args.probe_mode != "embedding":
+            parser.error("--probe-mode routing_concat/routing_only/per_expert requires MoE model (--checkpoint)")
         logging.info("Loading dense model from %s", args.model)
         from eval_utils import load_dense_model
 
@@ -260,7 +474,7 @@ def main():
         parser.error("Either --model (dense) or --checkpoint + --config (MoE) required")
 
     device = next(model.parameters()).device
-    logging.info("Model loaded on %s", device)
+    logging.info("Model loaded on %s (probe_mode=%s)", device, args.probe_mode)
 
     # Run evaluation for each task
     results = {}
@@ -278,20 +492,50 @@ def main():
         test_labels = np.array(ds["test"]["label"])
         logging.info("  Loaded %d train, %d test sequences (%.1fs)", len(train_seqs), len(test_seqs), time.time() - t0)
 
-        # Extract embeddings
+        # Extract features
         t0 = time.time()
-        logging.info("  Extracting train embeddings...")
-        X_train = extract_fn(model, tokenizer, train_seqs, args.batch_size, args.seq_length, device)
-        logging.info("  Extracting test embeddings...")
-        X_test = extract_fn(model, tokenizer, test_seqs, args.batch_size, args.seq_length, device)
+        if args.probe_mode == "embedding":
+            logging.info("  Extracting embeddings...")
+            X_train = extract_fn(model, tokenizer, train_seqs, args.batch_size, args.seq_length, device)
+            X_test = extract_fn(model, tokenizer, test_seqs, args.batch_size, args.seq_length, device)
+            dom_train = dom_test = None
+        else:
+            logging.info("  Extracting embeddings + routing (mode=%s)...", args.probe_mode)
+            emb_train, route_train, dom_train = extract_features_moe(
+                model, tokenizer, train_seqs, args.batch_size, args.seq_length, device,
+            )
+            emb_test, route_test, dom_test = extract_features_moe(
+                model, tokenizer, test_seqs, args.batch_size, args.seq_length, device,
+            )
+            if args.probe_mode == "routing_concat":
+                X_train = np.concatenate([emb_train, route_train], axis=1)
+                X_test = np.concatenate([emb_test, route_test], axis=1)
+            elif args.probe_mode == "routing_only":
+                X_train, X_test = route_train, route_test
+            else:  # per_expert
+                X_train, X_test = emb_train, emb_test
         embed_time = time.time() - t0
-        logging.info("  Embeddings: train %s, test %s (%.1fs)", X_train.shape, X_test.shape, embed_time)
+        logging.info("  Features: train %s, test %s (%.1fs)", X_train.shape, X_test.shape, embed_time)
 
         # Train and evaluate probe
         t0 = time.time()
-        metrics = run_probe(X_train, train_labels, X_test, test_labels, task_info["num_classes"])
-        probe_time = time.time() - t0
-        logging.info("  MCC=%.4f  F1=%.4f  Acc=%.4f (probe %.1fs)", metrics["mcc"], metrics["f1"], metrics["accuracy"], probe_time)
+        if args.probe_mode == "per_expert":
+            logging.info("  Dominant expert distribution (train): %s",
+                         dict(zip(*np.unique(dom_train, return_counts=True))))
+            metrics = run_per_expert_probe(
+                X_train, train_labels, dom_train, X_test, test_labels, dom_test, task_info["num_classes"],
+            )
+            probe_time = time.time() - t0
+            logging.info("  Aggregated MCC=%.4f  F1=%.4f  Acc=%.4f (probe %.1fs)",
+                         metrics["mcc"], metrics["f1"], metrics["accuracy"], probe_time)
+            for eid, d in sorted(metrics.get("per_expert", {}).items()):
+                logging.info("    Expert %s: MCC=%.4f Acc=%.4f (n_train=%d, n_test=%d)",
+                             eid, d["mcc"], d["accuracy"], d["n_train"], d["n_test"])
+        else:
+            metrics = run_probe(X_train, train_labels, X_test, test_labels, task_info["num_classes"])
+            probe_time = time.time() - t0
+            logging.info("  MCC=%.4f  F1=%.4f  Acc=%.4f (probe %.1fs)",
+                         metrics["mcc"], metrics["f1"], metrics["accuracy"], probe_time)
 
         results[task_name] = {
             "task": task_name,
@@ -299,7 +543,7 @@ def main():
             "num_classes": task_info["num_classes"],
             "train_size": len(train_seqs),
             "test_size": len(test_seqs),
-            "embedding_dim": int(X_train.shape[1]),
+            "feature_dim": int(X_train.shape[1]),
             "embed_time_s": round(embed_time, 1),
             "probe_time_s": round(probe_time, 1),
             **metrics,
@@ -307,7 +551,7 @@ def main():
 
     # Summary
     logging.info("=" * 60)
-    logging.info("SUMMARY for %s:", model_label)
+    logging.info("SUMMARY for %s (probe_mode=%s):", model_label, args.probe_mode)
     logging.info("%-15s %8s %8s %8s", "Task", "MCC", "F1", "Accuracy")
     for task_name, r in results.items():
         logging.info("%-15s %8.4f %8.4f %8.4f", task_name, r["mcc"], r["f1"], r["accuracy"])
@@ -316,9 +560,11 @@ def main():
     output = {
         "model_name": model_label,
         "model_path": args.model or args.checkpoint,
+        "probe_mode": args.probe_mode,
         "tasks": results,
     }
-    out_path = os.path.join(args.output_dir, f"{model_label}.json")
+    suffix = f"_{args.probe_mode}" if args.probe_mode != "embedding" else ""
+    out_path = os.path.join(args.output_dir, f"{model_label}{suffix}.json")
     with open(out_path, "w") as f:
         json.dump(output, f, indent=2)
     logging.info("Results saved to %s", out_path)

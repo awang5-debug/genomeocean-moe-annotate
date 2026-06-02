@@ -20,6 +20,7 @@ import torch
 
 from eval_utils import (
     count_params,
+    detect_hf_moe,
     estimate_moe_active_params,
     get_batch_tokens,
     get_model_dtype,
@@ -40,11 +41,13 @@ logging.basicConfig(
 
 def run_throughput(
     model, dataloader, num_batches: int, device, is_moe: bool, tokenizer,
-    interval_size: int = 10,
+    interval_size: int = 10, batch_size: int = 1,
 ) -> dict:
     """Run forward passes on pre-loaded GPU batches, return throughput stats.
 
     Pre-loads all batches to GPU before timing to exclude dataloader/transfer overhead.
+    NeMo's val_dataloader returns individual samples, so we manually collate them
+    into proper batches of the requested batch_size.
     Reports interval-based throughput for mean ± std variance estimation.
 
     Returns dict with keys: tokens_per_sec, total_tokens, mean_tp, std_tp,
@@ -60,12 +63,38 @@ def run_throughput(
             if tok is not None:
                 _ = model(input_ids=tok)
 
-    # Pre-load batches to GPU (excludes dataloader overhead from timing)
-    batches_on_gpu = []
-    for i, batch in enumerate(dataloader):
-        if i >= warmup + num_batches:
+    # NeMo's val_dataloader returns individual samples (batch_size=1).
+    # Collect raw samples and manually collate into proper batches.
+    needed_batches = warmup + num_batches
+    needed_samples = needed_batches * batch_size
+
+    raw_samples = []
+    for sample in dataloader:
+        raw_samples.append(sample)
+        if len(raw_samples) >= needed_samples:
             break
-        batches_on_gpu.append(move_batch(batch, device))
+
+    batches_on_gpu = []
+    for start in range(0, len(raw_samples) - batch_size + 1, batch_size):
+        chunk = raw_samples[start : start + batch_size]
+        collated = {}
+        for key in chunk[0]:
+            vals = [s[key] for s in chunk]
+            if isinstance(vals[0], torch.Tensor):
+                # Remove batch dim of 1 if present before stacking
+                if vals[0].dim() > 1 and vals[0].size(0) == 1:
+                    vals = [v.squeeze(0) for v in vals]
+                collated[key] = torch.stack(vals)
+            else:
+                collated[key] = vals[0]
+        batches_on_gpu.append(move_batch(collated, device))
+        if len(batches_on_gpu) >= needed_batches:
+            break
+
+    logging.info(
+        "Collated %d samples into %d batches of %d (target: %d batches)",
+        len(raw_samples), len(batches_on_gpu), batch_size, needed_batches,
+    )
 
     if len(batches_on_gpu) < warmup:
         logging.warning("Not enough batches for warmup (%d < %d)", len(batches_on_gpu), warmup)
@@ -175,7 +204,7 @@ def main():
 
     results = run_throughput(
         model, val_loader, args.num_batches, device, is_moe, tokenizer,
-        interval_size=args.interval_size,
+        interval_size=args.interval_size, batch_size=args.batch_size,
     )
 
     throughput = results["tokens_per_sec"]
@@ -186,10 +215,20 @@ def main():
     total_params = count_params(model)
     total_M = total_params / 1e6
 
+    # Detect HF MoE models loaded via --model-type dense
+    hf_moe_info = detect_hf_moe(model) if not is_moe else None
+    effective_model_type = args.model_type
+    if hf_moe_info:
+        effective_model_type = "moe"
+        logging.info(
+            "Detected HF MoE: %d experts, top-%d, ~%.0fM active params",
+            hf_moe_info["num_experts"], hf_moe_info["top_k"], hf_moe_info["active_M"],
+        )
+
     print("\n" + "=" * 60)
     print("Throughput Evaluation")
     print("=" * 60)
-    print(f"Model type: {args.model_type.upper()}")
+    print(f"Model type: {effective_model_type.upper()}")
     print(f"Model dtype: {model_dtype}")
     print(f"Total params: {total_M:.1f}M")
     print(f"Batches: {args.num_batches}, Tokens: {total_tokens}")
@@ -199,6 +238,11 @@ def main():
     if is_moe:
         _, active_M = estimate_moe_active_params(model)
         print(f"Est. active params (top-k): ~{active_M:.0f}M")
+        eff = throughput / (active_M * 1e6) if active_M > 0 else 0
+        print(f"Efficiency: {eff:.2e} tokens/sec per active param")
+    elif hf_moe_info:
+        active_M = hf_moe_info["active_M"]
+        print(f"Est. active params (top-{hf_moe_info['top_k']}): ~{active_M:.0f}M")
         eff = throughput / (active_M * 1e6) if active_M > 0 else 0
         print(f"Efficiency: {eff:.2e} tokens/sec per active param")
     else:
@@ -211,7 +255,7 @@ def main():
     if args.output_json:
         os.makedirs(os.path.dirname(args.output_json) or ".", exist_ok=True)
         result = {
-            "model_type": args.model_type,
+            "model_type": effective_model_type,
             "model_name": args.model if args.model_type == "dense" else os.path.basename(os.path.dirname(args.checkpoint or "")),
             "model_dtype": str(model_dtype),
             "total_params_M": float(total_M),
@@ -221,6 +265,7 @@ def main():
             "interval_throughputs": results["interval_throughputs"],
             "efficiency": float(eff),
             "total_tokens": total_tokens,
+            "batch_size": args.batch_size,
             "num_batches": args.num_batches,
             "interval_size": args.interval_size,
             "checkpoint": args.checkpoint or args.model,

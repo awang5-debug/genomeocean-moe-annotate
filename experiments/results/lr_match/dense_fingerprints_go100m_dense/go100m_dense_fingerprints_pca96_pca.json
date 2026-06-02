@@ -1,0 +1,26 @@
+{
+  "source": "experiments/results/pilot4/dense_fingerprints_go100m_dense/go100m_dense_fingerprints.npz",
+  "n_components": 96,
+  "input_shape": [
+    71933,
+    768
+  ],
+  "output_shape": [
+    71933,
+    96
+  ],
+  "cumulative_explained_variance": 0.9567790031433105,
+  "per_component_var_top10": [
+    0.4177260100841522,
+    0.08420076221227646,
+    0.07325951755046844,
+    0.051365405321121216,
+    0.04264405369758606,
+    0.03172183781862259,
+    0.023953838273882866,
+    0.023166615515947342,
+    0.019058944657444954,
+    0.0173684973269701
+  ],
+  "seed": 0
+}

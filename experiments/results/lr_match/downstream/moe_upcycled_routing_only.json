@@ -1,0 +1,59 @@
+{
+  "model_name": "moe_upcycled",
+  "model_path": "/global/scratch/users/junhohong2028/genomeocean_moe/outputs/pilot4_dropout05/stage1/step-step=49999",
+  "probe_mode": "routing_only",
+  "tasks": {
+    "prom_300_all": {
+      "task": "prom_300_all",
+      "description": "Promoter detection (300bp, binary)",
+      "num_classes": 2,
+      "train_size": 47356,
+      "test_size": 5920,
+      "feature_dim": 96,
+      "embed_time_s": 415.9,
+      "probe_time_s": 7.4,
+      "mcc": 0.0371,
+      "f1": 0.5183,
+      "accuracy": 0.5188
+    },
+    "splice": {
+      "task": "splice",
+      "description": "Splice site prediction (400bp, 3-class)",
+      "num_classes": 3,
+      "train_size": 36496,
+      "test_size": 4562,
+      "feature_dim": 96,
+      "embed_time_s": 318.0,
+      "probe_time_s": 8.0,
+      "mcc": 0.0,
+      "f1": 0.4089,
+      "accuracy": 0.5658
+    },
+    "H3K4me3": {
+      "task": "H3K4me3",
+      "description": "Histone mark H3K4me3 (500bp, binary)",
+      "num_classes": 2,
+      "train_size": 29439,
+      "test_size": 3680,
+      "feature_dim": 96,
+      "embed_time_s": 256.4,
+      "probe_time_s": 6.9,
+      "mcc": 0.0095,
+      "f1": 0.4238,
+      "accuracy": 0.5274
+    },
+    "covid": {
+      "task": "covid",
+      "description": "COVID variant classification (1000bp, 9-class)",
+      "num_classes": 9,
+      "train_size": 73335,
+      "test_size": 9168,
+      "feature_dim": 96,
+      "embed_time_s": 640.5,
+      "probe_time_s": 16.5,
+      "mcc": 0.0001,
+      "f1": 0.1086,
+      "accuracy": 0.1198
+    }
+  }
+}

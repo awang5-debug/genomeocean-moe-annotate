@@ -73,7 +73,7 @@ if [ -n "$RATE" ]; then
     fi
 fi
 
-singularity exec --nv \
+apptainer exec --nv \
     --bind "$REPO_DIR:$REPO_DIR" \
     --bind "$SCRATCH_DIR:$SCRATCH_DIR" \
     --env HF_HOME="$HF_HOME" \

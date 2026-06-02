@@ -1,0 +1,50 @@
+{
+  "model_name": "moe_upcycled",
+  "model_path": "/global/scratch/users/junhohong2028/genomeocean_moe/outputs/pilot4_dropout05/stage1/step-step=49999",
+  "probe_mode": "routing_concat",
+  "benchmark": "prokaryotic_gener_tasks",
+  "tasks": {
+    "drug_resistance": {
+      "task": "drug_resistance",
+      "description": "Antibiotic resistance prediction (binary, CARD)",
+      "task_type": "classification",
+      "train_size": 14538,
+      "test_size": 1600,
+      "feature_dim": 864,
+      "embed_time_s": 129.3,
+      "probe_time_s": 8.7,
+      "mcc": 0.927,
+      "f1": 0.9631,
+      "accuracy": 0.9631,
+      "num_classes": 2
+    },
+    "gene_classification": {
+      "task": "gene_classification",
+      "description": "Bacterial gene type classification (multi-class)",
+      "task_type": "classification",
+      "train_size": 27000,
+      "test_size": 3000,
+      "feature_dim": 864,
+      "embed_time_s": 234.2,
+      "probe_time_s": 26.0,
+      "mcc": 0.9388,
+      "f1": 0.9492,
+      "accuracy": 0.949,
+      "num_classes": 6
+    },
+    "taxonomic_random": {
+      "task": "taxonomic_random",
+      "description": "Taxonomic classification from random fragments (broadest level)",
+      "task_type": "classification",
+      "train_size": 54000,
+      "test_size": 6000,
+      "feature_dim": 864,
+      "embed_time_s": 486.2,
+      "probe_time_s": 267.0,
+      "mcc": 0.7149,
+      "f1": 0.7442,
+      "accuracy": 0.753,
+      "num_classes": 31
+    }
+  }
+}

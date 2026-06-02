@@ -1,0 +1,223 @@
+{
+  "model_name": "moe_upcycled",
+  "model_path": "/global/scratch/users/junhohong2028/genomeocean_moe/outputs/pilot4_dropout05/stage1/step-step=49999",
+  "probe_mode": "per_expert",
+  "tasks": {
+    "prom_300_all": {
+      "task": "prom_300_all",
+      "description": "Promoter detection (300bp, binary)",
+      "num_classes": 2,
+      "train_size": 47356,
+      "test_size": 5920,
+      "feature_dim": 768,
+      "embed_time_s": 414.3,
+      "probe_time_s": 63.6,
+      "mcc": 0.6974,
+      "f1": 0.8486,
+      "accuracy": 0.8486,
+      "per_expert": {
+        "0": {
+          "n_train": 19831,
+          "n_test": 2622,
+          "mcc": 0.7057,
+          "accuracy": 0.8528
+        },
+        "1": {
+          "n_train": 1329,
+          "n_test": 166,
+          "mcc": 0.4863,
+          "accuracy": 0.741
+        },
+        "2": {
+          "n_train": 671,
+          "n_test": 83,
+          "mcc": 0.6354,
+          "accuracy": 0.8193
+        },
+        "3": {
+          "n_train": 2996,
+          "n_test": 378,
+          "mcc": 0.6479,
+          "accuracy": 0.8228
+        },
+        "5": {
+          "n_train": 7915,
+          "n_test": 914,
+          "mcc": 0.7353,
+          "accuracy": 0.8676
+        },
+        "6": {
+          "n_train": 14042,
+          "n_test": 1703,
+          "mcc": 0.7004,
+          "accuracy": 0.8503
+        },
+        "7": {
+          "n_train": 572,
+          "n_test": 54,
+          "mcc": 0.6784,
+          "accuracy": 0.8333
+        }
+      }
+    },
+    "splice": {
+      "task": "splice",
+      "description": "Splice site prediction (400bp, 3-class)",
+      "num_classes": 3,
+      "train_size": 36496,
+      "test_size": 4562,
+      "feature_dim": 768,
+      "embed_time_s": 317.2,
+      "probe_time_s": 135.4,
+      "mcc": 0.2094,
+      "f1": 0.545,
+      "accuracy": 0.5644,
+      "per_expert": {
+        "0": {
+          "n_train": 11636,
+          "n_test": 1462,
+          "mcc": 0.1813,
+          "accuracy": 0.5499
+        },
+        "2": {
+          "n_train": 2203,
+          "n_test": 279,
+          "mcc": 0.1688,
+          "accuracy": 0.5341
+        },
+        "3": {
+          "n_train": 2723,
+          "n_test": 337,
+          "mcc": 0.1642,
+          "accuracy": 0.5134
+        },
+        "5": {
+          "n_train": 14650,
+          "n_test": 1702,
+          "mcc": 0.2474,
+          "accuracy": 0.5864
+        },
+        "6": {
+          "n_train": 4995,
+          "n_test": 758,
+          "mcc": 0.2304,
+          "accuracy": 0.5792
+        },
+        "7": {
+          "n_train": 289,
+          "n_test": 24,
+          "mcc": 0.1464,
+          "accuracy": 0.5
+        }
+      }
+    },
+    "H3K4me3": {
+      "task": "H3K4me3",
+      "description": "Histone mark H3K4me3 (500bp, binary)",
+      "num_classes": 2,
+      "train_size": 29439,
+      "test_size": 3680,
+      "feature_dim": 768,
+      "embed_time_s": 256.9,
+      "probe_time_s": 40.3,
+      "mcc": 0.1955,
+      "f1": 0.5993,
+      "accuracy": 0.6005,
+      "per_expert": {
+        "0": {
+          "n_train": 10992,
+          "n_test": 1428,
+          "mcc": 0.2437,
+          "accuracy": 0.6254
+        },
+        "2": {
+          "n_train": 1289,
+          "n_test": 154,
+          "mcc": -0.0263,
+          "accuracy": 0.487
+        },
+        "3": {
+          "n_train": 2165,
+          "n_test": 264,
+          "mcc": 0.1237,
+          "accuracy": 0.5644
+        },
+        "5": {
+          "n_train": 12385,
+          "n_test": 1534,
+          "mcc": 0.1986,
+          "accuracy": 0.601
+        },
+        "6": {
+          "n_train": 743,
+          "n_test": 80,
+          "mcc": 0.2208,
+          "accuracy": 0.6125
+        },
+        "7": {
+          "n_train": 1860,
+          "n_test": 220,
+          "mcc": 0.0937,
+          "accuracy": 0.5545
+        }
+      }
+    },
+    "covid": {
+      "task": "covid",
+      "description": "COVID variant classification (1000bp, 9-class)",
+      "num_classes": 9,
+      "train_size": 73335,
+      "test_size": 9168,
+      "feature_dim": 768,
+      "embed_time_s": 642.3,
+      "probe_time_s": 473.9,
+      "mcc": 0.2852,
+      "f1": 0.3648,
+      "accuracy": 0.3667,
+      "per_expert": {
+        "0": {
+          "n_train": 15700,
+          "n_test": 1913,
+          "mcc": 0.2534,
+          "accuracy": 0.3382
+        },
+        "2": {
+          "n_train": 3443,
+          "n_test": 435,
+          "mcc": 0.1759,
+          "accuracy": 0.269
+        },
+        "3": {
+          "n_train": 2348,
+          "n_test": 291,
+          "mcc": 0.1634,
+          "accuracy": 0.2577
+        },
+        "4": {
+          "n_train": 229,
+          "n_test": 27,
+          "mcc": 0.0734,
+          "accuracy": 0.1852
+        },
+        "5": {
+          "n_train": 45811,
+          "n_test": 5723,
+          "mcc": 0.3232,
+          "accuracy": 0.4003
+        },
+        "6": {
+          "n_train": 70,
+          "n_test": 9,
+          "mcc": 0.1061,
+          "accuracy": 0.2222
+        },
+        "7": {
+          "n_train": 5729,
+          "n_test": 769,
+          "mcc": 0.2017,
+          "accuracy": 0.2926
+        }
+      }
+    }
+  }
+}

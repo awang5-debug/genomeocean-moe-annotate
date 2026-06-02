@@ -178,7 +178,7 @@ def setup_dataloader(args, tokenizer):
         paths={"train": [args.data_path], "validation": [args.data_path], "test": [args.data_path]},
         seq_length=args.seq_length,
         micro_batch_size=args.batch_size,
-        global_batch_size=64,
+        global_batch_size=max(64, args.batch_size),
         seed=42,
         tokenizer=tokenizer,
         num_workers=0,
@@ -251,6 +251,53 @@ def estimate_moe_active_params(model) -> tuple[int, int]:
     active_approx = shared_approx + (top_k / num_experts) * expert_params_total
 
     return total_approx / 1e6, active_approx / 1e6
+
+
+def detect_hf_moe(model) -> dict | None:
+    """Detect if a HuggingFace model is MoE and return active param estimate.
+
+    Returns dict with keys (num_experts, top_k, total_M, active_M) or None if dense.
+    """
+    cfg = getattr(model, "config", None)
+    if cfg is None:
+        return None
+    num_experts = getattr(cfg, "num_local_experts", None)
+    top_k = getattr(cfg, "num_experts_per_tok", None)
+    if not num_experts or not top_k or num_experts <= 1:
+        return None
+
+    hidden = cfg.hidden_size
+    ffn_hidden = cfg.intermediate_size
+    num_layers = cfg.num_hidden_layers
+    vocab_size = cfg.vocab_size
+    num_heads = cfg.num_attention_heads
+    num_kv_heads = getattr(cfg, "num_key_value_heads", num_heads)
+    head_dim = hidden // num_heads
+
+    params_per_expert = hidden * ffn_hidden * 2 + ffn_hidden * hidden
+    expert_params_total = num_layers * num_experts * params_per_expert
+
+    q_proj = hidden * hidden
+    kv_proj = 2 * num_kv_heads * head_dim * hidden
+    o_proj = hidden * hidden
+    attn_per_layer = q_proj + kv_proj + o_proj
+    norm_per_layer = 2 * hidden  # RMSNorm scale only
+
+    shared = (
+        vocab_size * hidden
+        + num_layers * (attn_per_layer + norm_per_layer)
+        + vocab_size * hidden
+        + num_layers * num_experts * hidden  # router weights
+    )
+    total = shared + expert_params_total
+    active = shared + (top_k / num_experts) * expert_params_total
+
+    return {
+        "num_experts": num_experts,
+        "top_k": top_k,
+        "total_M": total / 1e6,
+        "active_M": active / 1e6,
+    }
 
 
 def move_batch(batch, device):

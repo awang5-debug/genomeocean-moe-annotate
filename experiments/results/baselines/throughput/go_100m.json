@@ -1,0 +1,22 @@
+{
+  "model_type": "dense",
+  "model_name": "DOEJGI/GenomeOcean-100M",
+  "model_dtype": "torch.bfloat16",
+  "total_params_M": 119.556864,
+  "active_params_M": 119.556864,
+  "throughput_tokens_per_sec": 907436.9038603969,
+  "throughput_std": 2665.240801584914,
+  "interval_throughputs": [
+    911231.6199262858,
+    908548.0287854223,
+    904373.275747525,
+    905594.6909823546
+  ],
+  "efficiency": 0.007590002560291285,
+  "total_tokens": 10485760,
+  "batch_size": 512,
+  "num_batches": 20,
+  "interval_size": 5,
+  "checkpoint": "DOEJGI/GenomeOcean-100M",
+  "config": null
+}

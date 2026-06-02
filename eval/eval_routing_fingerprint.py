@@ -1,0 +1,567 @@
+#!/usr/bin/env python3
+"""
+Extract per-gene routing fingerprints from MoE model on reference genomes.
+
+For each annotated gene/feature in the GFF3 files, computes a 96-dim routing
+fingerprint: the mean router softmax probability vector (8 experts) at each of
+12 layers, concatenated. These fingerprints are used for unsupervised clustering
+to discover whether MoE routing reflects biological function.
+
+Pipeline:
+  1. Load MoE model, hook all 12 router layers to capture full softmax
+  2. For each genome: tokenize, sliding-window forward pass, collect per-token
+     routing probabilities with genomic coordinates
+  3. Parse raw GFF3 to get per-gene metadata (product, gene name, feature type)
+  4. Aggregate: mean routing fingerprint over all tokens within each gene
+  5. Save fingerprints (N_genes x 96) + metadata JSON
+
+Output:
+  <output_dir>/routing_fingerprints.npz  — fingerprints array
+  <output_dir>/routing_metadata.json     — per-gene metadata
+
+Reuses token-coordinate mapping and chunking from eval_expert_specialization.py.
+"""
+
+import argparse
+import json
+import logging
+import os
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from eval_expert_specialization import (
+    build_token_coordinate_map,
+    chunk_genome,
+    init_distributed,
+    init_parallel_state,
+    load_fasta,
+    load_moe_model,
+)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] - %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+
+
+# ---------------------------------------------------------------------------
+# GFF3 parsing — extract rich per-gene metadata
+# ---------------------------------------------------------------------------
+
+# Feature types to extract from GFF3
+FEATURE_TYPES = {"CDS", "rRNA", "tRNA", "ncRNA", "tmRNA"}
+
+
+def parse_gff3_attributes(attr_str: str) -> dict[str, str]:
+    """Parse GFF3 column 9 attributes into a dict."""
+    attrs = {}
+    for field in attr_str.split(";"):
+        field = field.strip()
+        if "=" in field:
+            key, val = field.split("=", 1)
+            attrs[key] = val
+    return attrs
+
+
+def parse_gff3_genes(gff_path: str) -> list[dict]:
+    """
+    Parse GFF3 and extract annotated features with rich metadata.
+
+    Returns list of dicts with keys:
+        contig, start, end, strand, feature_type, gene, product, locus_tag
+    Coordinates are 0-based half-open (converted from GFF3 1-based inclusive).
+    """
+    genes = []
+    seen = set()
+
+    with open(gff_path) as f:
+        for line in f:
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.strip().split("\t")
+            if len(parts) < 9:
+                continue
+
+            feature_type = parts[2]
+            if feature_type not in FEATURE_TYPES:
+                continue
+
+            contig = parts[0]
+            start = int(parts[3]) - 1  # 0-based
+            end = int(parts[4])  # half-open
+            strand = parts[6]
+
+            attrs = parse_gff3_attributes(parts[8])
+            gene = attrs.get("gene", "")
+            product = attrs.get("product", "")
+            locus_tag = attrs.get("locus_tag", "")
+
+            # Deduplicate by (contig, start, end, feature_type)
+            key = (contig, start, end, feature_type)
+            if key in seen:
+                continue
+            seen.add(key)
+
+            genes.append({
+                "contig": contig,
+                "start": start,
+                "end": end,
+                "strand": strand,
+                "feature_type": feature_type,
+                "gene": gene,
+                "product": product,
+                "locus_tag": locus_tag,
+            })
+
+    genes.sort(key=lambda g: (g["contig"], g["start"]))
+    return genes
+
+
+# ---------------------------------------------------------------------------
+# Routing extraction
+# ---------------------------------------------------------------------------
+
+
+def extract_contig_routing(
+    model, sequence: str, tokenizer, device, seq_length: int,
+    num_layers: int, num_experts: int, top_k: int,
+) -> tuple[list[tuple[int, int]], np.ndarray]:
+    """
+    Run a contig through the model and capture full router softmax at all layers.
+
+    Returns:
+        token_coords: list of (bp_start, bp_end) per token
+        full_probs: (num_layers, num_tokens, num_experts) float32
+    """
+    coords, token_ids = build_token_coordinate_map(sequence, tokenizer)
+    chunks = chunk_genome(sequence, tokenizer, window=seq_length, stride=seq_length // 2)
+    if not chunks:
+        return [], np.zeros((num_layers, 0, num_experts), dtype=np.float32)
+
+    chunk_probs = [[] for _ in range(num_layers)]
+
+    def make_hook(layer_idx):
+        def hook(module, inp, outp):
+            # Try to get full softmax from router output
+            if isinstance(outp, tuple) and len(outp) >= 2:
+                probs = outp[0]
+                if isinstance(probs, torch.Tensor) and probs.dim() == 2 and probs.shape[-1] == num_experts:
+                    chunk_probs[layer_idx].append(probs.float().cpu())
+                    return
+                # If probs is top-k only, compute full softmax from gating
+                if hasattr(module, "gating"):
+                    hidden = inp[0] if isinstance(inp, tuple) else inp
+                    if isinstance(hidden, torch.Tensor):
+                        logits = module.gating(hidden.reshape(-1, hidden.shape[-1]))
+                        chunk_probs[layer_idx].append(
+                            torch.softmax(logits.float(), dim=-1).cpu()
+                        )
+                        return
+                # Fallback: reconstruct from top-k probs + indices
+                probs_tk, routing_map = outp[0], outp[1]
+                if isinstance(routing_map, torch.Tensor):
+                    n_tokens = probs_tk.reshape(-1, top_k).shape[0]
+                    full = torch.zeros(n_tokens, num_experts)
+                    if routing_map.dtype in (torch.long, torch.int32, torch.int64):
+                        idx = routing_map.reshape(-1, top_k)
+                        w = probs_tk.reshape(-1, top_k).float()
+                    elif routing_map.dim() == 2 and routing_map.shape[-1] == top_k:
+                        idx = routing_map.long().reshape(-1, top_k)
+                        w = probs_tk.reshape(-1, top_k).float()
+                    else:
+                        return
+                    full.scatter_(1, idx.cpu(), w.cpu())
+                    chunk_probs[layer_idx].append(full)
+            elif isinstance(outp, torch.Tensor) and outp.dim() == 2 and outp.shape[-1] == num_experts:
+                chunk_probs[layer_idx].append(
+                    torch.softmax(outp.float(), dim=-1).cpu()
+                )
+        return hook
+
+    # Install hooks
+    mc = model.module if hasattr(model, "module") else model
+    hooks = []
+    for i, layer in enumerate(mc.decoder.layers):
+        if hasattr(layer, "mlp") and hasattr(layer.mlp, "router"):
+            hooks.append(layer.mlp.router.register_forward_hook(make_hook(i)))
+
+    contig_coords = []
+    try:
+        with torch.no_grad():
+            for chunk in chunks:
+                input_ids = torch.tensor(
+                    chunk["token_ids"], dtype=torch.long, device=device
+                ).unsqueeze(0)
+                if input_ids.shape[1] < seq_length:
+                    pad = torch.zeros(
+                        1, seq_length - input_ids.shape[1],
+                        dtype=torch.long, device=device,
+                    )
+                    input_ids = torch.cat([input_ids, pad], dim=1)
+                seq_len = input_ids.shape[1]
+                batch = {
+                    "tokens": input_ids,
+                    "position_ids": torch.arange(seq_len, dtype=torch.long, device=device).unsqueeze(0),
+                    "labels": input_ids.clone(),
+                    "loss_mask": torch.ones(1, seq_len, dtype=torch.float32, device=device),
+                    "attention_mask": torch.ones(1, seq_len, dtype=torch.long, device=device),
+                }
+                _ = model.validation_step(batch, 0)
+                contig_coords.extend(chunk["coords"])
+    finally:
+        for h in hooks:
+            h.remove()
+
+    # Extract central tokens only
+    n_central = len(contig_coords)
+    full_probs_out = np.zeros((num_layers, n_central, num_experts), dtype=np.float32)
+
+    for layer_idx in range(num_layers):
+        if not chunk_probs[layer_idx]:
+            continue
+        all_probs = torch.cat(chunk_probs[layer_idx], dim=0)
+        # Extract central tokens from each chunk
+        parts = []
+        pos = 0
+        for chunk in chunks:
+            c_start, c_end = chunk["central_range"]
+            chunk_len = max(len(chunk["token_ids"]), seq_length)
+            parts.append(all_probs[pos + c_start : pos + c_end])
+            pos += chunk_len
+        if parts:
+            central = torch.cat(parts, dim=0).numpy()
+            n = min(n_central, central.shape[0])
+            full_probs_out[layer_idx, :n] = central[:n]
+
+    return contig_coords, full_probs_out
+
+
+def aggregate_gene_fingerprints(
+    token_coords: list[tuple[int, int]],
+    full_probs: np.ndarray,
+    genes: list[dict],
+    contig_name: str,
+    min_tokens: int = 3,
+) -> tuple[np.ndarray, list[dict]]:
+    """
+    Aggregate per-token routing probabilities into per-gene fingerprints.
+
+    For each gene, find tokens overlapping its coordinate range, average their
+    routing vectors across all layers, and concatenate into a single fingerprint.
+
+    Args:
+        token_coords: (bp_start, bp_end) per token
+        full_probs: (num_layers, num_tokens, num_experts)
+        genes: parsed GFF3 gene list (filtered to this contig)
+        contig_name: current contig
+        min_tokens: minimum tokens overlapping a gene to include it
+
+    Returns:
+        fingerprints: (N_genes, num_layers * num_experts)
+        kept_genes: metadata for genes with enough tokens
+    """
+    num_layers, num_tokens, num_experts = full_probs.shape
+    fp_dim = num_layers * num_experts
+
+    # Build sorted token start positions for binary search
+    if not token_coords:
+        return np.zeros((0, fp_dim), dtype=np.float32), []
+
+    tok_starts = np.array([c[0] for c in token_coords])
+    tok_ends = np.array([c[1] for c in token_coords])
+
+    fingerprints = []
+    kept_genes = []
+
+    contig_genes = [g for g in genes if g["contig"] == contig_name]
+
+    for gene in contig_genes:
+        g_start, g_end = gene["start"], gene["end"]
+
+        # Find overlapping tokens via binary search
+        # Tokens overlap if tok_start < g_end AND tok_end > g_start
+        candidates = np.where((tok_starts < g_end) & (tok_ends > g_start))[0]
+
+        if len(candidates) < min_tokens:
+            continue
+
+        # Average routing probs across overlapping tokens at each layer
+        # full_probs shape: (layers, tokens, experts)
+        token_probs = full_probs[:, candidates, :]  # (layers, n_overlap, experts)
+        mean_probs = token_probs.mean(axis=1)  # (layers, experts)
+        fp = mean_probs.flatten()  # (layers * experts,)
+
+        fingerprints.append(fp)
+        kept_genes.append({
+            **gene,
+            "num_tokens": int(len(candidates)),
+        })
+
+    if fingerprints:
+        return np.stack(fingerprints).astype(np.float32), kept_genes
+    return np.zeros((0, fp_dim), dtype=np.float32), []
+
+
+def reverse_complement(seq: str) -> str:
+    """Return the reverse complement of a DNA sequence."""
+    comp = str.maketrans("ACGTacgtNn", "TGCAtgcaNn")
+    return seq.translate(comp)[::-1]
+
+
+def aggregate_gene_fingerprints_strand_corrected(
+    fwd_token_coords: list[tuple[int, int]],
+    fwd_full_probs: np.ndarray,
+    rev_token_coords: list[tuple[int, int]],
+    rev_full_probs: np.ndarray,
+    genes: list[dict],
+    contig_name: str,
+    contig_length: int,
+    min_tokens: int = 3,
+) -> tuple[np.ndarray, list[dict]]:
+    """
+    Strand-corrected aggregation: use forward-strand routing for plus-strand
+    genes and reverse-complement routing for minus-strand genes.
+
+    rev_token_coords are in reverse-complement coordinate space. We convert
+    gene coordinates to RC space: rc_start = contig_length - end,
+    rc_end = contig_length - start.
+    """
+    num_layers, _, num_experts = fwd_full_probs.shape
+    fp_dim = num_layers * num_experts
+
+    contig_genes = [g for g in genes if g["contig"] == contig_name]
+    if not contig_genes:
+        return np.zeros((0, fp_dim), dtype=np.float32), []
+
+    # Build arrays for forward strand
+    fwd_starts = np.array([c[0] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
+    fwd_ends = np.array([c[1] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
+
+    # Build arrays for reverse strand
+    rev_starts = np.array([c[0] for c in rev_token_coords]) if rev_token_coords else np.array([])
+    rev_ends = np.array([c[1] for c in rev_token_coords]) if rev_token_coords else np.array([])
+
+    fingerprints = []
+    kept_genes = []
+
+    for gene in contig_genes:
+        g_start, g_end = gene["start"], gene["end"]
+        strand = gene.get("strand", "+")
+
+        if strand == "-" and len(rev_starts) > 0:
+            # Convert gene coords to RC space
+            rc_start = contig_length - g_end
+            rc_end = contig_length - g_start
+            candidates = np.where((rev_starts < rc_end) & (rev_ends > rc_start))[0]
+            probs = rev_full_probs
+        else:
+            candidates = np.where((fwd_starts < g_end) & (fwd_ends > g_start))[0] if len(fwd_starts) > 0 else np.array([])
+            probs = fwd_full_probs
+
+        if len(candidates) < min_tokens:
+            continue
+
+        token_probs = probs[:, candidates, :]
+        mean_probs = token_probs.mean(axis=1)
+        fp = mean_probs.flatten()
+
+        fingerprints.append(fp)
+        kept_genes.append({**gene, "num_tokens": int(len(candidates))})
+
+    if fingerprints:
+        return np.stack(fingerprints).astype(np.float32), kept_genes
+    return np.zeros((0, fp_dim), dtype=np.float32), []
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Extract per-gene routing fingerprints from MoE model"
+    )
+    parser.add_argument("--checkpoint", type=str, required=True)
+    parser.add_argument("--config", type=str, required=True)
+    parser.add_argument("--tokenizer", type=str, default="DOEJGI/GenomeOcean-4B")
+    parser.add_argument("--genomes-dir", type=str, required=True,
+                        help="Directory containing FASTA files")
+    parser.add_argument("--gff-dir", type=str, required=True,
+                        help="Directory containing GFF3 files")
+    parser.add_argument("--seq-length", type=int, default=1024)
+    parser.add_argument("--min-tokens", type=int, default=3,
+                        help="Minimum tokens per gene to include")
+    parser.add_argument("--output-dir", type=str, required=True)
+    parser.add_argument("--model-name", type=str, default="moe")
+    parser.add_argument("--strand-correct", action="store_true",
+                        help="Process each contig in both directions; use coding-strand "
+                             "routing for each gene (removes strand artifact)")
+    parser.add_argument("--rc-only", action="store_true",
+                        help="Only extract reverse-complement routing (for minus-strand "
+                             "genes). Merge with existing forward results afterwards.")
+    args = parser.parse_args()
+
+    os.makedirs(args.output_dir, exist_ok=True)
+
+    # Load model
+    init_distributed()
+    init_parallel_state()
+    model, tokenizer = load_moe_model(args)
+    device = next(model.parameters()).device
+
+    cfg = model.config if hasattr(model, "config") else model.module.config
+    num_layers = cfg.num_layers
+    num_experts = cfg.num_moe_experts
+    top_k = cfg.moe_router_topk
+    fp_dim = num_layers * num_experts
+
+    logging.info(
+        "Model loaded: %d layers, %d experts, top-%d, fingerprint dim=%d",
+        num_layers, num_experts, top_k, fp_dim,
+    )
+
+    # Find genome files
+    fasta_files = sorted(Path(args.genomes_dir).glob("*.fna"))
+    gff_files = {p.stem: p for p in Path(args.gff_dir).glob("*.gff")}
+
+    logging.info("Found %d FASTA files, %d GFF files", len(fasta_files), len(gff_files))
+
+    all_fingerprints = []
+    all_metadata = []
+
+    for fasta_path in fasta_files:
+        genome_name = fasta_path.stem
+        gff_path = gff_files.get(genome_name)
+        if gff_path is None:
+            logging.warning("No GFF for %s, skipping", genome_name)
+            continue
+
+        logging.info("=" * 60)
+        logging.info("Processing %s", genome_name)
+
+        # Load genome and annotations
+        contigs = load_fasta(str(fasta_path))
+        genes = parse_gff3_genes(str(gff_path))
+        logging.info("  %d contigs, %d annotated features", len(contigs), len(genes))
+
+        genome_fps = []
+        genome_meta = []
+
+        for contig_name, sequence in contigs.items():
+            if len(sequence) < 100:
+                continue
+
+            logging.info("  Contig %s (%d bp)", contig_name, len(sequence))
+
+            if args.rc_only:
+                # Only process reverse complement for minus-strand genes
+                rc_seq = reverse_complement(sequence)
+                rev_coords, rev_probs = extract_contig_routing(
+                    model, rc_seq, tokenizer, device, args.seq_length,
+                    num_layers, num_experts, top_k,
+                )
+
+                if rev_probs.shape[1] == 0:
+                    logging.warning("    No RC tokens extracted, skipping")
+                    continue
+
+                logging.info("    RC: %d tokens, routing shape %s", len(rev_coords), rev_probs.shape)
+
+                # Only aggregate minus-strand genes
+                minus_genes = [g for g in genes if g.get("strand") == "-"]
+                empty_fwd = ([], np.zeros((num_layers, 0, num_experts), dtype=np.float32))
+                fps, kept = aggregate_gene_fingerprints_strand_corrected(
+                    empty_fwd[0], empty_fwd[1],
+                    rev_coords, rev_probs,
+                    minus_genes, contig_name, len(sequence),
+                    min_tokens=args.min_tokens,
+                )
+                del rev_probs
+            else:
+                # Extract per-token routing probabilities (forward strand)
+                token_coords, full_probs = extract_contig_routing(
+                    model, sequence, tokenizer, device, args.seq_length,
+                    num_layers, num_experts, top_k,
+                )
+
+                if full_probs.shape[1] == 0:
+                    logging.warning("    No tokens extracted, skipping")
+                    continue
+
+                logging.info("    %d tokens, routing shape %s", len(token_coords), full_probs.shape)
+
+                if args.strand_correct:
+                    # Also process reverse complement
+                    rc_seq = reverse_complement(sequence)
+                    rev_coords, rev_probs = extract_contig_routing(
+                        model, rc_seq, tokenizer, device, args.seq_length,
+                        num_layers, num_experts, top_k,
+                    )
+                    logging.info("    RC: %d tokens", len(rev_coords))
+
+                    fps, kept = aggregate_gene_fingerprints_strand_corrected(
+                        token_coords, full_probs,
+                        rev_coords, rev_probs,
+                        genes, contig_name, len(sequence),
+                        min_tokens=args.min_tokens,
+                    )
+                    del rev_probs
+                else:
+                    fps, kept = aggregate_gene_fingerprints(
+                        token_coords, full_probs, genes, contig_name,
+                        min_tokens=args.min_tokens,
+                    )
+
+            if len(kept) > 0:
+                # Add genome name to metadata
+                for g in kept:
+                    g["genome"] = genome_name
+                genome_fps.append(fps)
+                genome_meta.extend(kept)
+
+            logging.info("    %d genes with fingerprints", len(kept))
+
+            # Free memory
+            if not args.rc_only:
+                del full_probs
+
+        if genome_fps:
+            all_fingerprints.append(np.concatenate(genome_fps, axis=0))
+            all_metadata.extend(genome_meta)
+
+        logging.info("  Total genes for %s: %d", genome_name, len(genome_meta))
+
+    # Concatenate and save
+    if all_fingerprints:
+        fingerprints = np.concatenate(all_fingerprints, axis=0)
+    else:
+        fingerprints = np.zeros((0, fp_dim), dtype=np.float32)
+
+    logging.info("=" * 60)
+    logging.info("TOTAL: %d genes across all genomes, fingerprint dim=%d", len(all_metadata), fp_dim)
+
+    # Feature type distribution
+    ft_counts = {}
+    for m in all_metadata:
+        ft = m["feature_type"]
+        ft_counts[ft] = ft_counts.get(ft, 0) + 1
+    for ft, count in sorted(ft_counts.items(), key=lambda x: -x[1]):
+        logging.info("  %s: %d genes", ft, count)
+
+    # Save
+    fp_path = os.path.join(args.output_dir, f"{args.model_name}_fingerprints.npz")
+    np.savez_compressed(fp_path, fingerprints=fingerprints)
+    logging.info("Fingerprints saved to %s", fp_path)
+
+    meta_path = os.path.join(args.output_dir, f"{args.model_name}_metadata.json")
+    with open(meta_path, "w") as f:
+        json.dump(all_metadata, f, indent=2)
+    logging.info("Metadata saved to %s (%d entries)", meta_path, len(all_metadata))
+
+
+if __name__ == "__main__":
+    main()

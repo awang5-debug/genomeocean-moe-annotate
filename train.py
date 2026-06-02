@@ -971,8 +971,6 @@ def main():
         checkpoint_callback = ModelCheckpoint(
             save_top_k=0,  # Don't save any new checkpoints
             dirpath=ckpt_save_path, # Explicitly set path to ensure resumption works
-            # Don't specify dirpath - let NeMo use default (checkpoints/ subdirectory)
-            # This ensures checkpoint discovery works correctly with resume_if_exists=True
         )
     else:
         checkpoint_callback = ModelCheckpoint(

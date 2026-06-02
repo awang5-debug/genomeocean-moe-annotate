@@ -1,0 +1,46 @@
+{
+  "model_name": "moe_upcycled",
+  "model_path": "/global/scratch/users/junhohong2028/genomeocean_moe/outputs/pilot4_dropout05/stage1/step-step=49999",
+  "note": "Model and random baselines from fold-only job 21987451. Natural genome baseline reused from pilot3 (same E. coli K12 reference, deterministic).",
+  "results": {
+    "moe_upcycled": {
+      "num_sequences": 1000,
+      "total_bp": 1044684,
+      "mean_seq_length_bp": 1044.7,
+      "total_orfs": 1131,
+      "orfs_per_sequence": 1.13,
+      "coding_density": 0.753,
+      "mean_orf_length_aa": 232,
+      "median_orf_length_aa": 244,
+      "num_folded": 1131,
+      "mean_plddt": 55.6,
+      "median_plddt": 57.5,
+      "frac_plddt_gt_50": 0.641,
+      "frac_plddt_gt_70": 0.221,
+      "folding_time_s": 8593.6
+    },
+    "random_dna": {
+      "num_sequences": 1000,
+      "total_orfs": 699,
+      "orfs_per_sequence": 0.70,
+      "coding_density": 0.129,
+      "mean_plddt": 43.8
+    },
+    "natural_genome": {
+      "source": "reused from pilot3 (same E. coli K12 reference)",
+      "num_sequences": 1000,
+      "total_bp": 737000,
+      "mean_seq_length_bp": 737.0,
+      "total_orfs": 1374,
+      "orfs_per_sequence": 1.37,
+      "coding_density": 0.859,
+      "mean_orf_length_aa": 153.6,
+      "median_orf_length_aa": 154.0,
+      "num_folded": 1374,
+      "mean_plddt": 70.13,
+      "median_plddt": 72.43,
+      "frac_plddt_gt_50": 0.9119,
+      "frac_plddt_gt_70": 0.591
+    }
+  }
+}

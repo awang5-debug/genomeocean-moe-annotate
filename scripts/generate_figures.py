@@ -2,8 +2,8 @@
 """
 Generate publication-quality figures from pilot3 evaluation results.
 
-Reads JSON files from experiments/results/pilot3/ (and pilot2/ for baselines)
-and produces PDF figures in experiments/figures/ and paper/figures/.
+Reads JSON files from experiments/results/main/ (and baselines/ for GO baselines)
+and produces PDF figures in experiments/figures/ and experiments/figures/.
 
 Usage:
     python scripts/generate_figures.py
@@ -22,7 +22,6 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
 import numpy as np
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -93,7 +92,7 @@ def save_figure(fig, figures_dir: str, name: str):
 # ---------------------------------------------------------------------------
 # Figure 1: Training dynamics (val_loss vs step)
 # ---------------------------------------------------------------------------
-def fig_training_dynamics(pilot_dir: str, pilot2_dir: str, figures_dir: str):
+def fig_training_dynamics(pilot_dir: str, baselines_dir: str, figures_dir: str):
     """Line plot of validation loss vs training step for MoE models with GO baselines."""
     data = load_json(os.path.join(pilot_dir, "training_dynamics.json"))
     if data is None:
@@ -108,7 +107,7 @@ def fig_training_dynamics(pilot_dir: str, pilot2_dir: str, figures_dir: str):
     }
 
     # Try to load GO-100M val loss from pilot2 data
-    d100 = load_json(os.path.join(pilot2_dir, "val_loss", "dense_100m.json"))
+    d100 = load_json(os.path.join(baselines_dir, "val_loss", "go_100m.json"))
     if d100 and "val_loss" in d100:
         ref_lines["GO-100M"] = d100["val_loss"]
 
@@ -176,7 +175,7 @@ def fig_training_dynamics(pilot_dir: str, pilot2_dir: str, figures_dir: str):
 # ---------------------------------------------------------------------------
 # Figure 2: Validation loss comparison (horizontal bar chart)
 # ---------------------------------------------------------------------------
-def fig_val_loss(pilot_dir: str, pilot2_dir: str, figures_dir: str):
+def fig_val_loss(pilot_dir: str, baselines_dir: str, figures_dir: str):
     """Horizontal bar chart of validation loss across all models."""
     # Collect val_loss values
     losses = {}
@@ -194,8 +193,8 @@ def fig_val_loss(pilot_dir: str, pilot2_dir: str, figures_dir: str):
         if d:
             losses[key] = {"val_loss": d["val_loss"], "active_params": MODEL_META[key]["params"]}
 
-    # pilot2 baselines
-    d = load_json(os.path.join(pilot2_dir, "val_loss", "dense_100m.json"))
+    # GO baselines
+    d = load_json(os.path.join(baselines_dir, "val_loss", "go_100m.json"))
     if d:
         losses["go_100m"] = {"val_loss": d["val_loss"], "active_params": "120M"}
 
@@ -263,9 +262,10 @@ def fig_val_loss(pilot_dir: str, pilot2_dir: str, figures_dir: str):
 # ---------------------------------------------------------------------------
 def fig_throughput(pilot_dir: str, figures_dir: str):
     """Bar chart of tokens/sec with error bars and parameter annotations."""
+    throughput_order = ["go_100m", "moe_upcycled", "moe_scratch", "go_500m"]
     data = {}
-    for model_key in DISPLAY_ORDER:
-        d = load_json(os.path.join(pilot_dir, "throughput_all", f"{model_key}.json"))
+    for model_key in throughput_order:
+        d = load_json(os.path.join(pilot_dir, "throughput", "bs512", f"{model_key}.json"))
         if d:
             data[model_key] = d
 
@@ -273,7 +273,7 @@ def fig_throughput(pilot_dir: str, figures_dir: str):
         log.warning("No throughput data found, skipping throughput_comparison")
         return
 
-    models = [m for m in DISPLAY_ORDER if m in data]
+    models = [m for m in throughput_order if m in data]
     fig, ax = plt.subplots(figsize=(7, 3.5))
     x = np.arange(len(models))
 
@@ -315,7 +315,7 @@ def fig_throughput(pilot_dir: str, figures_dir: str):
 # ---------------------------------------------------------------------------
 # Figure 3: Downstream comparison (grouped bar chart)
 # ---------------------------------------------------------------------------
-def fig_downstream(pilot_dir: str, pilot2_dir: str, figures_dir: str):
+def fig_downstream(pilot_dir: str, baselines_dir: str, figures_dir: str):
     """Grouped bar chart of MCC per task across models."""
     tasks = ["prom_300_all", "splice", "H3K4me3", "covid"]
     task_labels = {"prom_300_all": "Promoter", "splice": "Splice", "H3K4me3": "H3K4me3", "covid": "COVID"}
@@ -324,8 +324,8 @@ def fig_downstream(pilot_dir: str, pilot2_dir: str, figures_dir: str):
     # Load data
     mcc = {}  # model -> task -> mcc
     for key, src_dir, fname in [
-        ("go_100m", pilot2_dir, "downstream/go_100m.json"),
-        ("go_500m", pilot2_dir, "downstream/go_500m.json"),
+        ("go_100m", baselines_dir, "downstream_gue/go_100m.json"),
+        ("go_500m", baselines_dir, "downstream_gue/go_500m.json"),
         ("moe_upcycled", pilot_dir, "downstream/moe_upcycled.json"),
         ("moe_scratch", pilot_dir, "downstream/moe_scratch.json"),
     ]:
@@ -375,7 +375,7 @@ def fig_downstream(pilot_dir: str, pilot2_dir: str, figures_dir: str):
 # ---------------------------------------------------------------------------
 # Figure 4: Propose-fold comparison (grouped bar chart)
 # ---------------------------------------------------------------------------
-def fig_propose_fold(pilot_dir: str, pilot2_dir: str, figures_dir: str):
+def fig_propose_fold(pilot_dir: str, baselines_dir: str, figures_dir: str):
     """Grouped bar chart of mean pLDDT and coding density."""
     models_order = ["natural_genome", "go_100m", "go_500m", "moe_upcycled", "moe_scratch", "random_dna"]
     model_labels = {
@@ -415,12 +415,12 @@ def fig_propose_fold(pilot_dir: str, pilot2_dir: str, figures_dir: str):
                 elif model_key in rk or rk == model_key:
                     results[model_key] = r[rk]
 
-    # pilot2 baselines
+    # GO baselines
     for fname, model_key in [
         ("go_100m.json", "go_100m"),
         ("go_500m.json", "go_500m"),
     ]:
-        d = load_json(os.path.join(pilot2_dir, "propose_fold", fname))
+        d = load_json(os.path.join(baselines_dir, "propose_fold", fname))
         if d and "results" in d:
             r = d["results"]
             for rk in r:
@@ -619,189 +619,192 @@ def fig_expert_coselection_heatmap(pilot_dir: str, figures_dir: str):
 
 
 # ---------------------------------------------------------------------------
-# Figure 7: Annotation enrichment heatmap
+# Annotation-first helpers (Phase B2)
+# ---------------------------------------------------------------------------
+def _load_annotation_analysis(pilot_dir: str, model_key: str) -> dict | None:
+    """Load aggregated annotation analysis written by analyze_specialization.py."""
+    path = os.path.join(pilot_dir, "specialization", "analysis", f"annotation_{model_key}.json")
+    return load_json(path)
+
+
+# ---------------------------------------------------------------------------
+# Figure 7: Annotation enrichment heatmap (log2 P(e|c)/P(e))
 # ---------------------------------------------------------------------------
 def fig_annotation_enrichment(pilot_dir: str, figures_dir: str):
-    """Heatmap of enrichment ratio (expert_frac / baseline_frac) per expert x annotation type.
+    """Heatmap of mean log2 enrichment per (class x expert) at the best layer
+    per model, aggregated across reference genomes.
 
-    For each model, find the layer with highest non-coding enrichment, average
-    across genomes, and plot experts (Y) vs annotation types (X).
+    Consumes outputs from analyze_specialization.py (annotation_<model>.json)
+    which in turn reads per-genome enrichment TSVs written by
+    eval_expert_specialization.py --mode annotation.
     """
     models = {"moe_upcycled": "MoE-Upcycled", "moe_scratch": "MoE-Scratch"}
-    annotation_types = ["CDS", "rRNA", "tRNA", "intergenic"]
-    frac_keys = ["CDS_frac", "rRNA_frac", "tRNA_frac", "intergenic_frac"]
     panels = {}
-
     for model_key, model_label in models.items():
-        crossref_path = os.path.join(
-            pilot_dir, "annotation_crossref", model_key, "crossref_summary.json",
-        )
-        d = load_json(crossref_path)
+        d = _load_annotation_analysis(pilot_dir, model_key)
         if d:
             panels[model_label] = d
 
     if not panels:
-        log.warning("No annotation crossref data found, skipping annotation_enrichment")
+        log.warning("No annotation analysis data found, skipping annotation_enrichment")
         return
 
     n_panels = len(panels)
-    fig, axes = plt.subplots(1, n_panels, figsize=(4.0 * n_panels + 0.8, 3.5))
+    fig, axes = plt.subplots(1, n_panels, figsize=(4.2 * n_panels + 0.8, 3.8))
     if n_panels == 1:
         axes = [axes]
 
+    # Shared color scale across panels. Only the positive (over-selection)
+    # signal is encoded by color: negative log2 values here come from rare
+    # classes where P(e|c) collapses toward zero under small-sample noise
+    # (tRNA/rRNA occupy <1% of bp so any under-visited expert produces a
+    # large negative), and are not the claim of the paper. Displayed values
+    # are clipped to [0, vmax_positive] so only over-selection lights up.
+    all_matrices = {}
+    global_pos = 0.0
+    for model_label, data in panels.items():
+        class_names = data["class_names"]
+        num_layers = int(data["num_layers"])
+        mean_log2 = np.array(data["mean_log2_enrichment"])  # (L, C, E)
+        mean_js = np.array(data["mean_js_divergence"])  # (L, C)
+        # Mask dead experts: per-layer reference-genome marginal P(e) < 0.01
+        # yields unstable log2 ratios dominated by Laplace-smoothed near-zeros.
+        counts = np.array(data["total_hard_counts"])  # (L, C, E)
+        layer_tot = counts.sum(axis=(1, 2), keepdims=True)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            p_e_layer = counts.sum(axis=1, keepdims=True) / np.maximum(layer_tot, 1)
+        dead_mask = np.broadcast_to(p_e_layer < 0.01, mean_log2.shape)
+        masked_log2 = np.where(dead_mask, np.nan, mean_log2)
+        # Pick the layer containing the strongest positive per-class detector
+        # (max log2 enrichment across classes and experts, after masking dead
+        # experts). This surfaces the layer where the text's headline over-
+        # selected detectors live, rather than the layer with the highest
+        # row-mean JS (which averages across classes).
+        with np.errstate(invalid="ignore"):
+            pos_per_layer = np.nanmax(
+                masked_log2.reshape(num_layers, -1), axis=1
+            )
+        if np.isfinite(pos_per_layer).any():
+            best_layer = int(np.nanargmax(pos_per_layer))
+        else:
+            best_layer = num_layers // 2
+        mat = masked_log2[best_layer]  # (C, E), with dead experts as NaN
+        all_matrices[model_label] = (mat, class_names, best_layer)
+        finite = mat[np.isfinite(mat)]
+        if finite.size:
+            global_pos = max(global_pos, float(np.nanmax(finite)))
+    vmax = max(global_pos, 1.0)
+
     im = None
-    for ax, (model_label, data) in zip(axes, panels.items()):
-        genomes = list(data.keys())
-        # Collect all layers
-        all_layers = set()
-        for genome in genomes:
-            all_layers.update(data[genome].get("layers", {}).keys())
-        all_layers = sorted(all_layers, key=lambda x: int(x.replace("layer ", "").replace("layer", "")))
-
-        # For each layer, compute average enrichment across genomes
-        # Then pick the layer with highest max rRNA enrichment
-        best_layer = all_layers[0] if all_layers else "9"
-        best_max_rrna = 0
-
-        layer_enrichments = {}
-        for layer in all_layers:
-            # enrichment matrix: (8 experts, 4 annotation types)
-            enrichment_sum = np.zeros((8, len(annotation_types)))
-            count = 0
-            for genome in genomes:
-                baseline = data[genome].get("baseline", {})
-                expert_table = data[genome].get("layers", {}).get(layer, {}).get("expert_table", [])
-                if not expert_table or not baseline:
+    for ax, (model_label, (mat, class_names, best_layer)) in zip(axes, all_matrices.items()):
+        # Sequential colormap on positive values only. Negatives and NaN
+        # (masked) are rendered white; printed numeric labels still show
+        # the true unclipped value so readers can recover the full data.
+        display_mat = np.where(
+            np.isfinite(mat), np.clip(mat, 0.0, vmax), 0.0
+        )
+        im = ax.imshow(
+            display_mat, cmap="Reds", aspect="auto", vmin=0.0, vmax=vmax
+        )
+        num_classes, num_experts = mat.shape
+        for i in range(num_classes):
+            for j in range(num_experts):
+                val = mat[i, j]
+                if not np.isfinite(val):
+                    ax.text(j, i, "·", ha="center", va="center", fontsize=6, color="gray")
                     continue
-                count += 1
-                for expert_entry in expert_table:
-                    eidx = expert_entry["expert"]
-                    if eidx >= 8:
-                        continue
-                    for j, fk in enumerate(frac_keys):
-                        expert_val = expert_entry.get(fk, 0)
-                        baseline_val = baseline.get(fk, 0)
-                        if baseline_val > 0:
-                            enrichment_sum[eidx, j] += expert_val / baseline_val
-                        else:
-                            enrichment_sum[eidx, j] += 1.0  # no enrichment if baseline is 0
+                color = "white" if val > vmax * 0.6 else "black"
+                ax.text(j, i, f"{val:+.2f}", ha="center", va="center", fontsize=6, color=color)
 
-            if count > 0:
-                enrichment_avg = enrichment_sum / count
-                layer_enrichments[layer] = enrichment_avg
-                # Check rRNA column (index 1)
-                max_rrna = enrichment_avg[:, 1].max()
-                if max_rrna > best_max_rrna:
-                    best_max_rrna = max_rrna
-                    best_layer = layer
-
-        if best_layer not in layer_enrichments:
-            log.warning("No enrichment data for %s, skipping panel", model_label)
-            continue
-
-        enrichment = layer_enrichments[best_layer]
-
-        # Use log2 scale for better visualization, clip to avoid log(0)
-        enrichment_log2 = np.log2(np.clip(enrichment, 1e-3, None))
-
-        vmax = max(abs(enrichment_log2.min()), abs(enrichment_log2.max()), 3)
-        im = ax.imshow(enrichment_log2, cmap="RdBu_r", aspect="auto", vmin=-vmax, vmax=vmax)
-
-        for i in range(enrichment_log2.shape[0]):
-            for j in range(enrichment_log2.shape[1]):
-                val = enrichment[i, j]  # show raw ratio
-                color = "white" if abs(enrichment_log2[i, j]) > vmax * 0.6 else "black"
-                ax.text(j, i, f"{val:.1f}", ha="center", va="center", fontsize=7, color=color)
-
-        ax.set_xlabel("Annotation Type")
-        ax.set_ylabel("Expert")
-        ax.set_xticks(range(len(annotation_types)))
-        ax.set_xticklabels(annotation_types, fontsize=9)
-        ax.set_yticks(range(8))
-        ax.set_yticklabels([f"E{i}" for i in range(8)])
-        layer_num = best_layer.replace("layer ", "").replace("layer", "")
-        ax.set_title(f"{model_label} (Layer {layer_num})")
+        ax.set_xlabel("Expert")
+        ax.set_ylabel("Class")
+        ax.set_xticks(range(num_experts))
+        ax.set_xticklabels([f"E{e}" for e in range(num_experts)], fontsize=8)
+        ax.set_yticks(range(num_classes))
+        ax.set_yticklabels(class_names, fontsize=9)
+        ax.set_title(f"{model_label} (Layer {best_layer})")
 
     if im is not None:
-        fig.subplots_adjust(right=0.85, wspace=0.35)
-        cbar_ax = fig.add_axes([0.87, 0.15, 0.02, 0.7])
+        fig.subplots_adjust(right=0.87, wspace=0.40)
+        cbar_ax = fig.add_axes([0.89, 0.15, 0.02, 0.7])
         cbar = fig.colorbar(im, cax=cbar_ax)
-        cbar.set_label("log$_2$(enrichment ratio)")
+        cbar.set_label(r"$\log_2\, P(e\mid c) / P(e)$  (over-selection only)")
 
     save_figure(fig, figures_dir, "annotation_enrichment.pdf")
 
 
 # ---------------------------------------------------------------------------
-# Figure 8: Annotation by layer (max rRNA enrichment across layers)
+# Figure 8: Annotation JS divergence by layer (per class)
 # ---------------------------------------------------------------------------
 def fig_annotation_by_layer(pilot_dir: str, figures_dir: str):
-    """Line plot of max rRNA enrichment across layers for both models."""
+    """Per-class Jensen-Shannon divergence between P(e|c) and the layer marginal
+    P(e), averaged across reference genomes, plotted vs layer.
+
+    Two panels (upcycled, scratch) with one line per class.
+    """
     models = {"moe_upcycled": "MoE-Upcycled", "moe_scratch": "MoE-Scratch"}
-    model_data = {}
-
+    panels = {}
     for model_key, model_label in models.items():
-        crossref_path = os.path.join(
-            pilot_dir, "annotation_crossref", model_key, "crossref_summary.json",
-        )
-        d = load_json(crossref_path)
+        d = _load_annotation_analysis(pilot_dir, model_key)
         if d:
-            model_data[model_label] = (model_key, d)
+            panels[model_label] = (model_key, d)
 
-    if not model_data:
-        log.warning("No annotation crossref data found, skipping annotation_by_layer")
+    if not panels:
+        log.warning("No annotation analysis data found, skipping annotation_by_layer")
         return
 
-    fig, ax = plt.subplots(figsize=(3.5, 3.0))
+    class_color_map = {
+        "CDS":        "#4878CF",
+        "rRNA":       "#D65F5F",
+        "tRNA":       "#6ACC65",
+        "ncRNA":      "#B47CC7",
+        "intergenic": "#808080",
+    }
 
-    moe_colors = {"MoE-Upcycled": _color("moe_upcycled"), "MoE-Scratch": _color("moe_scratch")}
-    moe_styles = {"MoE-Upcycled": "-", "MoE-Scratch": "--"}
-    moe_markers = {"MoE-Upcycled": "o", "MoE-Scratch": "s"}
+    n_panels = len(panels)
+    fig, axes = plt.subplots(1, n_panels, figsize=(3.8 * n_panels, 3.2), sharey=True)
+    if n_panels == 1:
+        axes = [axes]
 
-    for model_label, (model_key, data) in model_data.items():
-        genomes = list(data.keys())
-        # Collect all layers
-        all_layers = set()
-        for genome in genomes:
-            all_layers.update(data[genome].get("layers", {}).keys())
-        all_layers = sorted(all_layers, key=lambda x: int(x.replace("layer ", "").replace("layer", "")))
+    ymax_global = 0.0
+    for ax, (model_label, (_mk, data)) in zip(axes, panels.items()):
+        class_names = data["class_names"]
+        mean_js = np.array(data["mean_js_divergence"])  # (L, C)
+        num_layers = mean_js.shape[0]
+        layer_nums = np.arange(num_layers)
 
-        layer_nums = []
-        max_rrna_enrichments = []
+        for c, cname in enumerate(class_names):
+            col = mean_js[:, c]
+            if not np.isfinite(col).any():
+                continue
+            ax.plot(
+                layer_nums, col,
+                color=class_color_map.get(cname, "#444444"),
+                marker="o", markersize=4, linewidth=1.4,
+                label=cname,
+            )
+            finite_max = np.nanmax(col)
+            if finite_max > ymax_global:
+                ymax_global = float(finite_max)
 
-        for layer in all_layers:
-            max_rrna = 0.0
-            for genome in genomes:
-                baseline = data[genome].get("baseline", {})
-                expert_table = data[genome].get("layers", {}).get(layer, {}).get("expert_table", [])
-                baseline_rrna = baseline.get("rRNA_frac", 0)
-                if not expert_table or baseline_rrna <= 0:
-                    continue
-                for expert_entry in expert_table:
-                    expert_rrna = expert_entry.get("rRNA_frac", 0)
-                    ratio = expert_rrna / baseline_rrna
-                    if ratio > max_rrna:
-                        max_rrna = ratio
+        ax.set_xlabel("Layer")
+        ax.set_title(model_label)
+        ax.grid(True, alpha=0.2)
+        ax.set_xticks(layer_nums)
+        ax.set_xticklabels([str(l) if l % 2 == 0 else "" for l in layer_nums], fontsize=8)
 
-            layer_num = int(layer.replace("layer ", "").replace("layer", ""))
-            layer_nums.append(layer_num)
-            max_rrna_enrichments.append(max_rrna)
-
-        ax.plot(
-            layer_nums, max_rrna_enrichments,
-            color=moe_colors[model_label],
-            linestyle=moe_styles[model_label],
-            marker=moe_markers[model_label],
-            markersize=5,
-            label=model_label,
-            linewidth=1.5,
+    axes[0].set_ylabel("Jensen–Shannon divergence\n" + r"$D_{JS}\!\left(P(e\mid c)\,\|\,P(e)\right)$")
+    # Shared legend
+    handles, labels = axes[0].get_legend_handles_labels()
+    if handles:
+        fig.legend(
+            handles, labels,
+            loc="upper center", bbox_to_anchor=(0.5, 1.02),
+            ncol=len(labels), fontsize=8, frameon=False,
         )
 
-    ax.set_xlabel("Layer")
-    ax.set_ylabel("Max rRNA Enrichment\n(expert / baseline)")
-    ax.set_title("rRNA Detection by Layer")
-    ax.legend(fontsize=8)
-    ax.axhline(y=1.0, color="gray", linestyle=":", linewidth=0.8, alpha=0.5)
-    ax.grid(True, alpha=0.2)
+    for ax in axes:
+        ax.set_ylim(0, max(ymax_global * 1.10, 0.05))
 
     plt.tight_layout()
     save_figure(fig, figures_dir, "annotation_by_layer.pdf")
@@ -809,104 +812,6 @@ def fig_annotation_by_layer(pilot_dir: str, figures_dir: str):
 
 # ---------------------------------------------------------------------------
 # Figure 9: Expert segment map (genome ideogram colored by dominant expert)
-# ---------------------------------------------------------------------------
-def fig_expert_segment_map(pilot_dir: str, figures_dir: str, layer: int = 9):
-    """Genome map for E. coli K-12 colored by dominant expert assignment.
-
-    Two rows (MoE-Upcycled and MoE-Scratch), each showing a horizontal bar
-    of the genome with segments colored by the dominant expert.
-    """
-    models = [
-        ("moe_upcycled", "MoE-Upcycled"),
-        ("moe_scratch", "MoE-Scratch"),
-    ]
-
-    expert_cmap = plt.cm.Set2(np.linspace(0, 1, 8))
-
-    # Load segment data for each model
-    model_segments = {}
-    for model_key, model_label in models:
-        tsv_path = os.path.join(
-            pilot_dir, "specialization", model_key, "discovery",
-            f"ecoli_k12_layer{layer}_segments.tsv",
-        )
-        if not os.path.isfile(tsv_path):
-            log.warning("Segment file not found: %s", tsv_path)
-            continue
-
-        segments = []
-        with open(tsv_path, newline="") as f:
-            reader = csv.DictReader(f, delimiter="\t")
-            for row in reader:
-                segments.append({
-                    "start_bp": int(row["start_bp"]),
-                    "end_bp": int(row["end_bp"]),
-                    "dominant_expert": int(row["dominant_expert"]),
-                    "dominant_share": float(row["dominant_share"]),
-                })
-        if segments:
-            model_segments[model_label] = segments
-
-    if not model_segments:
-        log.warning("No segment data found, skipping expert_segment_map")
-        return
-
-    n_models = len(model_segments)
-    fig, axes = plt.subplots(n_models, 1, figsize=(7, 2.5), squeeze=False)
-
-    for idx, (model_label, segments) in enumerate(model_segments.items()):
-        ax = axes[idx, 0]
-
-        # Determine genome length from max end_bp
-        genome_len = max(seg["end_bp"] for seg in segments)
-
-        for seg in segments:
-            start = seg["start_bp"]
-            width = seg["end_bp"] - seg["start_bp"]
-            expert = seg["dominant_expert"]
-            share = seg["dominant_share"]
-            # Map dominant_share to alpha: range [0.4, 1.0]
-            alpha = 0.4 + 0.6 * min(max(share, 0.0), 1.0)
-            color = expert_cmap[expert]
-            ax.barh(
-                0, width / 1e6, left=start / 1e6, height=0.6,
-                color=color, alpha=alpha, linewidth=0, edgecolor="none",
-            )
-
-        ax.set_xlim(0, genome_len / 1e6)
-        ax.set_ylim(-0.5, 0.5)
-        ax.set_yticks([0])
-        ax.set_yticklabels([model_label], fontsize=9)
-        ax.tick_params(axis="y", length=0)
-
-        # Only show x-axis label on the bottom panel
-        if idx == n_models - 1:
-            ax.set_xlabel("Genomic Position (Mbp)")
-        else:
-            ax.set_xticklabels([])
-
-        # Remove top/right spines (already global), also remove left spine
-        ax.spines["left"].set_visible(False)
-
-    # Add expert legend
-    from matplotlib.patches import Patch
-    legend_handles = [
-        Patch(facecolor=expert_cmap[e], edgecolor="gray", linewidth=0.5, label=f"E{e}")
-        for e in range(8)
-    ]
-    fig.legend(
-        handles=legend_handles, loc="upper center",
-        ncol=8, fontsize=8, frameon=False,
-        bbox_to_anchor=(0.5, 1.02),
-    )
-
-    fig.suptitle(f"E. coli K-12 Expert Assignment (Layer {layer})", fontsize=11, y=1.08)
-    plt.tight_layout()
-    save_figure(fig, figures_dir, "expert_segment_map.pdf")
-
-
-# ---------------------------------------------------------------------------
-# Figure 10: Expert differentiation by layer
 # ---------------------------------------------------------------------------
 def fig_expert_differentiation_by_layer(pilot_dir: str, figures_dir: str):
     """Line plot of inter-expert GC std dev across layers for both MoE models."""
@@ -973,22 +878,22 @@ def fig_expert_differentiation_by_layer(pilot_dir: str, figures_dir: str):
 def main():
     parser = argparse.ArgumentParser(description="Generate publication figures from pilot results")
     parser.add_argument(
-        "--pilot", type=str, default="pilot3",
-        help="Pilot name (default: pilot3). Results read from experiments/results/<pilot>/",
+        "--pilot", type=str, default="main",
+        help="Pilot name (default: main). Results read from experiments/results/<pilot>/",
     )
     parser.add_argument(
         "--figures-dir", type=str, default="experiments/figures",
         help="Output directory for figures (default: experiments/figures)",
     )
     parser.add_argument(
-        "--paper-figures-dir", type=str, default="paper/figures",
+        "--paper-figures-dir", type=str, default="experiments/figures",
         help="Also copy figures here for Overleaf/LaTeX",
     )
     args = parser.parse_args()
 
     base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     pilot_dir = os.path.join(base, "experiments", "results", args.pilot)
-    pilot2_dir = os.path.join(base, "experiments", "results", "pilot2")
+    baselines_dir = os.path.join(base, "experiments", "results", "baselines")
     figures_dir = os.path.join(base, args.figures_dir, args.pilot)
     paper_dir = os.path.join(base, args.paper_figures_dir)
 
@@ -996,24 +901,24 @@ def main():
     os.makedirs(paper_dir, exist_ok=True)
 
     log.info("Pilot directory: %s", pilot_dir)
-    log.info("Pilot2 baseline directory: %s", pilot2_dir)
+    log.info("Pilot2 baseline directory: %s", baselines_dir)
     log.info("Figures output: %s", figures_dir)
 
     # --- Generate all figures ---
     log.info("--- Figure 1: Training dynamics ---")
-    fig_training_dynamics(pilot_dir, pilot2_dir, figures_dir)
+    fig_training_dynamics(pilot_dir, baselines_dir, figures_dir)
 
     log.info("--- Figure 2: Validation loss comparison ---")
-    fig_val_loss(pilot_dir, pilot2_dir, figures_dir)
+    fig_val_loss(pilot_dir, baselines_dir, figures_dir)
 
     log.info("--- Figure 3: Throughput comparison ---")
     fig_throughput(pilot_dir, figures_dir)
 
     log.info("--- Figure 4: Downstream comparison ---")
-    fig_downstream(pilot_dir, pilot2_dir, figures_dir)
+    fig_downstream(pilot_dir, baselines_dir, figures_dir)
 
     log.info("--- Figure 5: Propose-fold comparison ---")
-    fig_propose_fold(pilot_dir, pilot2_dir, figures_dir)
+    fig_propose_fold(pilot_dir, baselines_dir, figures_dir)
 
     log.info("--- Figure 6: Expert GC profiles ---")
     fig_expert_gc_profiles(pilot_dir, figures_dir)
@@ -1021,19 +926,17 @@ def main():
     log.info("--- Figure 7: Expert co-selection heatmap ---")
     fig_expert_coselection_heatmap(pilot_dir, figures_dir)
 
-    log.info("--- Figure 8: Annotation enrichment heatmap ---")
+    log.info("--- Figure 8: Annotation enrichment heatmap (log2 P(e|c)/P(e)) ---")
     fig_annotation_enrichment(pilot_dir, figures_dir)
 
-    log.info("--- Figure 9: Annotation by layer ---")
+    log.info("--- Figure 9: Annotation JS divergence by layer ---")
     fig_annotation_by_layer(pilot_dir, figures_dir)
 
-    log.info("--- Figure 10: Expert segment map ---")
-    fig_expert_segment_map(pilot_dir, figures_dir)
 
     log.info("--- Figure 11: Expert differentiation by layer ---")
     fig_expert_differentiation_by_layer(pilot_dir, figures_dir)
 
-    # --- Copy all generated PDFs to paper/figures/ ---
+    # --- Copy all generated PDFs to experiments/figures/ ---
     for pdf in Path(figures_dir).glob("*.pdf"):
         dest = os.path.join(paper_dir, pdf.name)
         shutil.copy2(pdf, dest)

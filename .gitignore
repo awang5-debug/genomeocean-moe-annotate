@@ -50,3 +50,19 @@ CRITICAL_*.md
 Megatron-LM/
 
 *.sif
+
+# Large / regenerable experiment outputs (kept on disk)
+experiments/figures/
+experiments/logs/
+experiments/results/old/
+*.npz
+*.npy
+gene_clusters.json
+*_metadata.json
+*.emapper.annotations
+training_dynamics.json
+per_cluster_enrichment.tsv
+experiments/results/**/eggnog/
+experiments/results/**/*.png
+experiments/results/**/*.pdf
+experiments/results/**/*_sequences.txt

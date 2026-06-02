@@ -4,7 +4,7 @@
 # Usage:
 #   bash submit/specialization.sh unsupervised <model_label>  # Phase A: GPU, training data
 #   bash submit/specialization.sh download                    # Download reference genomes (CPU)
-#   bash submit/specialization.sh discovery <model_label>     # Phase B: GPU, segment discovery on reference genomes
+#   bash submit/specialization.sh annotation <model_label>    # Phase B2 (primary): GPU, annotation-first enrichment
 #   bash submit/specialization.sh analyze                     # CPU analysis + figures
 #
 # Model labels: moe_upcycled, moe_scratch
@@ -18,13 +18,10 @@ CONTAINER_IMAGE="$REPO_DIR/nemo_25.09.sif"
 CONFIG_MOE="$REPO_DIR/configs/config_100m_moe.yaml"
 
 # Pilot selection: PILOT=pilot2 bash submit/specialization.sh ...
-PILOT=${PILOT:-pilot1}
+PILOT=${PILOT:-main}
 
 # Find latest non-"last" checkpoint for a given pilot/strategy
-latest_ckpt() {
-    ls -d "$SCRATCH_DIR/outputs/${PILOT}_${1}/stage1"/step-step=* 2>/dev/null \
-        | grep -v 'last' | sort -t= -k3 -n | tail -1
-}
+source "$REPO_DIR/submit/lib/checkpoints.sh"
 
 CKPT_UPCYCLED=$(latest_ckpt dropout05)
 CKPT_SCRATCH=$(latest_ckpt scratch)
@@ -37,21 +34,7 @@ RESULTS_DIR="$REPO_DIR/experiments/results/${PILOT}/specialization"
 GENOME_DIR="$REPO_DIR/data/reference_genomes"
 
 # Environment setup
-ENV_SETUP=$(cat <<'ENVEOF'
-export HF_HOME="SCRATCH_DIR/.cache/huggingface"
-export TRANSFORMERS_CACHE="$HF_HOME"
-export TORCH_HOME="SCRATCH_DIR/.cache/torch"
-export TMPDIR="SCRATCH_DIR/.tmp"
-export APPTAINER_TMPDIR="$TMPDIR"
-export APPTAINER_CACHEDIR="SCRATCH_DIR/.apptainer_cache"
-export APPTAINERENV_HF_HOME="$HF_HOME"
-export APPTAINERENV_TRANSFORMERS_CACHE="$HF_HOME"
-export APPTAINERENV_TORCH_HOME="$TORCH_HOME"
-export APPTAINERENV_TMPDIR="$TMPDIR"
-mkdir -p "$HF_HOME" "$TORCH_HOME" "$TMPDIR" "$APPTAINER_CACHEDIR"
-ENVEOF
-)
-ENV_SETUP="${ENV_SETUP//SCRATCH_DIR/$SCRATCH_DIR}"
+source "$REPO_DIR/submit/lib/env.sh"
 
 SRUN_GPU="srun apptainer exec --nv --bind /global/scratch/users/junhohong2028 --bind /global/scratch/users/zhongwang $CONTAINER_IMAGE"
 SRUN_CPU="srun apptainer exec --bind /global/scratch/users/junhohong2028 --bind /global/scratch/users/zhongwang $CONTAINER_IMAGE"
@@ -163,24 +146,68 @@ case "$TASK" in
         echo "Submitted download job: $JOB_ID"
         ;;
 
-    discovery)
+
+    annotation)
         if [ -z "$MODEL_LABEL" ]; then
-            echo "Usage: bash submit/specialization.sh discovery <model_label>"
+            echo "Usage: bash submit/specialization.sh annotation <model_label>"
             exit 1
         fi
         CKPT=$(resolve_checkpoint "$MODEL_LABEL")
-        OUT_DIR="$RESULTS_DIR/$MODEL_LABEL/discovery"
+        OUT_DIR="$RESULTS_DIR/$MODEL_LABEL/annotation"
         mkdir -p "$OUT_DIR"
 
-        JOB_ID=$(submit_gpu_job "spec_disc_${MODEL_LABEL}" \
+        PURITY="${PURITY:-0.8}"
+        EXTRA_FLAGS=""
+        if [ "${SAVE_PER_TOKEN:-0}" = "1" ]; then
+            EXTRA_FLAGS="--save-per-token"
+        fi
+
+        JOB_ID=$(submit_gpu_job "spec_annot_${MODEL_LABEL}" \
             "$SRUN_GPU python eval/eval_expert_specialization.py \
-                --mode discovery \
+                --mode annotation \
                 --checkpoint $CKPT \
                 --config $CONFIG_MOE \
                 --genome-dir $GENOME_DIR \
+                --seq-length 1024 \
+                --purity-threshold $PURITY \
+                $EXTRA_FLAGS \
                 --output-dir $OUT_DIR \
                 --model-label $MODEL_LABEL")
-        echo "Submitted discovery job for $MODEL_LABEL: $JOB_ID"
+        echo "Submitted annotation job for $MODEL_LABEL: $JOB_ID"
+        ;;
+
+    classify)
+        if [ -z "$MODEL_LABEL" ]; then
+            echo "Usage: bash submit/specialization.sh classify <model_label>"
+            exit 1
+        fi
+        ANALYSIS_DIR="$RESULTS_DIR/analysis"
+        mkdir -p "$ANALYSIS_DIR"
+
+        JOB_ID=$(submit_cpu_job "spec_classify_${MODEL_LABEL}" \
+            "$SRUN_CPU python scripts/classify_routing.py \
+                --model $MODEL_LABEL \
+                --results-dir $RESULTS_DIR \
+                --output-dir $ANALYSIS_DIR" \
+            "128G" "2:00:00")
+        echo "Submitted classify job for $MODEL_LABEL: $JOB_ID"
+        ;;
+
+    visualize)
+        if [ -z "$MODEL_LABEL" ]; then
+            echo "Usage: bash submit/specialization.sh visualize <model_label>"
+            exit 1
+        fi
+        ANALYSIS_DIR="$RESULTS_DIR/analysis"
+        mkdir -p "$ANALYSIS_DIR"
+
+        JOB_ID=$(submit_cpu_job "spec_viz_${MODEL_LABEL}" \
+            "$SRUN_CPU python scripts/plot_routing_fingerprints.py \
+                --model $MODEL_LABEL \
+                --results-dir $RESULTS_DIR \
+                --output-dir $ANALYSIS_DIR" \
+            "64G" "2:00:00")
+        echo "Submitted visualize job for $MODEL_LABEL: $JOB_ID"
         ;;
 
     analyze)
@@ -188,24 +215,22 @@ case "$TASK" in
             "$SRUN_CPU python scripts/analyze_specialization.py \
                 --results-dir $RESULTS_DIR \
                 --output-dir $RESULTS_DIR && \
-             $SRUN_CPU python scripts/analyze_expert_routing.py \
-                --results-dir $RESULTS_DIR \
-                --output-dir $RESULTS_DIR/analysis && \
              $SRUN_CPU python scripts/generate_figures.py \
-                --results-dir $RESULTS_DIR \
-                --gfmarena-dir $REPO_DIR/experiments/gfmarena/${PILOT} \
-                --figures-dir $REPO_DIR/experiments/figures/${PILOT} \
-                --paper-figures-dir $REPO_DIR/paper/figures" \
+                --pilot ${PILOT} \
+                --figures-dir experiments/figures \
+                --paper-figures-dir experiments/figures" \
             "32G" "1:00:00")
         echo "Submitted analysis job: $JOB_ID"
         ;;
 
     *)
-        echo "Usage: bash submit/specialization.sh {unsupervised|download|discovery|analyze} [model_label]"
+        echo "Usage: bash submit/specialization.sh {unsupervised|download|annotation|classify|analyze} [model_label]"
         echo ""
         echo "  unsupervised <model>  Phase A: GPU inference on training data"
         echo "  download              Download reference genomes (CPU)"
-        echo "  discovery <model>     Phase B: GPU segment discovery on reference genomes"
+        echo "  annotation <model>    Phase B2 (primary): GPU annotation-first enrichment"
+        echo "                        Env: PURITY=0.8  SAVE_PER_TOKEN=1"
+        echo "  classify <model>      GPU: classify tokens by routing fingerprint (LR + XGBoost)"
         echo "  analyze               CPU analysis + figure generation"
         echo ""
         echo "Model labels: moe_upcycled, moe_scratch"

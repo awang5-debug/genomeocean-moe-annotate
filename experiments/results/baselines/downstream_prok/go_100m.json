@@ -1,0 +1,49 @@
+{
+  "model_name": "go_100m",
+  "model_path": "DOEJGI/GenomeOcean-100M",
+  "benchmark": "prokaryotic_gener_tasks",
+  "tasks": {
+    "drug_resistance": {
+      "task": "drug_resistance",
+      "description": "Antibiotic resistance prediction (binary, CARD)",
+      "task_type": "classification",
+      "train_size": 14538,
+      "test_size": 1600,
+      "embedding_dim": 768,
+      "embed_time_s": 118.6,
+      "probe_time_s": 7.3,
+      "mcc": 0.8463,
+      "f1": 0.9231,
+      "accuracy": 0.9231,
+      "num_classes": 2
+    },
+    "gene_classification": {
+      "task": "gene_classification",
+      "description": "Bacterial gene type classification (multi-class)",
+      "task_type": "classification",
+      "train_size": 27000,
+      "test_size": 3000,
+      "embedding_dim": 768,
+      "embed_time_s": 216.8,
+      "probe_time_s": 68.2,
+      "mcc": 0.8678,
+      "f1": 0.8897,
+      "accuracy": 0.8897,
+      "num_classes": 6
+    },
+    "taxonomic_random": {
+      "task": "taxonomic_random",
+      "description": "Taxonomic classification from random fragments (broadest level)",
+      "task_type": "classification",
+      "train_size": 54000,
+      "test_size": 6000,
+      "embedding_dim": 768,
+      "embed_time_s": 391.4,
+      "probe_time_s": 211.4,
+      "mcc": 0.8258,
+      "f1": 0.8452,
+      "accuracy": 0.8485,
+      "num_classes": 31
+    }
+  }
+}

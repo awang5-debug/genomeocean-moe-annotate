@@ -37,13 +37,17 @@ logging.basicConfig(
 # ---------------------------------------------------------------------------
 
 
-def generate_dense(model, tokenizer, num_seqs, max_tokens, temperature, top_k, device):
-    """Generate DNA sequences from a HuggingFace dense model."""
+def generate_dense(model, tokenizer, num_seqs, max_tokens, temperature, top_k, device,
+                    batch_size=64):
+    """Generate DNA sequences from a HuggingFace dense model (batched, KV-cached)."""
     sequences = []
     cls_id = tokenizer.cls_token_id or 1
+    pad_id = tokenizer.pad_token_id or 3
+    eos_id = tokenizer.sep_token_id or 2
 
-    for i in range(num_seqs):
-        input_ids = torch.tensor([[cls_id]], device=device)
+    for start in range(0, num_seqs, batch_size):
+        bs = min(batch_size, num_seqs - start)
+        input_ids = torch.full((bs, 1), cls_id, dtype=torch.long, device=device)
         with torch.no_grad():
             out = model.generate(
                 input_ids,
@@ -51,41 +55,125 @@ def generate_dense(model, tokenizer, num_seqs, max_tokens, temperature, top_k, d
                 do_sample=True,
                 temperature=temperature,
                 top_k=top_k,
-                pad_token_id=tokenizer.pad_token_id or 3,
-                eos_token_id=tokenizer.sep_token_id or 2,
+                pad_token_id=pad_id,
+                eos_token_id=eos_id,
             )
-        seq = tokenizer.decode(out[0], skip_special_tokens=True).replace(" ", "")
-        sequences.append(seq)
-        if (i + 1) % 100 == 0:
-            logging.info("  Generated %d/%d sequences", i + 1, num_seqs)
+        for j in range(bs):
+            seq = tokenizer.decode(out[j], skip_special_tokens=True).replace(" ", "")
+            sequences.append(seq)
+        logging.info("  Generated %d/%d sequences", len(sequences), num_seqs)
 
     return sequences
 
 
 def generate_moe(model, tokenizer, num_seqs, max_tokens, temperature, top_k, device):
-    """Generate DNA sequences from a Megatron MoE model via autoregressive loop."""
+    """Generate DNA sequences from a Megatron MoE model with KV caching."""
     mc = model.module if hasattr(model, "module") else model
     vocab_size = mc.config.vocab_size if hasattr(mc.config, "vocab_size") else 4096
 
     cls_id = tokenizer.cls_token_id or 1
     sep_id = tokenizer.sep_token_id or 2
-    pad_id = tokenizer.pad_token_id or 3
 
     # Hook to capture logits from the output layer
     captured = {}
 
     def hook_fn(module, inp, outp):
-        # output_layer returns (logits, bias) tuple
         tensor = outp[0] if isinstance(outp, tuple) else outp
         captured["logits"] = tensor.detach()
 
     handle = mc.output_layer.register_forward_hook(hook_fn)
+
+    # Check if model supports inference_params for KV caching
+    try:
+        from megatron.core.inference.common_inference_params import CommonInferenceParams
+        from megatron.core.models.gpt.gpt_layer_specs import _get_mlp_module_spec
+        has_kv_cache = True
+    except ImportError:
+        has_kv_cache = False
 
     sequences = []
     try:
         for i in range(num_seqs):
             token_ids = [cls_id]
 
+            # Try KV-cached generation via Megatron InferenceParams
+            if has_kv_cache:
+                try:
+                    from megatron.core.inference_params import InferenceParams
+                except ImportError:
+                    try:
+                        from megatron.core.transformer.transformer_config import InferenceParams
+                    except ImportError:
+                        has_kv_cache = False
+
+            if has_kv_cache:
+                try:
+                    max_seq = max_tokens + 1
+                    inference_params = InferenceParams(
+                        max_batch_size=1,
+                        max_sequence_length=max_seq,
+                    )
+
+                    # Prefill: run CLS token
+                    input_ids = torch.tensor([[cls_id]], device=device)
+                    position_ids = torch.tensor([[0]], device=device)
+                    with torch.no_grad():
+                        mc.forward(
+                            input_ids=input_ids,
+                            position_ids=position_ids,
+                            attention_mask=None,
+                            inference_params=inference_params,
+                        )
+                    inference_params.sequence_len_offset += 1
+
+                    logits = captured["logits"][-1, 0, :vocab_size]
+                    logits = logits / temperature
+                    if top_k > 0:
+                        topk_vals, topk_idx = torch.topk(logits, top_k)
+                        mask = torch.full_like(logits, float("-inf"))
+                        mask.scatter_(0, topk_idx, topk_vals)
+                        logits = mask
+                    probs = torch.softmax(logits, dim=0)
+                    next_token = torch.multinomial(probs, 1).item()
+
+                    # Decode loop with KV cache
+                    for step in range(1, max_tokens):
+                        if next_token == sep_id:
+                            break
+                        token_ids.append(next_token)
+
+                        input_ids = torch.tensor([[next_token]], device=device)
+                        position_ids = torch.tensor([[step]], device=device)
+                        with torch.no_grad():
+                            mc.forward(
+                                input_ids=input_ids,
+                                position_ids=position_ids,
+                                attention_mask=None,
+                                inference_params=inference_params,
+                            )
+                        inference_params.sequence_len_offset += 1
+
+                        logits = captured["logits"][-1, 0, :vocab_size]
+                        logits = logits / temperature
+                        if top_k > 0:
+                            topk_vals, topk_idx = torch.topk(logits, top_k)
+                            mask = torch.full_like(logits, float("-inf"))
+                            mask.scatter_(0, topk_idx, topk_vals)
+                            logits = mask
+                        probs = torch.softmax(logits, dim=0)
+                        next_token = torch.multinomial(probs, 1).item()
+
+                    seq = tokenizer.decode(token_ids, skip_special_tokens=True).replace(" ", "")
+                    sequences.append(seq)
+                    if (i + 1) % 100 == 0:
+                        logging.info("  Generated %d/%d sequences", i + 1, num_seqs)
+                    continue
+                except Exception as e:
+                    if i == 0:
+                        logging.warning("KV cache failed, falling back to full-context: %s", e)
+                    has_kv_cache = False
+
+            # Fallback: full-context forward (no KV cache)
             for _ in range(max_tokens):
                 input_ids = torch.tensor([token_ids], device=device)
                 position_ids = torch.arange(len(token_ids), device=device).unsqueeze(0)
@@ -93,10 +181,7 @@ def generate_moe(model, tokenizer, num_seqs, max_tokens, temperature, top_k, dev
                 with torch.no_grad():
                     mc.forward(input_ids=input_ids, position_ids=position_ids, attention_mask=None)
 
-                # logits shape: (seq_len, batch, vocab) in Megatron layout
-                logits = captured["logits"][-1, 0, :vocab_size]  # last token logits
-
-                # Apply temperature and top-k sampling
+                logits = captured["logits"][-1, 0, :vocab_size]
                 logits = logits / temperature
                 if top_k > 0:
                     topk_vals, topk_idx = torch.topk(logits, top_k)
@@ -290,51 +375,62 @@ def main():
     parser.add_argument("--model-name", type=str, default="model")
     # Stages (allow running subset)
     parser.add_argument("--skip-fold", action="store_true", help="Skip ESMFold (only generate + extract ORFs)")
+    parser.add_argument("--fold-only", type=str, default=None,
+                        help="Skip generation; load sequences from this file and fold them")
 
     args = parser.parse_args()
 
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     os.makedirs(args.output_dir, exist_ok=True)
+    device = args.device
 
     # --- Stage 1: Generate sequences ---
-    if args.model:
-        logging.info("Loading dense model from %s", args.model)
-        from eval_utils import load_dense_model
-        model, tokenizer = load_dense_model(args)
-        generate_fn = generate_dense
-    elif args.checkpoint:
-        if not args.config:
-            parser.error("--config is required for MoE models")
-        logging.info("Loading MoE model from %s", args.checkpoint)
-        from eval_utils import init_distributed, init_parallel_state, load_moe_model
-        init_distributed()
-        init_parallel_state()
-        model, tokenizer = load_moe_model(args)
-        generate_fn = generate_moe
+    if args.fold_only:
+        logging.info("Loading pre-generated sequences from %s", args.fold_only)
+        with open(args.fold_only) as f:
+            sequences = [line.strip() for line in f if line.strip()]
+        gen_time = 0.0
+        logging.info("Loaded %d sequences (mean length: %.0f bp)",
+                     len(sequences), np.mean([len(s) for s in sequences]))
     else:
-        parser.error("Either --model or --checkpoint + --config required")
+        if args.model:
+            logging.info("Loading dense model from %s", args.model)
+            from eval_utils import load_dense_model
+            model, tokenizer = load_dense_model(args)
+            generate_fn = generate_dense
+        elif args.checkpoint:
+            if not args.config:
+                parser.error("--config is required for MoE models")
+            logging.info("Loading MoE model from %s", args.checkpoint)
+            from eval_utils import init_distributed, init_parallel_state, load_moe_model
+            init_distributed()
+            init_parallel_state()
+            model, tokenizer = load_moe_model(args)
+            generate_fn = generate_moe
+        else:
+            parser.error("Either --model or --checkpoint + --config required")
 
-    device = next(model.parameters()).device
+        device = next(model.parameters()).device
 
-    logging.info("Generating %d sequences (max_tokens=%d, temp=%.1f, top_k=%d)...",
-                 args.num_seqs, args.max_tokens, args.temperature, args.top_k)
-    t0 = time.time()
-    sequences = generate_fn(model, tokenizer, args.num_seqs, args.max_tokens,
-                            args.temperature, args.top_k, device)
-    gen_time = time.time() - t0
-    logging.info("Generated %d sequences in %.1fs (mean length: %.0f bp)",
-                 len(sequences), gen_time, np.mean([len(s) for s in sequences]))
+        logging.info("Generating %d sequences (max_tokens=%d, temp=%.1f, top_k=%d)...",
+                     args.num_seqs, args.max_tokens, args.temperature, args.top_k)
+        t0 = time.time()
+        sequences = generate_fn(model, tokenizer, args.num_seqs, args.max_tokens,
+                                args.temperature, args.top_k, device)
+        gen_time = time.time() - t0
+        logging.info("Generated %d sequences in %.1fs (mean length: %.0f bp)",
+                     len(sequences), gen_time, np.mean([len(s) for s in sequences]))
 
-    # Save generated sequences
-    seq_path = os.path.join(args.output_dir, f"{args.model_name}_sequences.txt")
-    with open(seq_path, "w") as f:
-        for seq in sequences:
-            f.write(seq + "\n")
+        # Save generated sequences
+        seq_path = os.path.join(args.output_dir, f"{args.model_name}_sequences.txt")
+        with open(seq_path, "w") as f:
+            for seq in sequences:
+                f.write(seq + "\n")
 
-    # Free model memory before ESMFold
-    del model
-    torch.cuda.empty_cache()
+        # Free model memory before ESMFold
+        del model
+        torch.cuda.empty_cache()
 
     # --- Stage 2: Extract ORFs ---
     logging.info("Extracting ORFs (min_aa=%d, max_aa=%d)...", args.min_aa, args.max_aa)

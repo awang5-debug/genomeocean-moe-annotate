@@ -1,0 +1,53 @@
+{
+  "model_name": "moe_upcycled",
+  "model_path": "/global/scratch/users/junhohong2028/genomeocean_moe/outputs/pilot3_dropout05/stage1/step-step=49999",
+  "note": "Reconstructed from SLURM log p3_pf_upcycled_21811232.err. Natural genome baseline reused from step-26K run (job timed out before completing natural baseline folding). pLDDT percentiles not available from log summary.",
+  "results": {
+    "moe_upcycled": {
+      "num_sequences": 1000,
+      "total_bp": 703479,
+      "mean_seq_length_bp": 703.5,
+      "total_orfs": 1053,
+      "orfs_per_sequence": 1.05,
+      "coding_density": 0.948,
+      "mean_orf_length_aa": 211,
+      "median_orf_length_aa": 212,
+      "num_folded": 1053,
+      "mean_plddt": 56.9,
+      "median_plddt": 56.3,
+      "frac_plddt_gt_50": 0.610,
+      "frac_plddt_gt_70": 0.252,
+      "folding_time_s": 4747.0
+    },
+    "random_dna": {
+      "num_sequences": 1000,
+      "total_orfs": 586,
+      "orfs_per_sequence": 0.59,
+      "coding_density": 0.152,
+      "mean_plddt": 44.6
+    },
+    "natural_genome": {
+      "source": "reused from step-26K run (pilot3_moe_upcycled_step26499.json)",
+      "num_sequences": 1000,
+      "total_bp": 737000,
+      "mean_seq_length_bp": 737.0,
+      "total_orfs": 1374,
+      "orfs_per_sequence": 1.37,
+      "coding_density": 0.859,
+      "mean_orf_length_aa": 153.6,
+      "median_orf_length_aa": 154.0,
+      "num_folded": 1374,
+      "mean_plddt": 70.13,
+      "median_plddt": 72.43,
+      "frac_plddt_gt_50": 0.9119,
+      "frac_plddt_gt_70": 0.591,
+      "plddt_distribution": {
+        "p10": 51.27,
+        "p25": 63.98,
+        "p50": 72.43,
+        "p75": 78.94,
+        "p90": 84.02
+      }
+    }
+  }
+}

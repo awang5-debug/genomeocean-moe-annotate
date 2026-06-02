@@ -87,8 +87,6 @@ def convert_hf_to_moe_state(
     noise_mag: float,
 ) -> None:
     """Convert HuggingFace dense state dict to NeMo MoE format."""
-    cpu_generator = torch.Generator(device="cpu")
-    cpu_generator.manual_seed(42)
     
     target_state = target_model.state_dict()
     logging.info(f"Converting {len(source_state)} source keys to {len(target_state)} target keys")

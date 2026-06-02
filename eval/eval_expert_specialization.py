@@ -7,10 +7,14 @@ specialization.
 Two modes:
   --mode unsupervised   Phase A: runs on Megatron training data, collects
                         expert assignments + token-level sequence features.
-  --mode discovery      Phase B (RQ2 Step 2): runs on FASTA reference genomes,
-                        labels each token by its primary expert, applies windowed
-                        smoothing, and finds contiguous expert-dominated segments
-                        with genomic coordinates.
+  --mode annotation     Phase B2 (primary): annotation-first analysis. For each
+                        token, assigns a genomic class (CDS / rRNA / tRNA /
+                        ncRNA / intergenic) from GFF annotations, then computes
+                        per-layer P(expert | class), log2 enrichment over the
+                        marginal P(expert), G-test of independence, and
+                        Jensen-Shannon divergence. This mirrors the Mixtral
+                        routing analysis (Jiang et al. 2024) and avoids the
+                        ad-hoc smoothing hyperparameters.
 
 Reuses model loading and hook patterns from eval_moe_experts.py and eval_utils.py.
 """
@@ -19,12 +23,12 @@ import argparse
 import json
 import logging
 import os
-from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 import torch
 from transformers import AutoTokenizer
+from eval_utils import init_distributed, init_parallel_state, load_moe_model
 
 logging.basicConfig(
     level=logging.INFO,
@@ -114,126 +118,6 @@ def compute_token_features(token_str: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def init_distributed():
-    if not torch.distributed.is_initialized():
-        os.environ["MASTER_ADDR"] = "localhost"
-        port = 29500 + int(os.environ.get("SLURM_JOB_ID", 0)) % 1000
-        os.environ["MASTER_PORT"] = str(port)
-        torch.distributed.init_process_group(backend="gloo", rank=0, world_size=1)
-
-
-def init_parallel_state():
-    from megatron.core import parallel_state
-
-    if not parallel_state.is_initialized():
-        parallel_state.initialize_model_parallel(
-            tensor_model_parallel_size=1,
-            pipeline_model_parallel_size=1,
-            virtual_pipeline_model_parallel_size=None,
-            expert_model_parallel_size=1,
-        )
-
-
-def load_moe_model(args):
-    """Load MoE model from distributed checkpoint. Same as eval_moe_experts.py."""
-    from megatron.core import dist_checkpointing
-    from megatron.core.tensor_parallel.random import model_parallel_cuda_manual_seed
-    from omegaconf import OmegaConf
-
-    from nemo.collections.llm.gpt.model.mixtral import MixtralConfig, MixtralModel
-
-    import torch.nn.functional as F
-
-    yaml_conf = OmegaConf.load(args.config)
-    model_conf = yaml_conf.model if "model" in yaml_conf else yaml_conf
-    cfg = MixtralConfig(
-        num_layers=model_conf.num_layers,
-        hidden_size=model_conf.hidden_size,
-        ffn_hidden_size=model_conf.ffn_hidden_size,
-        num_attention_heads=model_conf.num_attention_heads,
-        num_query_groups=model_conf.num_query_groups,
-        seq_length=args.seq_length,
-        max_position_embeddings=model_conf.get("max_position_embeddings", 32768),
-        num_moe_experts=model_conf.get("num_moe_experts", 8),
-        moe_router_topk=model_conf.get("moe_router_topk", 2),
-        moe_router_load_balancing_type=model_conf.get(
-            "moe_router_load_balancing_type", "aux_loss"
-        ),
-        moe_aux_loss_coeff=model_conf.get("moe_aux_loss_coeff", 0.01),
-        moe_router_pre_softmax=model_conf.get(
-            "moe_router_pre_softmax",
-            model_conf.get("moe_router_topk", 2) == 1,
-        ),
-        activation_func=F.silu,
-        normalization=model_conf.get("normalization", "RMSNorm"),
-        layernorm_epsilon=model_conf.get("layernorm_epsilon", 1e-5),
-        gated_linear_unit=model_conf.get("gated_linear_unit", True),
-        position_embedding_type="rope",
-        rotary_base=model_conf.get("rotary_base", 1000000.0),
-        rotary_percent=1.0,
-        init_method_std=0.02,
-        attention_dropout=0.0,
-        hidden_dropout=0.0,
-        add_bias_linear=False,
-        share_embeddings_and_output_weights=False,
-    )
-
-    model = MixtralModel(cfg, optim=None)
-    model.tokenizer = AutoTokenizer.from_pretrained(
-        args.tokenizer, trust_remote_code=True, use_fast=True
-    )
-    model.tokenizer.unique_identifiers = []
-    model.tokenizer.eod = getattr(model.tokenizer, "eos_token_id", 0)
-
-    model_parallel_cuda_manual_seed(seed=42, inference_rng_tracker=True)
-    model.configure_model()
-
-    mc_model = model
-    while hasattr(mc_model, "module"):
-        mc_model = mc_model.module
-
-    ckpt_path = args.checkpoint
-    weights_sub = os.path.join(ckpt_path, "weights")
-    if os.path.isdir(weights_sub) and any(
-        f.endswith(".distcp") for f in os.listdir(weights_sub)
-    ):
-        ckpt_path = weights_sub
-
-    # Try both prefix conventions
-    param_map = dict(mc_model.named_parameters())
-    buf_map = dict(mc_model.named_buffers())
-    is_upcycle_style = (
-        "iter_0000001" in args.checkpoint or "upcycled" in args.checkpoint
-    )
-    prefix_order = ("", "module.") if is_upcycle_style else ("module.", "")
-
-    for prefix in prefix_order:
-        sharded_state_dict = mc_model.sharded_state_dict(prefix=prefix)
-        try:
-            loaded_sd = dist_checkpointing.load(sharded_state_dict, ckpt_path)
-            break
-        except Exception:
-            if (prefix == "module." and is_upcycle_style) or (
-                prefix == "" and not is_upcycle_style
-            ):
-                logging.info("Load failed, retrying with alternate prefix")
-                continue
-            raise
-
-    def strip_prefix(k: str) -> str:
-        return k[len(prefix) :] if prefix and k.startswith(prefix) else k
-
-    with torch.no_grad():
-        for key, tensor in loaded_sd.items():
-            model_key = strip_prefix(key)
-            if model_key in param_map and param_map[model_key].shape == tensor.shape:
-                param_map[model_key].copy_(tensor)
-            elif model_key in buf_map and buf_map[model_key].shape == tensor.shape:
-                buf_map[model_key].copy_(tensor)
-    del loaded_sd
-
-    model = model.cuda().eval()
-    return model, model.tokenizer
 
 
 # ---------------------------------------------------------------------------
@@ -647,299 +531,566 @@ def chunk_genome(
     return chunks
 
 
-def mode_filter(values: np.ndarray, window: int, num_classes: int) -> np.ndarray:
-    """Apply a sliding-window mode filter to smooth categorical assignments."""
-    if window <= 1:
-        return values.copy()
-    n = len(values)
-    filtered = np.empty(n, dtype=values.dtype)
-    half = window // 2
-    for i in range(n):
-        lo = max(0, i - half)
-        hi = min(n, i + half + 1)
-        counts = np.bincount(values[lo:hi], minlength=num_classes)
-        filtered[i] = counts.argmax()
-    return filtered
+# Phase B2: Annotation-first analysis
+# ---------------------------------------------------------------------------
+#
+# Pipeline:
+#   1. Load GFF-derived annotation TSV (contig, start, end, label)
+#   2. Build per-bp class array with priority ordering (rRNA > tRNA > ncRNA > CDS)
+#      Unannotated positions -> intergenic
+#   3. Tokenize the genome and, for each BPE token, compute class fraction by
+#      bp overlap. Keep tokens with purity >= threshold; drop boundary tokens.
+#   4. Run model inference (chunked) and collect per-token expert indices AND
+#      soft gate weights for every layer.
+#   5. Aggregate per (layer, class, expert) using both hard (top-k indicator)
+#      and soft (gate weight) assignments.
+#   6. Compute enrichment = log2(P(e|c) / P(e)), G-test of independence, and
+#      Jensen-Shannon divergence. Apply BH-FDR across (layer, class, expert).
+#
+# Classes use int8 codes for memory efficiency:
+#   0 = intergenic, 1 = CDS, 2 = ncRNA, 3 = tRNA, 4 = rRNA, 255 = boundary/drop
 
 
-def discover_segments(
-    expert_primary: np.ndarray,
+CLASS_NAMES = ["intergenic", "CDS", "ncRNA", "tRNA", "rRNA"]
+CLASS_TO_ID = {name: i for i, name in enumerate(CLASS_NAMES)}
+# Higher priority wins when features overlap (structural RNA takes precedence)
+CLASS_PRIORITY = {"intergenic": 0, "CDS": 1, "ncRNA": 2, "tRNA": 3, "rRNA": 4}
+BOUNDARY_ID = 255
+
+
+def load_annotations_tsv(tsv_path: str) -> dict[str, list[tuple[int, int, str]]]:
+    """
+    Load annotation TSV (header: contig start end label).
+    Coordinates are 0-based, half-open as produced by preprocess_annotations.py.
+    Returns {contig: [(start, end, label), ...]}.
+    """
+    annots: dict[str, list[tuple[int, int, str]]] = {}
+    with open(tsv_path) as f:
+        header = f.readline().strip().split("\t")
+        try:
+            i_contig = header.index("contig")
+            i_start = header.index("start")
+            i_end = header.index("end")
+            i_label = header.index("label")
+        except ValueError:
+            raise RuntimeError(f"Unexpected TSV header in {tsv_path}: {header}")
+
+        for line in f:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 4:
+                continue
+            label = parts[i_label]
+            if label not in CLASS_TO_ID:
+                # Unknown feature (not in our 5-class schema) -> skip; leaves position as intergenic
+                continue
+            contig = parts[i_contig]
+            start = int(parts[i_start])
+            end = int(parts[i_end])
+            annots.setdefault(contig, []).append((start, end, label))
+
+    for c in annots:
+        annots[c].sort(key=lambda x: (x[0], x[1]))
+    return annots
+
+
+def build_bp_class_array(
+    contig_len: int, annotations: list[tuple[int, int, str]]
+) -> np.ndarray:
+    """
+    Build a per-bp class-id array for a single contig. Overlapping annotations
+    are resolved by priority (structural RNA > CDS > intergenic).
+    """
+    arr = np.zeros(contig_len, dtype=np.uint8)  # all intergenic (id=0)
+    priority = np.zeros(contig_len, dtype=np.int8)  # priority of current label
+    for start, end, label in annotations:
+        s = max(0, start)
+        e = min(contig_len, end)
+        if s >= e:
+            continue
+        new_id = CLASS_TO_ID[label]
+        new_pri = CLASS_PRIORITY[label]
+        # Only overwrite positions whose current priority is lower
+        region = priority[s:e]
+        mask = new_pri > region
+        if mask.any():
+            arr[s:e][mask] = new_id
+            priority[s:e][mask] = new_pri
+    return arr
+
+
+def assign_token_classes(
     token_coords: list[tuple[int, int]],
-    contig_name: str,
-    window: int = 50,
-    min_tokens: int = 20,
-    num_experts: int = 8,
-) -> list[dict]:
+    bp_class: np.ndarray,
+    purity_threshold: float,
+) -> tuple[np.ndarray, np.ndarray]:
     """
-    Find contiguous genome segments dominated by the same expert.
+    For each token, compute the fraction of its bp that belong to each class
+    and assign the majority class. Tokens whose majority class covers less than
+    `purity_threshold` of the token are marked BOUNDARY_ID (to be dropped).
 
-    1. Smooth raw per-token primary expert assignments with a mode filter.
-    2. Run-length encode the smoothed sequence into segments.
-    3. Filter segments shorter than min_tokens.
-
-    Returns list of segment dicts with genomic coordinates.
+    Returns:
+        class_labels: (N,) uint8, with BOUNDARY_ID for mixed tokens
+        purity: (N,) float32, the fraction of bp in the majority class
     """
-    if len(expert_primary) == 0:
-        return []
+    n_tok = len(token_coords)
+    labels = np.full(n_tok, BOUNDARY_ID, dtype=np.uint8)
+    purity = np.zeros(n_tok, dtype=np.float32)
+    n_classes = len(CLASS_NAMES)
 
-    smoothed = mode_filter(expert_primary, window, num_experts)
-
-    segments = []
-    seg_start = 0
-    current_expert = int(smoothed[0])
-
-    for i in range(1, len(smoothed)):
-        if int(smoothed[i]) != current_expert:
-            if i - seg_start >= min_tokens:
-                bp_start = token_coords[seg_start][0]
-                bp_end = token_coords[i - 1][1]
-                raw_seg = expert_primary[seg_start:i]
-                counts = np.bincount(raw_seg, minlength=num_experts)
-                total = counts.sum()
-                dominant_share = counts[current_expert] / total if total > 0 else 0
-                counts_copy = counts.copy()
-                counts_copy[current_expert] = 0
-                secondary = int(counts_copy.argmax())
-                secondary_share = counts_copy[secondary] / total if total > 0 else 0
-
-                segments.append({
-                    "contig": contig_name,
-                    "start_bp": int(bp_start),
-                    "end_bp": int(bp_end),
-                    "length_bp": int(bp_end - bp_start),
-                    "num_tokens": i - seg_start,
-                    "dominant_expert": current_expert,
-                    "dominant_share": round(float(dominant_share), 4),
-                    "secondary_expert": secondary,
-                    "secondary_share": round(float(secondary_share), 4),
-                })
-
-            seg_start = i
-            current_expert = int(smoothed[i])
-
-    # Last segment
-    i = len(smoothed)
-    if i - seg_start >= min_tokens:
-        bp_start = token_coords[seg_start][0]
-        bp_end = token_coords[i - 1][1]
-        raw_seg = expert_primary[seg_start:i]
-        counts = np.bincount(raw_seg, minlength=num_experts)
-        total = counts.sum()
-        dominant_share = counts[current_expert] / total if total > 0 else 0
-        counts_copy = counts.copy()
-        counts_copy[current_expert] = 0
-        secondary = int(counts_copy.argmax())
-        secondary_share = counts_copy[secondary] / total if total > 0 else 0
-
-        segments.append({
-            "contig": contig_name,
-            "start_bp": int(bp_start),
-            "end_bp": int(bp_end),
-            "length_bp": int(bp_end - bp_start),
-            "num_tokens": i - seg_start,
-            "dominant_expert": current_expert,
-            "dominant_share": round(float(dominant_share), 4),
-            "secondary_expert": secondary,
-            "secondary_share": round(float(secondary_share), 4),
-        })
-
-    return segments
+    for i, (s, e) in enumerate(token_coords):
+        if e <= s:
+            continue
+        s_clip = max(0, s)
+        e_clip = min(len(bp_class), e)
+        if s_clip >= e_clip:
+            continue
+        segment = bp_class[s_clip:e_clip]
+        counts = np.bincount(segment, minlength=n_classes)
+        top = int(counts.argmax())
+        top_count = int(counts[top])
+        frac = top_count / (e_clip - s_clip)
+        purity[i] = frac
+        if frac >= purity_threshold:
+            labels[i] = top
+    return labels, purity
 
 
-def run_genome_discovery(
-    model, tokenizer, genome_dir: str, device,
-    seq_length: int = 1024, segment_window: int = 50, min_segment_tokens: int = 20,
-):
+def _collect_genome_routing(
+    model,
+    tokenizer,
+    sequence: str,
+    device,
+    seq_length: int,
+    num_layers: int,
+    num_experts: int,
+    top_k: int,
+    capture_full_probs: bool = False,
+) -> tuple[list[tuple[int, int]], np.ndarray, np.ndarray, np.ndarray | None]:
     """
-    Phase B (RQ2 Step 2): Run inference on reference genomes, label each token
-    by its primary expert, and discover contiguous expert-dominated segments.
+    Run chunked inference over a single contig and collect:
+      - token_coords: list of (bp_start, bp_end) in the contig
+      - indices: (num_layers, n_tokens, top_k) int8
+      - weights: (num_layers, n_tokens, top_k) float32
+      - full_probs: (num_layers, n_tokens, num_experts) float16 if capture_full_probs, else None
+    Central tokens only (boundary windows discarded to avoid edge artifacts).
+    """
+    chunks = chunk_genome(sequence, tokenizer, window=seq_length, stride=seq_length // 2)
+    if not chunks:
+        empty_i = np.zeros((num_layers, 0, top_k), dtype=np.int8)
+        empty_w = np.zeros((num_layers, 0, top_k), dtype=np.float32)
+        empty_fp = np.zeros((num_layers, 0, num_experts), dtype=np.float16) if capture_full_probs else None
+        return [], empty_i, empty_w, empty_fp
 
-    Returns per-genome dict with segments per layer and raw expert assignments.
+    chunk_indices = [[] for _ in range(num_layers)]
+    chunk_weights = [[] for _ in range(num_layers)]
+    chunk_full_probs = [[] for _ in range(num_layers)] if capture_full_probs else None
+
+    def make_hook(layer_idx):
+        def hook(module, inp, outp):
+            # Capture full softmax from the gating linear layer
+            if capture_full_probs and hasattr(module, "gating"):
+                hidden = inp[0] if isinstance(inp, tuple) else inp
+                if isinstance(hidden, torch.Tensor):
+                    logits = module.gating(hidden.reshape(-1, hidden.shape[-1]))
+                    full_sm = torch.softmax(logits.float(), dim=-1)
+                    chunk_full_probs[layer_idx].append(full_sm.cpu().to(torch.float16))
+
+            if isinstance(outp, tuple) and len(outp) >= 2:
+                probs, routing_map = outp[0], outp[1]
+                if isinstance(probs, torch.Tensor) and isinstance(routing_map, torch.Tensor):
+                    if routing_map.dtype in (torch.long, torch.int32, torch.int64):
+                        idx = routing_map.reshape(-1, top_k).cpu().to(torch.int8)
+                        w = probs.reshape(-1, top_k).cpu().to(torch.float32)
+                        chunk_indices[layer_idx].append(idx)
+                        chunk_weights[layer_idx].append(w)
+                    elif routing_map.dim() == 2 and routing_map.shape[-1] == num_experts:
+                        top_w, top_idx = probs.float().topk(top_k, dim=-1)
+                        chunk_indices[layer_idx].append(top_idx.cpu().to(torch.int8))
+                        chunk_weights[layer_idx].append(top_w.cpu().to(torch.float32))
+                    elif routing_map.dim() == 2 and routing_map.shape[-1] == top_k:
+                        idx = routing_map.long().reshape(-1, top_k).cpu().to(torch.int8)
+                        w = probs.reshape(-1, top_k).cpu().to(torch.float32)
+                        chunk_indices[layer_idx].append(idx)
+                        chunk_weights[layer_idx].append(w)
+            elif isinstance(outp, torch.Tensor) and outp.dim() == 2 and outp.shape[-1] == num_experts:
+                probs_sm = torch.softmax(outp.float(), dim=-1)
+                top_w, top_idx = probs_sm.topk(top_k, dim=-1)
+                chunk_indices[layer_idx].append(top_idx.cpu().to(torch.int8))
+                chunk_weights[layer_idx].append(top_w.cpu().to(torch.float32))
+                if capture_full_probs:
+                    chunk_full_probs[layer_idx].append(probs_sm.cpu().to(torch.float16))
+        return hook
+
+    hooks = []
+    mc = model.module if hasattr(model, "module") else model
+    for i, layer in enumerate(mc.decoder.layers):
+        if hasattr(layer, "mlp") and hasattr(layer.mlp, "router"):
+            hooks.append(layer.mlp.router.register_forward_hook(make_hook(i)))
+
+    contig_coords: list[tuple[int, int]] = []
+    try:
+        with torch.no_grad():
+            for chunk in chunks:
+                input_ids = torch.tensor(
+                    chunk["token_ids"], dtype=torch.long, device=device
+                ).unsqueeze(0)
+                if input_ids.shape[1] < seq_length:
+                    pad = torch.zeros(
+                        1, seq_length - input_ids.shape[1], dtype=torch.long, device=device
+                    )
+                    input_ids = torch.cat([input_ids, pad], dim=1)
+                seq_len = input_ids.shape[1]
+                batch = {
+                    "tokens": input_ids,
+                    "position_ids": torch.arange(seq_len, dtype=torch.long, device=device).unsqueeze(0),
+                    "labels": input_ids.clone(),
+                    "loss_mask": torch.ones(1, seq_len, dtype=torch.float32, device=device),
+                    "attention_mask": torch.ones(1, seq_len, dtype=torch.long, device=device),
+                }
+                _ = model.validation_step(batch, 0)
+                contig_coords.extend(chunk["coords"])
+    finally:
+        for h in hooks:
+            h.remove()
+
+    # Keep only central tokens
+    indices_out = np.zeros((num_layers, len(contig_coords), top_k), dtype=np.int8)
+    weights_out = np.zeros((num_layers, len(contig_coords), top_k), dtype=np.float32)
+    full_probs_out = (
+        np.zeros((num_layers, len(contig_coords), num_experts), dtype=np.float16)
+        if capture_full_probs else None
+    )
+    for layer_idx in range(num_layers):
+        if not chunk_indices[layer_idx]:
+            continue
+        layer_idx_all = torch.cat(chunk_indices[layer_idx], dim=0)
+        layer_w_all = torch.cat(chunk_weights[layer_idx], dim=0)
+        layer_fp_all = (
+            torch.cat(chunk_full_probs[layer_idx], dim=0)
+            if capture_full_probs and chunk_full_probs[layer_idx] else None
+        )
+        central_idx_parts = []
+        central_w_parts = []
+        central_fp_parts = []
+        pos = 0
+        for chunk in chunks:
+            c_start, c_end = chunk["central_range"]
+            chunk_len = max(len(chunk["token_ids"]), seq_length)
+            central_idx_parts.append(layer_idx_all[pos + c_start : pos + c_end])
+            central_w_parts.append(layer_w_all[pos + c_start : pos + c_end])
+            if layer_fp_all is not None:
+                central_fp_parts.append(layer_fp_all[pos + c_start : pos + c_end])
+            pos += chunk_len
+        if central_idx_parts:
+            cat_idx = torch.cat(central_idx_parts, dim=0).numpy()
+            cat_w = torch.cat(central_w_parts, dim=0).numpy()
+            n = min(len(contig_coords), cat_idx.shape[0])
+            indices_out[layer_idx, :n] = cat_idx[:n]
+            weights_out[layer_idx, :n] = cat_w[:n]
+            if central_fp_parts and full_probs_out is not None:
+                cat_fp = torch.cat(central_fp_parts, dim=0).numpy()
+                full_probs_out[layer_idx, :n] = cat_fp[:n]
+
+    return contig_coords, indices_out, weights_out, full_probs_out
+
+
+def _g_test(observed: np.ndarray, expected: np.ndarray) -> float:
+    """Likelihood-ratio (G) statistic. Returns G = 2 * sum(O * log(O/E))."""
+    mask = (observed > 0) & (expected > 0)
+    if not mask.any():
+        return 0.0
+    return 2.0 * float(np.sum(observed[mask] * np.log(observed[mask] / expected[mask])))
+
+
+def _js_divergence(p: np.ndarray, q: np.ndarray) -> float:
+    """Jensen-Shannon divergence in bits. p, q are probability vectors."""
+    p = np.asarray(p, dtype=np.float64)
+    q = np.asarray(q, dtype=np.float64)
+    p = p / (p.sum() + 1e-12)
+    q = q / (q.sum() + 1e-12)
+    m = 0.5 * (p + q)
+
+    def _kl(a, b):
+        mask = (a > 0) & (b > 0)
+        return float(np.sum(a[mask] * (np.log2(a[mask]) - np.log2(b[mask]))))
+
+    return 0.5 * _kl(p, m) + 0.5 * _kl(q, m)
+
+
+def _bh_fdr(pvals: np.ndarray) -> np.ndarray:
+    """Benjamini-Hochberg FDR adjustment."""
+    p = np.asarray(pvals, dtype=np.float64)
+    n = len(p)
+    if n == 0:
+        return p
+    order = np.argsort(p)
+    ranks = np.arange(1, n + 1)
+    adj = np.empty(n, dtype=np.float64)
+    adj[order] = np.minimum.accumulate((p[order] * n / ranks)[::-1])[::-1]
+    return np.clip(adj, 0.0, 1.0)
+
+
+def compute_enrichment_stats(
+    hard_counts: np.ndarray,  # (num_layers, num_classes, num_experts)
+    soft_weights: np.ndarray,  # (num_layers, num_classes, num_experts)
+    class_token_counts: np.ndarray,  # (num_classes,)
+    num_layers: int,
+    num_classes: int,
+    num_experts: int,
+) -> dict:
+    """
+    Compute per-(layer, class, expert) enrichment, G-test p-values with
+    BH-FDR correction, and per-(layer, class) Jensen-Shannon divergence.
+    """
+    try:
+        from scipy.stats import chi2
+    except ImportError:
+        chi2 = None
+
+    total_tokens = float(class_token_counts.sum())
+    p_class = class_token_counts / max(total_tokens, 1.0)
+
+    # --- Hard (top-k indicator) analysis ---
+    # Marginal P(e) over all kept tokens across classes
+    layer_marginal = hard_counts.sum(axis=1)  # (layers, experts)
+    # Hard sums to k * N because of top-k. Normalize by per-layer total.
+    layer_total = layer_marginal.sum(axis=1, keepdims=True).clip(min=1)
+    p_e_marginal = layer_marginal / layer_total  # (layers, experts)
+
+    # Conditional P(e | c)
+    class_layer_total = hard_counts.sum(axis=2, keepdims=True).clip(min=1)
+    p_e_given_c = hard_counts / class_layer_total  # (layers, classes, experts)
+
+    # log2 enrichment
+    denom = p_e_marginal[:, None, :] + 1e-12
+    log2_enrichment = np.log2((p_e_given_c + 1e-12) / denom)
+
+    # G-test per (layer, class) 1xE contingency vs expected = marginal * N_c
+    pvals = np.ones((num_layers, num_classes), dtype=np.float64)
+    gstats = np.zeros((num_layers, num_classes), dtype=np.float64)
+    js = np.zeros((num_layers, num_classes), dtype=np.float64)
+    for l in range(num_layers):
+        for c in range(num_classes):
+            obs = hard_counts[l, c].astype(np.float64)
+            n_c = obs.sum()
+            if n_c < 1:
+                continue
+            exp = p_e_marginal[l] * n_c
+            g = _g_test(obs, exp)
+            gstats[l, c] = g
+            if chi2 is not None and g > 0:
+                pvals[l, c] = float(chi2.sf(g, df=num_experts - 1))
+            else:
+                pvals[l, c] = float("nan")
+            js[l, c] = _js_divergence(p_e_given_c[l, c], p_e_marginal[l])
+
+    # FDR across all (layer, class) tests
+    flat_p = pvals.ravel()
+    valid = ~np.isnan(flat_p)
+    padj = np.full_like(flat_p, np.nan)
+    if valid.any():
+        padj[valid] = _bh_fdr(flat_p[valid])
+    padj = padj.reshape(pvals.shape)
+
+    # --- Soft (gate weight) analysis: analogous but using soft_weights ---
+    s_layer_marg = soft_weights.sum(axis=1)  # (layers, experts)
+    s_layer_total = s_layer_marg.sum(axis=1, keepdims=True).clip(min=1e-12)
+    s_p_e_marg = s_layer_marg / s_layer_total
+    s_class_total = soft_weights.sum(axis=2, keepdims=True).clip(min=1e-12)
+    s_p_e_given_c = soft_weights / s_class_total
+    s_log2_enrichment = np.log2((s_p_e_given_c + 1e-12) / (s_p_e_marg[:, None, :] + 1e-12))
+
+    return {
+        "p_e_marginal": p_e_marginal,  # (layers, experts)
+        "p_e_given_c": p_e_given_c,  # (layers, classes, experts)
+        "log2_enrichment": log2_enrichment,  # (layers, classes, experts)
+        "g_statistic": gstats,  # (layers, classes)
+        "p_value": pvals,
+        "p_value_adj": padj,
+        "js_divergence": js,  # (layers, classes)
+        "p_class": p_class,  # (classes,)
+        "class_token_counts": class_token_counts,
+        # Soft variants
+        "soft_p_e_marginal": s_p_e_marg,
+        "soft_p_e_given_c": s_p_e_given_c,
+        "soft_log2_enrichment": s_log2_enrichment,
+    }
+
+
+def run_annotation_analysis(
+    model,
+    tokenizer,
+    genome_dir: str,
+    device,
+    seq_length: int = 1024,
+    purity_threshold: float = 0.8,
+    save_full_probs: bool = False,
+) -> dict:
+    """
+    Phase B2: annotation-first expert routing analysis on reference genomes.
+
+    Returns per-genome dict with:
+      - hard_counts: (layers, classes, experts) int64
+      - soft_weights: (layers, classes, experts) float64
+      - class_token_counts: (classes,) int64
+      - stats: dict from compute_enrichment_stats
+      - per_token_labels, per_token_coords (for optional NPZ dump)
     """
     num_experts = model.config.num_moe_experts
     num_layers = model.config.num_layers
     top_k = model.config.moe_router_topk
+    num_classes = len(CLASS_NAMES)
 
     fasta_dir = os.path.join(genome_dir, "fasta")
+    annot_dir = os.path.join(genome_dir, "annotations")
     fasta_files = sorted(Path(fasta_dir).glob("*.fna")) + sorted(Path(fasta_dir).glob("*.fasta"))
     if not fasta_files:
         logging.error("No FASTA files found in %s", fasta_dir)
         return {}
 
-    results = {}
+    results: dict = {}
 
     for fasta_path in fasta_files:
         genome_name = fasta_path.stem
-        logging.info("Processing genome: %s", genome_name)
-
-        contigs = load_fasta(str(fasta_path))
-
-        # Per-contig data: list of (contig_name, expert_indices_per_layer, token_coords)
-        contig_data = []
-
-        for contig_name, sequence in contigs.items():
-            if len(sequence) < 100:
-                continue
-
-            chunks = chunk_genome(sequence, tokenizer, window=seq_length, stride=seq_length // 2)
-            if not chunks:
-                continue
-
-            chunk_indices = [[] for _ in range(num_layers)]
-
-            def make_hook(layer_idx):
-                def hook(module, inp, outp):
-                    if isinstance(outp, tuple) and len(outp) >= 2:
-                        probs, routing_map = outp[0], outp[1]
-                        if isinstance(probs, torch.Tensor) and isinstance(routing_map, torch.Tensor):
-                            if routing_map.dtype in (torch.long, torch.int32, torch.int64):
-                                chunk_indices[layer_idx].append(
-                                    routing_map.reshape(-1, top_k).cpu().to(torch.int8)
-                                )
-                            elif routing_map.dim() == 2 and routing_map.shape[-1] == num_experts:
-                                _, top_idx = probs.float().topk(top_k, dim=-1)
-                                chunk_indices[layer_idx].append(
-                                    top_idx.cpu().to(torch.int8)
-                                )
-                            elif routing_map.dim() == 2 and routing_map.shape[-1] == top_k:
-                                chunk_indices[layer_idx].append(
-                                    routing_map.long().reshape(-1, top_k).cpu().to(torch.int8)
-                                )
-                    elif isinstance(outp, torch.Tensor) and outp.dim() == 2 and outp.shape[-1] == num_experts:
-                        _, top_idx = outp.topk(top_k, dim=-1)
-                        chunk_indices[layer_idx].append(top_idx.cpu().to(torch.int8))
-                return hook
-
-            hooks = []
-            mc = model.module if hasattr(model, "module") else model
-            for i, layer in enumerate(mc.decoder.layers):
-                if hasattr(layer, "mlp") and hasattr(layer.mlp, "router"):
-                    h = layer.mlp.router.register_forward_hook(make_hook(i))
-                    hooks.append(h)
-
-            contig_coords = []
-            try:
-                with torch.no_grad():
-                    for chunk in chunks:
-                        input_ids = torch.tensor(
-                            chunk["token_ids"], dtype=torch.long, device=device
-                        ).unsqueeze(0)
-
-                        if input_ids.shape[1] < seq_length:
-                            pad = torch.zeros(
-                                1, seq_length - input_ids.shape[1],
-                                dtype=torch.long, device=device,
-                            )
-                            input_ids = torch.cat([input_ids, pad], dim=1)
-
-                        seq_len = input_ids.shape[1]
-                        position_ids = torch.arange(
-                            seq_len, dtype=torch.long, device=device
-                        ).unsqueeze(0)
-                        labels = input_ids.clone()
-                        loss_mask = torch.ones(
-                            1, seq_len, dtype=torch.float32, device=device
-                        )
-                        attention_mask = torch.ones(
-                            1, seq_len, dtype=torch.long, device=device
-                        )
-                        batch = {
-                            "tokens": input_ids,
-                            "position_ids": position_ids,
-                            "labels": labels,
-                            "loss_mask": loss_mask,
-                            "attention_mask": attention_mask,
-                        }
-                        _ = model.validation_step(batch, 0)
-                        contig_coords.extend(chunk["coords"])
-            finally:
-                for h in hooks:
-                    h.remove()
-
-            # Extract central token indices from hook captures
-            contig_expert_indices = []
-            for layer_idx in range(num_layers):
-                if chunk_indices[layer_idx]:
-                    layer_all = torch.cat(chunk_indices[layer_idx], dim=0)
-                    central_tokens = []
-                    pos = 0
-                    for chunk in chunks:
-                        c_start, c_end = chunk["central_range"]
-                        chunk_len = len(chunk["token_ids"])
-                        if chunk_len < seq_length:
-                            chunk_len = seq_length
-                        central = layer_all[pos + c_start : pos + c_end]
-                        central_tokens.append(central)
-                        pos += chunk_len
-                    if central_tokens:
-                        contig_expert_indices.append(
-                            torch.cat(central_tokens, dim=0).numpy()
-                        )
-                    else:
-                        contig_expert_indices.append(
-                            np.zeros((len(contig_coords), top_k), dtype=np.int8)
-                        )
-                else:
-                    contig_expert_indices.append(
-                        np.zeros((len(contig_coords), top_k), dtype=np.int8)
-                    )
-
-            if contig_coords:
-                contig_data.append((contig_name, contig_expert_indices, contig_coords))
-
-        if not contig_data:
-            logging.warning("No tokens collected for %s", genome_name)
+        annot_path = os.path.join(annot_dir, f"{genome_name}.tsv")
+        if not os.path.exists(annot_path):
+            logging.warning("No annotation TSV for %s; skipping", genome_name)
             continue
 
-        # Discover segments per layer
-        all_segments = {}  # layer_idx -> list of segment dicts
-        total_tokens = sum(len(cd[2]) for cd in contig_data)
+        logging.info("Processing genome: %s", genome_name)
+        contigs = load_fasta(str(fasta_path))
+        annotations = load_annotations_tsv(annot_path)
 
-        for layer_idx in range(num_layers):
-            layer_segments = []
-            for contig_name, expert_indices_list, coords in contig_data:
-                layer_indices = expert_indices_list[layer_idx]
-                n = min(len(coords), layer_indices.shape[0])
-                primary = layer_indices[:n, 0].astype(np.int32)
-                segs = discover_segments(
-                    primary, coords[:n], contig_name,
-                    window=segment_window,
-                    min_tokens=min_segment_tokens,
-                    num_experts=num_experts,
-                )
-                layer_segments.extend(segs)
-            all_segments[layer_idx] = layer_segments
+        hard_counts = np.zeros((num_layers, num_classes, num_experts), dtype=np.int64)
+        soft_weights = np.zeros((num_layers, num_classes, num_experts), dtype=np.float64)
+        class_token_counts = np.zeros(num_classes, dtype=np.int64)
 
-        # Save raw expert assignments (stacked across contigs) for NPZ output
-        all_indices = [[] for _ in range(num_layers)]
-        all_coords = []
-        all_contig_ids = []
-        contig_names = []
-        for ci, (contig_name, expert_indices_list, coords) in enumerate(contig_data):
-            contig_names.append(contig_name)
-            n = len(coords)
-            all_coords.extend(coords)
-            all_contig_ids.extend([ci] * n)
-            for layer_idx in range(num_layers):
-                all_indices[layer_idx].append(expert_indices_list[layer_idx][:n])
+        # Optional per-token dump (all contigs concatenated)
+        per_token_labels_all: list[np.ndarray] = []
+        per_token_purity_all: list[np.ndarray] = []
+        per_token_contig_all: list[np.ndarray] = []
+        per_token_bp_all: list[np.ndarray] = []
+        per_token_idx_all = [[] for _ in range(num_layers)]
+        per_token_w_all = [[] for _ in range(num_layers)]
+        per_token_fp_all = [[] for _ in range(num_layers)]
+        contig_name_list: list[str] = []
 
-        expert_assignments = np.stack(
-            [np.concatenate(layer, axis=0) for layer in all_indices]
-        )  # [layers, tokens, top_k]
+        kept_total = 0
+        boundary_total = 0
+
+        for ci, (contig_name, sequence) in enumerate(contigs.items()):
+            if len(sequence) < 100:
+                continue
+            contig_name_list.append(contig_name)
+
+            contig_annots = annotations.get(contig_name, [])
+            bp_class = build_bp_class_array(len(sequence), contig_annots)
+
+            token_coords, indices, weights, full_probs = _collect_genome_routing(
+                model, tokenizer, sequence, device,
+                seq_length=seq_length,
+                num_layers=num_layers,
+                num_experts=num_experts,
+                top_k=top_k,
+                capture_full_probs=save_full_probs,
+            )
+            if not token_coords:
+                continue
+
+            labels, purity = assign_token_classes(token_coords, bp_class, purity_threshold)
+            kept_mask = labels != BOUNDARY_ID
+            kept = int(kept_mask.sum())
+            boundary = int((~kept_mask).sum())
+            kept_total += kept
+            boundary_total += boundary
+
+            if kept == 0:
+                continue
+
+            kept_labels = labels[kept_mask]
+            kept_indices = indices[:, kept_mask, :]  # (layers, kept, top_k)
+            kept_weights = weights[:, kept_mask, :]
+
+            for c in range(num_classes):
+                cmask = kept_labels == c
+                if not cmask.any():
+                    continue
+                n_c = int(cmask.sum())
+                class_token_counts[c] += n_c
+
+                # Hard top-k indicator: count each (expert, class) occurrence
+                c_idx = kept_indices[:, cmask, :]  # (layers, n_c, top_k)
+                for e in range(num_experts):
+                    hard_counts[:, c, e] += (c_idx == e).sum(axis=(1, 2))
+
+                # Soft gate weights: sum top-k weight per expert
+                c_w = kept_weights[:, cmask, :]  # (layers, n_c, top_k)
+                for e in range(num_experts):
+                    mask_e = (c_idx == e)
+                    soft_weights[:, c, e] += (c_w * mask_e).sum(axis=(1, 2))
+
+            # Store per-token outputs for optional NPZ dump (central tokens only)
+            coords_arr = np.array(token_coords, dtype=np.int32)
+            per_token_labels_all.append(labels)
+            per_token_purity_all.append(purity)
+            per_token_bp_all.append(coords_arr)
+            per_token_contig_all.append(np.full(len(token_coords), ci, dtype=np.int32))
+            for l in range(num_layers):
+                per_token_idx_all[l].append(indices[l])
+                per_token_w_all[l].append(weights[l])
+                if full_probs is not None:
+                    per_token_fp_all[l].append(full_probs[l])
+
+        if kept_total == 0:
+            logging.warning("No kept tokens for %s", genome_name)
+            continue
+
+        stats = compute_enrichment_stats(
+            hard_counts, soft_weights, class_token_counts,
+            num_layers, num_classes, num_experts,
+        )
+
+        # Concatenate per-token arrays for optional dump
+        per_token_labels_cat = np.concatenate(per_token_labels_all)
+        per_token_purity_cat = np.concatenate(per_token_purity_all)
+        per_token_bp_cat = np.concatenate(per_token_bp_all, axis=0)
+        per_token_contig_cat = np.concatenate(per_token_contig_all)
+        per_token_indices_cat = np.stack(
+            [np.concatenate(per_token_idx_all[l], axis=0) for l in range(num_layers)]
+        )
+        per_token_weights_cat = np.stack(
+            [np.concatenate(per_token_w_all[l], axis=0) for l in range(num_layers)]
+        )
+        per_token_full_probs_cat = None
+        if per_token_fp_all[0]:
+            per_token_full_probs_cat = np.stack(
+                [np.concatenate(per_token_fp_all[l], axis=0) for l in range(num_layers)]
+            )
 
         results[genome_name] = {
-            "segments": all_segments,
-            "expert_assignments": expert_assignments,
-            "token_coords": np.array(all_coords, dtype=np.int32),
-            "contig_ids": np.array(all_contig_ids, dtype=np.int32),
-            "contig_names": contig_names,
-            "num_tokens": total_tokens,
+            "hard_counts": hard_counts,
+            "soft_weights": soft_weights,
+            "class_token_counts": class_token_counts,
+            "stats": stats,
+            "kept_tokens": kept_total,
+            "boundary_tokens": boundary_total,
+            "per_token_labels": per_token_labels_cat,
+            "per_token_purity": per_token_purity_cat,
+            "per_token_bp": per_token_bp_cat,
+            "per_token_contig": per_token_contig_cat,
+            "per_token_indices": per_token_indices_cat,
+            "per_token_weights": per_token_weights_cat,
+            "per_token_full_probs": per_token_full_probs_cat,
+            "contig_names": contig_name_list,
         }
 
-        total_segs = sum(len(s) for s in all_segments.values())
+        # Per-class token breakdown in log
+        class_breakdown = ", ".join(
+            f"{CLASS_NAMES[c]}={int(class_token_counts[c])}" for c in range(num_classes)
+        )
         logging.info(
-            "  %s: %d tokens, %d total segments across %d layers",
-            genome_name, total_tokens, total_segs, num_layers,
+            "  %s: kept %d (boundary %d). Class counts: %s",
+            genome_name, kept_total, boundary_total, class_breakdown,
         )
 
     return results
@@ -955,17 +1106,26 @@ def main():
     init_parallel_state()
 
     parser = argparse.ArgumentParser(description="Expert specialization analysis")
-    parser.add_argument("--mode", type=str, required=True, choices=["unsupervised", "discovery"])
+    parser.add_argument(
+        "--mode", type=str, required=True,
+        choices=["unsupervised", "annotation"],
+    )
     parser.add_argument("--checkpoint", type=str, required=True)
     parser.add_argument("--config", type=str, required=True)
     parser.add_argument("--tokenizer", type=str, default="DOEJGI/GenomeOcean-4B")
     parser.add_argument("--data-path", type=str, default=None, help="Megatron data path (unsupervised mode)")
-    parser.add_argument("--genome-dir", type=str, default=None, help="Reference genome FASTA directory (discovery mode)")
+    parser.add_argument("--genome-dir", type=str, default=None, help="Reference genome FASTA directory (annotation mode)")
     parser.add_argument("--seq-length", type=int, default=1024)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--num-batches", type=int, default=200)
-    parser.add_argument("--segment-window", type=int, default=50, help="Mode filter window size in tokens (discovery mode)")
-    parser.add_argument("--min-segment-tokens", type=int, default=20, help="Minimum segment length in tokens (discovery mode)")
+    parser.add_argument(
+        "--purity-threshold", type=float, default=0.8,
+        help="Min fraction of bp in majority class for a token to be kept (annotation mode)",
+    )
+    parser.add_argument(
+        "--save-per-token", action="store_true",
+        help="Save per-token routing NPZ in annotation mode (can be large)",
+    )
     parser.add_argument("--output-dir", type=str, required=True)
     parser.add_argument("--model-label", type=str, default="model", help="Label for output files")
     args = parser.parse_args()
@@ -1062,101 +1222,144 @@ def main():
         )
         logging.info("Saved raw assignments sample to %s", raw_path)
 
-    elif args.mode == "discovery":
+    elif args.mode == "annotation":
         if args.genome_dir is None:
-            parser.error("--genome-dir required for discovery mode")
+            parser.error("--genome-dir required for annotation mode")
 
-        logging.info("Running segment discovery on reference genomes...")
-        genome_results = run_genome_discovery(
+        logging.info("Running annotation-first expert analysis on reference genomes...")
+        genome_results = run_annotation_analysis(
             model, tokenizer, args.genome_dir, device,
             seq_length=args.seq_length,
-            segment_window=args.segment_window,
-            min_segment_tokens=args.min_segment_tokens,
+            purity_threshold=args.purity_threshold,
+            save_full_probs=args.save_per_token,
         )
 
         if not genome_results:
             logging.error("No genome results collected")
             return
 
-        # Save per-genome outputs
-        for genome_name, gdata in genome_results.items():
-            # NPZ with raw expert assignments and coordinates
-            npz_path = os.path.join(args.output_dir, f"{genome_name}.npz")
-            np.savez_compressed(
-                npz_path,
-                expert_assignments=gdata["expert_assignments"],
-                token_coords=gdata["token_coords"],
-                contig_ids=gdata["contig_ids"],
-                contig_names=np.array(gdata["contig_names"]),
-            )
-            logging.info("Saved %s", npz_path)
-
-            # Per-layer segment TSVs
-            for layer_idx, segments in gdata["segments"].items():
-                if not segments:
-                    continue
-                tsv_path = os.path.join(
-                    args.output_dir, f"{genome_name}_layer{layer_idx}_segments.tsv"
-                )
-                with open(tsv_path, "w") as f:
-                    f.write("contig\tstart_bp\tend_bp\tlength_bp\tnum_tokens\t"
-                            "dominant_expert\tdominant_share\tsecondary_expert\tsecondary_share\n")
-                    for seg in segments:
-                        f.write(
-                            f"{seg['contig']}\t{seg['start_bp']}\t{seg['end_bp']}\t"
-                            f"{seg['length_bp']}\t{seg['num_tokens']}\t"
-                            f"{seg['dominant_expert']}\t{seg['dominant_share']}\t"
-                            f"{seg['secondary_expert']}\t{seg['secondary_share']}\n"
-                        )
-                logging.info("Saved %s (%d segments)", tsv_path, len(segments))
-
-        # Save summary JSON
+        num_classes = len(CLASS_NAMES)
         summary = {
             "model_label": args.model_label,
             "checkpoint": args.checkpoint,
-            "segment_window": args.segment_window,
-            "min_segment_tokens": args.min_segment_tokens,
+            "purity_threshold": args.purity_threshold,
+            "seq_length": args.seq_length,
+            "num_layers": num_layers,
+            "num_experts": num_experts,
+            "top_k": top_k,
+            "class_names": CLASS_NAMES,
             "genomes": {},
         }
+
         for genome_name, gdata in genome_results.items():
-            per_layer = {}
-            for layer_idx, segments in gdata["segments"].items():
-                expert_counts = np.bincount(
-                    [s["dominant_expert"] for s in segments], minlength=num_experts
-                ).tolist() if segments else [0] * num_experts
-                per_layer[str(layer_idx)] = {
-                    "num_segments": len(segments),
-                    "segments_per_expert": expert_counts,
-                    "mean_segment_bp": int(np.mean([s["length_bp"] for s in segments])) if segments else 0,
-                    "mean_dominant_share": round(float(np.mean([s["dominant_share"] for s in segments])), 4) if segments else 0,
-                }
+            stats = gdata["stats"]
+            hard_counts = gdata["hard_counts"]
+            class_counts = gdata["class_token_counts"]
+
+            # Per (layer, class, expert) enrichment TSV
+            enrich_path = os.path.join(
+                args.output_dir, f"{genome_name}_enrichment.tsv"
+            )
+            with open(enrich_path, "w") as f:
+                f.write(
+                    "layer\tclass\texpert\tcount\tp_e_given_c\tp_e_marginal\t"
+                    "log2_enrichment\tsoft_p_e_given_c\tsoft_log2_enrichment\t"
+                    "g_statistic\tp_value\tp_value_adj\n"
+                )
+                for l in range(num_layers):
+                    for c in range(num_classes):
+                        if class_counts[c] == 0:
+                            continue
+                        for e in range(num_experts):
+                            f.write(
+                                f"{l}\t{CLASS_NAMES[c]}\t{e}\t"
+                                f"{int(hard_counts[l, c, e])}\t"
+                                f"{stats['p_e_given_c'][l, c, e]:.6f}\t"
+                                f"{stats['p_e_marginal'][l, e]:.6f}\t"
+                                f"{stats['log2_enrichment'][l, c, e]:.6f}\t"
+                                f"{stats['soft_p_e_given_c'][l, c, e]:.6f}\t"
+                                f"{stats['soft_log2_enrichment'][l, c, e]:.6f}\t"
+                                f"{stats['g_statistic'][l, c]:.4f}\t"
+                                f"{stats['p_value'][l, c]:.6e}\t"
+                                f"{stats['p_value_adj'][l, c]:.6e}\n"
+                            )
+            logging.info("Saved %s", enrich_path)
+
+            # Per (layer, class) JS divergence TSV
+            js_path = os.path.join(args.output_dir, f"{genome_name}_js_divergence.tsv")
+            with open(js_path, "w") as f:
+                f.write("layer\tclass\tclass_count\tjs_divergence\tg_statistic\tp_value_adj\n")
+                for l in range(num_layers):
+                    for c in range(num_classes):
+                        if class_counts[c] == 0:
+                            continue
+                        f.write(
+                            f"{l}\t{CLASS_NAMES[c]}\t{int(class_counts[c])}\t"
+                            f"{stats['js_divergence'][l, c]:.6f}\t"
+                            f"{stats['g_statistic'][l, c]:.4f}\t"
+                            f"{stats['p_value_adj'][l, c]:.6e}\n"
+                        )
+            logging.info("Saved %s", js_path)
+
+            # Per-genome summary block
             summary["genomes"][genome_name] = {
-                "num_tokens": gdata["num_tokens"],
+                "kept_tokens": int(gdata["kept_tokens"]),
+                "boundary_tokens": int(gdata["boundary_tokens"]),
                 "num_contigs": len(gdata["contig_names"]),
-                "per_layer": per_layer,
+                "class_token_counts": {
+                    CLASS_NAMES[c]: int(class_counts[c]) for c in range(num_classes)
+                },
+                "mean_js_divergence_per_layer": [
+                    float(np.nanmean(stats["js_divergence"][l, class_counts > 0]))
+                    if (class_counts > 0).any() else 0.0
+                    for l in range(num_layers)
+                ],
+                "num_sig_layer_class_pairs_fdr05": int(
+                    (stats["p_value_adj"] < 0.05).sum()
+                ),
             }
 
-        summary_path = os.path.join(args.output_dir, "discovery_summary.json")
+            # Optional per-token NPZ
+            if args.save_per_token:
+                npz_path = os.path.join(args.output_dir, f"{genome_name}_per_token.npz")
+                save_dict = dict(
+                    labels=gdata["per_token_labels"],
+                    purity=gdata["per_token_purity"],
+                    bp_coords=gdata["per_token_bp"],
+                    contig_ids=gdata["per_token_contig"],
+                    contig_names=np.array(gdata["contig_names"]),
+                    expert_indices=gdata["per_token_indices"],
+                    expert_weights=gdata["per_token_weights"],
+                    class_names=np.array(CLASS_NAMES),
+                )
+                if gdata["per_token_full_probs"] is not None:
+                    save_dict["full_probs"] = gdata["per_token_full_probs"]
+                np.savez_compressed(npz_path, **save_dict)
+                logging.info("Saved %s", npz_path)
+
+        summary_path = os.path.join(args.output_dir, "annotation_summary.json")
         with open(summary_path, "w") as f:
             json.dump(summary, f, indent=2)
         logging.info("Saved summary to %s", summary_path)
 
         # Print summary
         print("\n" + "=" * 70)
-        print("Expert Specialization — Segment Discovery (RQ2 Step 2)")
+        print("Expert Specialization — Annotation-First Analysis (RQ2)")
         print("=" * 70)
-        print(f"Genomes: {len(genome_results)}  |  Window: {args.segment_window} tokens  |  Min: {args.min_segment_tokens} tokens")
+        print(f"Genomes: {len(genome_results)}  |  Purity threshold: {args.purity_threshold}  |  Classes: {', '.join(CLASS_NAMES)}")
         for genome_name, gdata in genome_results.items():
-            print(f"\n  {genome_name}: {gdata['num_tokens']} tokens")
-            for layer_idx in sorted(gdata["segments"].keys()):
-                segs = gdata["segments"][layer_idx]
-                if segs:
-                    experts_used = len(set(s["dominant_expert"] for s in segs))
-                    mean_bp = int(np.mean([s["length_bp"] for s in segs]))
-                    mean_share = np.mean([s["dominant_share"] for s in segs])
-                    print(f"    Layer {layer_idx:2d}: {len(segs):4d} segments, "
-                          f"{experts_used} experts, mean {mean_bp:,}bp, "
-                          f"mean share {mean_share:.1%}")
+            stats = gdata["stats"]
+            class_counts = gdata["class_token_counts"]
+            n_sig = int((stats["p_value_adj"] < 0.05).sum())
+            mean_js = float(np.nanmean(stats["js_divergence"][:, class_counts > 0])) if (class_counts > 0).any() else 0.0
+            print(f"\n  {genome_name}: kept {gdata['kept_tokens']} tokens "
+                  f"(boundary {gdata['boundary_tokens']})")
+            breakdown = "  ".join(
+                f"{CLASS_NAMES[c]}={int(class_counts[c])}" for c in range(num_classes)
+            )
+            print(f"    Class counts: {breakdown}")
+            print(f"    Mean JS divergence (layer x class): {mean_js:.4f}")
+            print(f"    Significant (layer, class) pairs at FDR<0.05: {n_sig}/{num_layers * (class_counts > 0).sum()}")
         print("=" * 70)
 
     logging.info("Done.")

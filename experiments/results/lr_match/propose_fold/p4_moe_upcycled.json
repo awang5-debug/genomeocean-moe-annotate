@@ -1,0 +1,28 @@
+{
+  "model_name": "p4_moe_upcycled",
+  "results": {
+    "p4_moe_upcycled": {
+      "num_sequences": 1000,
+      "total_bp": 1046227,
+      "mean_seq_length_bp": 1046.2,
+      "total_orfs": 1211,
+      "orfs_per_sequence": 1.21,
+      "coding_density": 0.7857,
+      "mean_orf_length_aa": 226.3,
+      "median_orf_length_aa": 218.0,
+      "num_folded": 1211,
+      "mean_plddt": 55.48,
+      "median_plddt": 57.04,
+      "frac_plddt_gt_50": 0.6144,
+      "frac_plddt_gt_70": 0.232,
+      "plddt_distribution": {
+        "p10": 35.15,
+        "p25": 41.45,
+        "p50": 57.04,
+        "p75": 68.82,
+        "p90": 74.55
+      },
+      "generation_time_s": 155.8
+    }
+  }
+}

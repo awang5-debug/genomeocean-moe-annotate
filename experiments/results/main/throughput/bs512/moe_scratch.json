@@ -1,0 +1,22 @@
+{
+  "model_type": "moe",
+  "model_name": "/global/scratch/users/junhohong2028/genomeocean_moe/checkpoints/hf_moe_scratch",
+  "model_dtype": "torch.bfloat16",
+  "total_params_M": 714.173184,
+  "active_params_M": 204.565248,
+  "throughput_tokens_per_sec": 571995.0325451705,
+  "throughput_std": 982.9802191323739,
+  "interval_throughputs": [
+    573318.4249333624,
+    572416.7298997776,
+    571576.9847956566,
+    570667.9905518856
+  ],
+  "efficiency": 0.0027961495813070385,
+  "total_tokens": 10485760,
+  "batch_size": 512,
+  "num_batches": 20,
+  "interval_size": 5,
+  "checkpoint": "/global/scratch/users/junhohong2028/genomeocean_moe/checkpoints/hf_moe_scratch",
+  "config": null
+}

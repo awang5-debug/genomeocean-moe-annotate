@@ -1,0 +1,188 @@
+{
+  "conditions": [
+    {
+      "name": "baseline",
+      "ablations": []
+    },
+    {
+      "name": "moe_upcycled_best_intergenic_L6E7",
+      "model_label": "moe_upcycled",
+      "target_class": "intergenic",
+      "role": "best",
+      "ablations": [
+        {
+          "layer": 6,
+          "expert": 7
+        }
+      ]
+    },
+    {
+      "name": "moe_upcycled_ctrl_intergenic_L6E3",
+      "model_label": "moe_upcycled",
+      "target_class": "intergenic",
+      "role": "control",
+      "ablations": [
+        {
+          "layer": 6,
+          "expert": 3
+        }
+      ]
+    },
+    {
+      "name": "moe_upcycled_best_CDS_L9E0",
+      "model_label": "moe_upcycled",
+      "target_class": "CDS",
+      "role": "best",
+      "ablations": [
+        {
+          "layer": 9,
+          "expert": 0
+        }
+      ]
+    },
+    {
+      "name": "moe_upcycled_ctrl_CDS_L9E6",
+      "model_label": "moe_upcycled",
+      "target_class": "CDS",
+      "role": "control",
+      "ablations": [
+        {
+          "layer": 9,
+          "expert": 6
+        }
+      ]
+    },
+    {
+      "name": "moe_upcycled_ctrl_ncRNA_L6E4",
+      "model_label": "moe_upcycled",
+      "target_class": "ncRNA",
+      "role": "control",
+      "ablations": [
+        {
+          "layer": 6,
+          "expert": 4
+        }
+      ]
+    },
+    {
+      "name": "moe_upcycled_best_tRNA_L7E7",
+      "model_label": "moe_upcycled",
+      "target_class": "tRNA",
+      "role": "best",
+      "ablations": [
+        {
+          "layer": 7,
+          "expert": 7
+        }
+      ]
+    },
+    {
+      "name": "moe_upcycled_ctrl_tRNA_L7E3",
+      "model_label": "moe_upcycled",
+      "target_class": "tRNA",
+      "role": "control",
+      "ablations": [
+        {
+          "layer": 7,
+          "expert": 3
+        }
+      ]
+    },
+    {
+      "name": "moe_upcycled_ctrl_rRNA_L6E2",
+      "model_label": "moe_upcycled",
+      "target_class": "rRNA",
+      "role": "control",
+      "ablations": [
+        {
+          "layer": 6,
+          "expert": 2
+        }
+      ]
+    },
+    {
+      "name": "moe_scratch_best_intergenic_L4E7",
+      "model_label": "moe_scratch",
+      "target_class": "intergenic",
+      "role": "best",
+      "ablations": [
+        {
+          "layer": 4,
+          "expert": 7
+        }
+      ]
+    },
+    {
+      "name": "moe_scratch_ctrl_intergenic_L4E5",
+      "model_label": "moe_scratch",
+      "target_class": "intergenic",
+      "role": "control",
+      "ablations": [
+        {
+          "layer": 4,
+          "expert": 5
+        }
+      ]
+    },
+    {
+      "name": "moe_scratch_best_CDS_L4E1",
+      "model_label": "moe_scratch",
+      "target_class": "CDS",
+      "role": "best",
+      "ablations": [
+        {
+          "layer": 4,
+          "expert": 1
+        }
+      ]
+    },
+    {
+      "name": "moe_scratch_best_tRNA_L7E4",
+      "model_label": "moe_scratch",
+      "target_class": "tRNA",
+      "role": "best",
+      "ablations": [
+        {
+          "layer": 7,
+          "expert": 4
+        }
+      ]
+    },
+    {
+      "name": "moe_scratch_ctrl_tRNA_L7E5",
+      "model_label": "moe_scratch",
+      "target_class": "tRNA",
+      "role": "control",
+      "ablations": [
+        {
+          "layer": 7,
+          "expert": 5
+        }
+      ]
+    },
+    {
+      "name": "moe_scratch_best_rRNA_L8E6",
+      "model_label": "moe_scratch",
+      "target_class": "rRNA",
+      "role": "best",
+      "ablations": [
+        {
+          "layer": 8,
+          "expert": 6
+        }
+      ]
+    },
+    {
+      "name": "moe_scratch_ctrl_rRNA_L8E1",
+      "model_label": "moe_scratch",
+      "target_class": "rRNA",
+      "role": "control",
+      "ablations": [
+        {
+          "layer": 8,
+          "expert": 1
+        }
+      ]
+    }
+  ]
+}

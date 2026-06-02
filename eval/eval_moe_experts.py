@@ -10,11 +10,10 @@ import logging
 import os
 
 import torch
-from omegaconf import OmegaConf
-from transformers import AutoTokenizer
 
 from nemo.collections import llm
-from nemo.collections.llm.gpt.model.mixtral import MixtralConfig, MixtralModel
+
+from eval_utils import init_distributed, init_parallel_state, load_moe_model
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,93 +22,6 @@ logging.basicConfig(
 )
 
 
-def _init_distributed():
-    if not torch.distributed.is_initialized():
-        os.environ["MASTER_ADDR"] = "localhost"
-        port = 29500 + int(os.environ.get("SLURM_JOB_ID", 0)) % 1000
-        os.environ["MASTER_PORT"] = str(port)
-        torch.distributed.init_process_group(backend="gloo", rank=0, world_size=1)
-
-
-def _build_mixtral_config(config_path: str, seq_length: int = 1024) -> MixtralConfig:
-    import torch.nn.functional as F
-
-    yaml_conf = OmegaConf.load(config_path)
-    model_conf = yaml_conf.model if "model" in yaml_conf else yaml_conf
-    return MixtralConfig(
-        num_layers=model_conf.num_layers,
-        hidden_size=model_conf.hidden_size,
-        ffn_hidden_size=model_conf.ffn_hidden_size,
-        num_attention_heads=model_conf.num_attention_heads,
-        num_query_groups=model_conf.num_query_groups,
-        seq_length=seq_length,
-        max_position_embeddings=model_conf.get("max_position_embeddings", 32768),
-        num_moe_experts=model_conf.get("num_moe_experts", 8),
-        moe_router_topk=model_conf.get("moe_router_topk", 2),
-        moe_router_load_balancing_type=model_conf.get("moe_router_load_balancing_type", "aux_loss"),
-        moe_aux_loss_coeff=model_conf.get("moe_aux_loss_coeff", 0.01),
-        moe_router_pre_softmax=model_conf.get("moe_router_pre_softmax", model_conf.get("moe_router_topk", 2) == 1),
-        activation_func=F.silu,
-        normalization=model_conf.get("normalization", "RMSNorm"),
-        layernorm_epsilon=model_conf.get("layernorm_epsilon", 1e-5),
-        gated_linear_unit=model_conf.get("gated_linear_unit", True),
-        position_embedding_type="rope",
-        rotary_base=model_conf.get("rotary_base", 1000000.0),
-        rotary_percent=1.0,
-        init_method_std=0.02,
-        attention_dropout=0.0,
-        hidden_dropout=0.0,
-        add_bias_linear=False,
-        share_embeddings_and_output_weights=False,
-    )
-
-
-def load_moe_model(args) -> tuple:
-    from megatron.core import dist_checkpointing
-    from megatron.core.tensor_parallel.random import model_parallel_cuda_manual_seed
-
-    cfg = _build_mixtral_config(args.config, seq_length=args.seq_length)
-    model = MixtralModel(cfg, optim=None)
-    model.tokenizer = AutoTokenizer.from_pretrained(
-        args.tokenizer,
-        trust_remote_code=True,
-        use_fast=True,
-    )
-    model.tokenizer.unique_identifiers = []
-    model.tokenizer.eod = getattr(model.tokenizer, "eos_token_id", 0)
-
-    model_parallel_cuda_manual_seed(seed=42, inference_rng_tracker=True)
-    model.configure_model()
-
-    mc_model = model
-    while hasattr(mc_model, "module"):
-        mc_model = mc_model.module
-
-    ckpt_path = args.checkpoint
-    weights_sub = os.path.join(ckpt_path, "weights")
-    if os.path.isdir(weights_sub) and any(f.endswith(".distcp") for f in os.listdir(weights_sub)):
-        ckpt_path = weights_sub
-
-    prefix = "module."
-    sharded_state_dict = mc_model.sharded_state_dict(prefix=prefix)
-    loaded_sd = dist_checkpointing.load(sharded_state_dict, ckpt_path)
-
-    param_map = dict(mc_model.named_parameters())
-    buf_map = dict(mc_model.named_buffers())
-
-    def strip_prefix(k: str) -> str:
-        return k[len(prefix) :] if prefix and k.startswith(prefix) else k
-
-    with torch.no_grad():
-        for key, tensor in loaded_sd.items():
-            model_key = strip_prefix(key)
-            if model_key in param_map and param_map[model_key].shape == tensor.shape:
-                param_map[model_key].copy_(tensor)
-            elif model_key in buf_map and buf_map[model_key].shape == tensor.shape:
-                buf_map[model_key].copy_(tensor)
-
-    model = model.cuda().eval()
-    return model, model.tokenizer
 
 
 def _compute_aux_loss_from_probs_routing(probs: torch.Tensor, routing_map: torch.Tensor, num_experts: int) -> float:
@@ -128,8 +40,10 @@ def _compute_aux_loss_from_probs_routing(probs: torch.Tensor, routing_map: torch
                 num_tokens = probs.shape[0]
                 if num_tokens == 0:
                     return 0.0
-                # f_i = fraction of tokens dispatched to expert i
-                f = routing_map.float().sum(dim=0) / num_tokens  # [experts]
+                # f_i = fraction of routing slots dispatched to expert i
+                # Divide by num_tokens * top_k so sum(f_i) = 1 and ideal loss = 1.0
+                top_k = routing_map.float().sum(dim=1).mean().item()  # infer top_k from routing map
+                f = routing_map.float().sum(dim=0) / (num_tokens * max(top_k, 1))  # [experts]
                 # P_i = mean probability assigned to expert i across ALL tokens
                 p_mean = probs.mean(dim=0)  # [experts]
                 return (num_experts * (f * p_mean).sum()).item()
@@ -164,9 +78,14 @@ def collect_expert_stats(model, dataloader, num_batches: int, device):
     top_k = model.config.moe_router_topk
 
     expert_counts = torch.zeros(num_layers, num_experts, device=device)
+    probs_sums = torch.zeros(num_layers, num_experts, device=device, dtype=torch.float32)
+    token_counts = torch.zeros(num_layers, device=device, dtype=torch.float32)
     aux_losses_per_batch = []
+    per_layer_aux = [[] for _ in range(num_layers)]
 
-    captured = {"counts": expert_counts, "aux_list": aux_losses_per_batch, "logged_format": False}
+    captured = {"counts": expert_counts, "aux_list": aux_losses_per_batch,
+                "per_layer_aux": per_layer_aux, "probs_sums": probs_sums,
+                "token_counts": token_counts, "logged_format": False}
 
     def make_router_hook(layer_idx):
         def hook(module, inp, outp):
@@ -197,6 +116,10 @@ def collect_expert_stats(model, dataloader, num_batches: int, device):
                             selected = routing_map.bool()
                             for e in range(num_experts):
                                 captured["counts"][layer_idx, e] += selected[:, e].sum().item()
+                            # Accumulate probs and token count for cumulative aux loss
+                            if probs.shape == routing_map.shape:
+                                captured["probs_sums"][layer_idx] += probs.float().sum(dim=0)
+                                captured["token_counts"][layer_idx] += probs.shape[0]
                         # Could also be [tokens, top_k] with float expert indices
                         elif routing_map.dim() == 2 and routing_map.shape[-1] == top_k:
                             idx = routing_map.long().flatten()
@@ -207,6 +130,7 @@ def collect_expert_stats(model, dataloader, num_batches: int, device):
                     aux = _compute_aux_loss_from_probs_routing(probs, routing_map, num_experts)
                     if aux > 0:
                         captured["aux_list"].append(aux)
+                        captured["per_layer_aux"][layer_idx].append(aux)
 
             # Case 3: single tensor output — try to extract top-k indices from input logits
             elif isinstance(outp, torch.Tensor) and outp.dim() == 2 and outp.shape[-1] == num_experts:
@@ -253,7 +177,9 @@ def collect_expert_stats(model, dataloader, num_batches: int, device):
             h.remove()
 
     aux_list = captured.get("aux_list", [])
-    return expert_counts.cpu(), captured.get("total", 0), aux_list
+    per_layer_aux = captured.get("per_layer_aux", [])
+    return (expert_counts.cpu(), captured.get("total", 0), aux_list, per_layer_aux,
+            captured["probs_sums"].cpu(), captured["token_counts"].cpu())
 
 
 def analyze_from_aux_loss(model, dataloader, num_batches: int, device):
@@ -293,16 +219,8 @@ def analyze_from_aux_loss(model, dataloader, num_batches: int, device):
 
 
 def main():
-    _init_distributed()
-    from megatron.core import parallel_state
-
-    if not parallel_state.is_initialized():
-        parallel_state.initialize_model_parallel(
-            tensor_model_parallel_size=1,
-            pipeline_model_parallel_size=1,
-            virtual_pipeline_model_parallel_size=None,
-            expert_model_parallel_size=1,
-        )
+    init_distributed()
+    init_parallel_state()
 
     parser = argparse.ArgumentParser(description="Analyze MoE expert usage")
     parser.add_argument("--checkpoint", type=str, required=True)
@@ -345,10 +263,32 @@ def main():
 
     # Try to collect expert counts + aux_loss via router hooks
     logging.info("Running forward passes to collect expert usage...")
-    expert_counts, total_tokens, aux_list = collect_expert_stats(model, val_loader, args.num_batches, device)
+    (expert_counts, total_tokens, aux_list, per_layer_aux,
+     probs_sums, token_counts) = collect_expert_stats(model, val_loader, args.num_batches, device)
 
     if not aux_list:
         aux_list = analyze_from_aux_loss(model, val_loader, args.num_batches, device)
+        per_layer_aux = []
+
+    # Cumulative aux loss: compute L = N * sum_e(f_e * P_e) from aggregated
+    # counts and probs across all batches per layer, then average across layers.
+    # This is the "globally balanced?" metric (vs the per-batch avg).
+    cumulative_per_layer_aux = []
+    if token_counts.sum() > 0 and probs_sums.sum() > 0:
+        for L in range(num_layers):
+            tc = float(token_counts[L].item())
+            if tc <= 0:
+                continue
+            cnt = expert_counts[L].float()
+            n_dispatch = cnt.sum().item()
+            if n_dispatch <= 0:
+                continue
+            inferred_topk = n_dispatch / tc  # ~= configured top_k
+            f = cnt / (tc * max(inferred_topk, 1.0))
+            p = probs_sums[L] / tc
+            cumulative_per_layer_aux.append(float((num_experts * (f * p).sum()).item()))
+    cumulative_aux_loss = (sum(cumulative_per_layer_aux) / len(cumulative_per_layer_aux)
+                           if cumulative_per_layer_aux else None)
 
     # Report
     print("\n" + "=" * 60)
@@ -381,10 +321,13 @@ def main():
 
     if aux_list:
         avg_aux = sum(aux_list) / len(aux_list)
-        print(f"\nAuxiliary (load balance) loss avg: {avg_aux:.4f}")
-        print("  -> Minimum = 1.0 (perfect balance). Higher = more imbalanced.")
+        print(f"\nAuxiliary loss, mean per-(layer, batch): {avg_aux:.4f}")
+        print("  -> Captures within-batch routing concentration (load balance + content specialization).")
     else:
         print("\n(No aux_loss in validation_step output - check NeMo/Megatron format)")
+    if cumulative_aux_loss is not None:
+        print(f"Auxiliary loss, cumulative (per-layer, averaged): {cumulative_aux_loss:.4f}")
+        print("  -> Pure global load balance (content concentration averages out across batches). Min = 1.0.")
 
     # Active params (MoE efficiency)
     total_params = sum(p.numel() for p in model.parameters())
@@ -446,6 +389,9 @@ def main():
             "global_pct": (100 * expert_counts.sum(0) / expert_counts.sum()).tolist() if expert_counts.sum() > 0 else [],
             "imbalance_ratio": float(imbalance) if total_sel > 0 else None,
             "avg_aux_loss": float(sum(aux_list) / len(aux_list)) if aux_list else None,
+            "cumulative_aux_loss": cumulative_aux_loss,
+            "cumulative_per_layer_aux": cumulative_per_layer_aux,
+            "per_layer_aux": per_layer_aux,
             "router_weight_norms": router_norms,
             "total_params_M": float(total_M),
             "active_params_M": float(active_M),

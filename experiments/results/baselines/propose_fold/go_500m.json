@@ -1,0 +1,72 @@
+{
+  "model_name": "go_500m",
+  "results": {
+    "go_500m": {
+      "num_sequences": 1000,
+      "total_bp": 975684,
+      "mean_seq_length_bp": 975.7,
+      "total_orfs": 1257,
+      "orfs_per_sequence": 1.26,
+      "coding_density": 0.9698,
+      "mean_orf_length_aa": 250.9,
+      "median_orf_length_aa": 236.0,
+      "num_folded": 1257,
+      "mean_plddt": 58.12,
+      "median_plddt": 57.04,
+      "frac_plddt_gt_50": 0.6094,
+      "frac_plddt_gt_70": 0.2936,
+      "plddt_distribution": {
+        "p10": 36.8,
+        "p25": 42.98,
+        "p50": 57.04,
+        "p75": 72.38,
+        "p90": 82.14
+      },
+      "generation_time_s": 2066.9
+    },
+    "random_dna": {
+      "num_sequences": 1000,
+      "total_bp": 975000,
+      "mean_seq_length_bp": 975.0,
+      "total_orfs": 678,
+      "orfs_per_sequence": 0.68,
+      "coding_density": 0.1298,
+      "mean_orf_length_aa": 62.2,
+      "median_orf_length_aa": 54.0,
+      "num_folded": 678,
+      "mean_plddt": 44.4,
+      "median_plddt": 44.02,
+      "frac_plddt_gt_50": 0.264,
+      "frac_plddt_gt_70": 0.0059,
+      "plddt_distribution": {
+        "p10": 33.45,
+        "p25": 37.59,
+        "p50": 44.02,
+        "p75": 50.19,
+        "p90": 55.52
+      }
+    },
+    "natural_genome": {
+      "num_sequences": 1000,
+      "total_bp": 975000,
+      "mean_seq_length_bp": 975.0,
+      "total_orfs": 1614,
+      "orfs_per_sequence": 1.61,
+      "coding_density": 0.8689,
+      "mean_orf_length_aa": 175.0,
+      "median_orf_length_aa": 160.0,
+      "num_folded": 1614,
+      "mean_plddt": 71.16,
+      "median_plddt": 73.52,
+      "frac_plddt_gt_50": 0.9312,
+      "frac_plddt_gt_70": 0.6078,
+      "plddt_distribution": {
+        "p10": 53.16,
+        "p25": 64.41,
+        "p50": 73.52,
+        "p75": 80.31,
+        "p90": 85.02
+      }
+    }
+  }
+}

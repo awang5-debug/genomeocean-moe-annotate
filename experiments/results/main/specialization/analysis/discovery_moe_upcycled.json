@@ -1,0 +1,211 @@
+{
+  "per_layer": {
+    "0": {
+      "total_segments": 60648,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        19308,
+        599,
+        5771,
+        1361,
+        4129,
+        27978,
+        50,
+        1452
+      ],
+      "mean_dominant_share": 0.2632,
+      "mean_segment_bp": 258
+    },
+    "1": {
+      "total_segments": 59520,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        494,
+        6569,
+        25404,
+        24,
+        363,
+        9737,
+        5138,
+        11791
+      ],
+      "mean_dominant_share": 0.2692,
+      "mean_segment_bp": 258
+    },
+    "2": {
+      "total_segments": 55448,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        8054,
+        11132,
+        14212,
+        545,
+        10672,
+        5416,
+        397,
+        5020
+      ],
+      "mean_dominant_share": 0.3951,
+      "mean_segment_bp": 324
+    },
+    "3": {
+      "total_segments": 53429,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        5412,
+        2443,
+        17768,
+        1515,
+        26,
+        9568,
+        7614,
+        9083
+      ],
+      "mean_dominant_share": 0.4719,
+      "mean_segment_bp": 367
+    },
+    "4": {
+      "total_segments": 47178,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        381,
+        11995,
+        9212,
+        1980,
+        7732,
+        1193,
+        13163,
+        1522
+      ],
+      "mean_dominant_share": 0.5022,
+      "mean_segment_bp": 440
+    },
+    "5": {
+      "total_segments": 30560,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        1157,
+        12128,
+        2450,
+        925,
+        7322,
+        2477,
+        2363,
+        1738
+      ],
+      "mean_dominant_share": 0.5462,
+      "mean_segment_bp": 686
+    },
+    "6": {
+      "total_segments": 50395,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        1479,
+        4549,
+        7435,
+        16688,
+        5041,
+        7066,
+        4945,
+        3192
+      ],
+      "mean_dominant_share": 0.5442,
+      "mean_segment_bp": 408
+    },
+    "7": {
+      "total_segments": 44767,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        5617,
+        1156,
+        3215,
+        14963,
+        7008,
+        5175,
+        6506,
+        1127
+      ],
+      "mean_dominant_share": 0.5805,
+      "mean_segment_bp": 471
+    },
+    "8": {
+      "total_segments": 54102,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        6427,
+        15790,
+        8577,
+        3108,
+        2919,
+        3055,
+        6822,
+        7404
+      ],
+      "mean_dominant_share": 0.5159,
+      "mean_segment_bp": 379
+    },
+    "9": {
+      "total_segments": 48674,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        2993,
+        9700,
+        1240,
+        8441,
+        1704,
+        3978,
+        13432,
+        7186
+      ],
+      "mean_dominant_share": 0.519,
+      "mean_segment_bp": 419
+    },
+    "10": {
+      "total_segments": 50774,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        293,
+        11615,
+        958,
+        1203,
+        7549,
+        14028,
+        2089,
+        13039
+      ],
+      "mean_dominant_share": 0.4741,
+      "mean_segment_bp": 397
+    },
+    "11": {
+      "total_segments": 41723,
+      "experts_with_segments": 8,
+      "segments_per_expert": [
+        11004,
+        2276,
+        5677,
+        210,
+        6273,
+        1151,
+        11914,
+        3218
+      ],
+      "mean_dominant_share": 0.5567,
+      "mean_segment_bp": 499
+    }
+  },
+  "best_layer": 7,
+  "best_layer_dominant_share": 0.5805,
+  "expert_ranking_by_segments": [
+    3,
+    4,
+    6,
+    0,
+    5,
+    2,
+    1,
+    7
+  ],
+  "segment_window": 50,
+  "min_segment_tokens": 20,
+  "model_label": "moe_upcycled"
+}

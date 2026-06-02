@@ -18,7 +18,7 @@ REPO_DIR="/global/scratch/users/junhohong2028/genomeocean-moe"
 cd "$REPO_DIR"
 
 # Inherit PILOT from environment (default: pilot1)
-export PILOT=${PILOT:-pilot1}
+export PILOT=${PILOT:-main}
 
 echo "=== Expert Specialization Pipeline (PILOT=$PILOT) ==="
 echo ""
@@ -41,45 +41,28 @@ else
     echo "  Download:  $JOB_DOWNLOAD"
 fi
 
-# Phase B: discovery (depends on download completing)
+# Phase B: annotation (depends on download completing)
 echo ""
-echo "--- Phase B: Segment discovery (after download) ---"
+echo "--- Phase B: Annotation-first enrichment (after download) ---"
 
-# Submit discovery jobs with dependency on download
+# Submit annotation jobs with dependency on download
 SCRATCH_DIR="/global/scratch/users/junhohong2028/genomeocean_moe"
 CONTAINER_IMAGE="$REPO_DIR/nemo_25.09.sif"
 CONFIG_MOE="$REPO_DIR/configs/config_100m_moe.yaml"
 RESULTS_DIR="$REPO_DIR/experiments/results/${PILOT}/specialization"
 GENOME_DIR="$REPO_DIR/data/reference_genomes"
 # Find latest non-"last" checkpoint for a given pilot/strategy
-latest_ckpt() {
-    ls -d "$SCRATCH_DIR/outputs/${PILOT}_${1}/stage1"/step-step=* 2>/dev/null \
-        | grep -v 'last' | sort -t= -k3 -n | tail -1
-}
+source "$REPO_DIR/submit/lib/checkpoints.sh"
 
 CKPT_UPCYCLED=$(latest_ckpt dropout05)
 CKPT_SCRATCH=$(latest_ckpt scratch)
 
-ENV_SETUP=$(cat <<'ENVEOF'
-export HF_HOME="SCRATCH_DIR/.cache/huggingface"
-export TRANSFORMERS_CACHE="$HF_HOME"
-export TORCH_HOME="SCRATCH_DIR/.cache/torch"
-export TMPDIR="SCRATCH_DIR/.tmp"
-export APPTAINER_TMPDIR="$TMPDIR"
-export APPTAINER_CACHEDIR="SCRATCH_DIR/.apptainer_cache"
-export APPTAINERENV_HF_HOME="$HF_HOME"
-export APPTAINERENV_TRANSFORMERS_CACHE="$HF_HOME"
-export APPTAINERENV_TORCH_HOME="$TORCH_HOME"
-export APPTAINERENV_TMPDIR="$TMPDIR"
-mkdir -p "$HF_HOME" "$TORCH_HOME" "$TMPDIR" "$APPTAINER_CACHEDIR"
-ENVEOF
-)
-ENV_SETUP="${ENV_SETUP//SCRATCH_DIR/$SCRATCH_DIR}"
+source "$REPO_DIR/submit/lib/env.sh"
 
 SRUN_GPU="srun apptainer exec --nv --bind /global/scratch/users/junhohong2028 --bind /global/scratch/users/zhongwang $CONTAINER_IMAGE"
 SRUN_CPU="srun apptainer exec --bind /global/scratch/users/junhohong2028 --bind /global/scratch/users/zhongwang $CONTAINER_IMAGE"
 
-mkdir -p "$RESULTS_DIR/moe_upcycled/discovery" "$RESULTS_DIR/moe_scratch/discovery"
+mkdir -p "$RESULTS_DIR/moe_upcycled/annotation" "$RESULTS_DIR/moe_scratch/annotation"
 
 LOG_DIR="$REPO_DIR/experiments/logs/${PILOT}/specialization"
 mkdir -p "$LOG_DIR"
@@ -91,7 +74,7 @@ fi
 
 JOB_ANN_UPC=$(sbatch --parsable \
     $DEP_ARG \
-    --job-name="spec_disc_moe_upcycled" \
+    --job-name="spec_annot_moe_upcycled" \
     --account=pc_jgiga --partition=es1 --qos=es_normal \
     --nodes=1 --ntasks=1 --cpus-per-task=16 --gres=gpu:A40:1 --mem=64G --time=1:00:00 \
     --output="$LOG_DIR/%x_%j.out" \
@@ -103,11 +86,11 @@ cd $REPO_DIR
 $ENV_SETUP
 echo "Job \$SLURM_JOB_NAME started: \$(date)"
 $SRUN_GPU python eval/eval_expert_specialization.py \
-    --mode discovery \
+    --mode annotation \
     --checkpoint $CKPT_UPCYCLED \
     --config $CONFIG_MOE \
     --genome-dir $GENOME_DIR \
-    --output-dir $RESULTS_DIR/moe_upcycled/discovery \
+    --output-dir $RESULTS_DIR/moe_upcycled/annotation \
     --model-label moe_upcycled
 echo "Job \$SLURM_JOB_NAME finished: \$(date)"
 WRAP
@@ -115,7 +98,7 @@ WRAP
 
 JOB_ANN_SCR=$(sbatch --parsable \
     $DEP_ARG \
-    --job-name="spec_disc_moe_scratch" \
+    --job-name="spec_annot_moe_scratch" \
     --account=pc_jgiga --partition=es1 --qos=es_normal \
     --nodes=1 --ntasks=1 --cpus-per-task=16 --gres=gpu:A40:1 --mem=64G --time=1:00:00 \
     --output="$LOG_DIR/%x_%j.out" \
@@ -127,11 +110,11 @@ cd $REPO_DIR
 $ENV_SETUP
 echo "Job \$SLURM_JOB_NAME started: \$(date)"
 $SRUN_GPU python eval/eval_expert_specialization.py \
-    --mode discovery \
+    --mode annotation \
     --checkpoint $CKPT_SCRATCH \
     --config $CONFIG_MOE \
     --genome-dir $GENOME_DIR \
-    --output-dir $RESULTS_DIR/moe_scratch/discovery \
+    --output-dir $RESULTS_DIR/moe_scratch/annotation \
     --model-label moe_scratch
 echo "Job \$SLURM_JOB_NAME finished: \$(date)"
 WRAP
@@ -162,14 +145,10 @@ echo "Job \$SLURM_JOB_NAME started: \$(date)"
 $SRUN_CPU python scripts/analyze_specialization.py \
     --results-dir $RESULTS_DIR \
     --output-dir $RESULTS_DIR
-$SRUN_CPU python scripts/analyze_expert_routing.py \
-    --results-dir $RESULTS_DIR \
-    --output-dir $RESULTS_DIR/analysis
 $SRUN_CPU python scripts/generate_figures.py \
-    --results-dir $RESULTS_DIR \
-    --gfmarena-dir $REPO_DIR/experiments/gfmarena/${PILOT} \
+    --pilot ${PILOT} \
     --figures-dir $REPO_DIR/experiments/figures/${PILOT} \
-    --paper-figures-dir $REPO_DIR/paper/figures
+    --paper-figures-dir $REPO_DIR/experiments/figures
 echo "Job \$SLURM_JOB_NAME finished: \$(date)"
 WRAP
 )")
@@ -181,7 +160,7 @@ echo "=== All jobs submitted ==="
 echo "Pipeline:"
 echo "  Phase A (parallel):    $JOB_UNSUP_UPC, $JOB_UNSUP_SCR"
 echo "  Download (parallel):   $JOB_DOWNLOAD"
-echo "  Phase B discovery:     $JOB_ANN_UPC, $JOB_ANN_SCR"
+echo "  Phase B annotation:     $JOB_ANN_UPC, $JOB_ANN_SCR"
 echo "  Analyze (after all):   $JOB_ANALYZE"
 echo ""
 echo "Monitor: squeue -u \$USER"

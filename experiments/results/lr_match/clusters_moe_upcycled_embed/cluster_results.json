@@ -1,0 +1,24 @@
+{
+  "n_genes": 71933,
+  "fingerprint_dim": 768,
+  "transform": "none",
+  "umap_dim": 15,
+  "leiden": {
+    "res_1.00": {
+      "n_clusters": 51,
+      "largest_frac": 0.0484,
+      "sizes_top10": [
+        3484,
+        3236,
+        3204,
+        3182,
+        3091,
+        2925,
+        2838,
+        2486,
+        2315,
+        2228
+      ]
+    }
+  }
+}

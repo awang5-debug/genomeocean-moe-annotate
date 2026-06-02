@@ -1,0 +1,161 @@
+{
+  "model_name": "moe_upcycled",
+  "model_path": "/global/scratch/users/junhohong2028/genomeocean_moe/outputs/pilot4_dropout05/stage1/step-step=49999",
+  "probe_mode": "per_expert",
+  "benchmark": "prokaryotic_gener_tasks",
+  "tasks": {
+    "drug_resistance": {
+      "task": "drug_resistance",
+      "description": "Antibiotic resistance prediction (binary, CARD)",
+      "task_type": "classification",
+      "train_size": 14538,
+      "test_size": 1600,
+      "feature_dim": 768,
+      "embed_time_s": 129.4,
+      "probe_time_s": 55.0,
+      "mcc": 0.6554,
+      "f1": 0.8274,
+      "accuracy": 0.8275,
+      "per_expert": {
+        "0": {
+          "n_train": 6209,
+          "n_test": 815,
+          "mcc": 0.6951,
+          "accuracy": 0.8479
+        },
+        "1": {
+          "n_train": 746,
+          "n_test": 95,
+          "mcc": 0.4918,
+          "accuracy": 0.7579
+        },
+        "2": {
+          "n_train": 473,
+          "n_test": 46,
+          "mcc": 0.6228,
+          "accuracy": 0.8696
+        },
+        "3": {
+          "n_train": 547,
+          "n_test": 42,
+          "mcc": 0.8113,
+          "accuracy": 0.9286
+        },
+        "5": {
+          "n_train": 2359,
+          "n_test": 139,
+          "mcc": 0.6464,
+          "accuracy": 0.8273
+        },
+        "6": {
+          "n_train": 349,
+          "n_test": 5,
+          "mcc": 0.0,
+          "accuracy": 0.8
+        },
+        "7": {
+          "n_train": 3812,
+          "n_test": 458,
+          "mcc": 0.5725,
+          "accuracy": 0.7926
+        }
+      }
+    },
+    "gene_classification": {
+      "task": "gene_classification",
+      "description": "Bacterial gene type classification (multi-class)",
+      "task_type": "classification",
+      "train_size": 27000,
+      "test_size": 3000,
+      "feature_dim": 768,
+      "embed_time_s": 233.7,
+      "probe_time_s": 88.1,
+      "mcc": 0.8108,
+      "f1": 0.8426,
+      "accuracy": 0.8423,
+      "per_expert": {
+        "0": {
+          "n_train": 10566,
+          "n_test": 1173,
+          "mcc": 0.7193,
+          "accuracy": 0.7724
+        },
+        "1": {
+          "n_train": 461,
+          "n_test": 48,
+          "mcc": 0.4311,
+          "accuracy": 0.625
+        },
+        "2": {
+          "n_train": 78,
+          "n_test": 10,
+          "mcc": -0.1897,
+          "accuracy": 0.2
+        },
+        "3": {
+          "n_train": 1249,
+          "n_test": 143,
+          "mcc": 0.7908,
+          "accuracy": 0.8531
+        },
+        "5": {
+          "n_train": 1230,
+          "n_test": 106,
+          "mcc": 0.7791,
+          "accuracy": 0.8774
+        },
+        "6": {
+          "n_train": 11539,
+          "n_test": 1317,
+          "mcc": 0.912,
+          "accuracy": 0.9317
+        },
+        "7": {
+          "n_train": 1873,
+          "n_test": 203,
+          "mcc": 0.4142,
+          "accuracy": 0.7241
+        }
+      }
+    },
+    "taxonomic_random": {
+      "task": "taxonomic_random",
+      "description": "Taxonomic classification from random fragments (broadest level)",
+      "task_type": "classification",
+      "train_size": 54000,
+      "test_size": 6000,
+      "feature_dim": 768,
+      "embed_time_s": 484.5,
+      "probe_time_s": 501.7,
+      "mcc": 0.6915,
+      "f1": 0.7243,
+      "accuracy": 0.7327,
+      "per_expert": {
+        "0": {
+          "n_train": 21448,
+          "n_test": 2401,
+          "mcc": 0.687,
+          "accuracy": 0.7289
+        },
+        "1": {
+          "n_train": 439,
+          "n_test": 59,
+          "mcc": 0.4496,
+          "accuracy": 0.5254
+        },
+        "2": {
+          "n_train": 31527,
+          "n_test": 3443,
+          "mcc": 0.7026,
+          "accuracy": 0.7418
+        },
+        "7": {
+          "n_train": 579,
+          "n_test": 95,
+          "mcc": 0.5304,
+          "accuracy": 0.6211
+        }
+      }
+    }
+  }
+}

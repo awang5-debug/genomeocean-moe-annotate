@@ -1,0 +1,28 @@
+{
+  "model_name": "go_4b",
+  "results": {
+    "go_4b": {
+      "num_sequences": 1000,
+      "total_bp": 835575,
+      "mean_seq_length_bp": 835.6,
+      "total_orfs": 1125,
+      "orfs_per_sequence": 1.12,
+      "coding_density": 0.9321,
+      "mean_orf_length_aa": 230.8,
+      "median_orf_length_aa": 203.0,
+      "num_folded": 1125,
+      "mean_plddt": 55.7,
+      "median_plddt": 53.13,
+      "frac_plddt_gt_50": 0.5769,
+      "frac_plddt_gt_70": 0.2364,
+      "plddt_distribution": {
+        "p10": 34.91,
+        "p25": 41.77,
+        "p50": 53.13,
+        "p75": 69.18,
+        "p90": 79.95
+      },
+      "generation_time_s": 148.3
+    }
+  }
+}

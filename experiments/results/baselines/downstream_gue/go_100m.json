@@ -1,0 +1,58 @@
+{
+  "model_name": "go_100m",
+  "model_path": "DOEJGI/GenomeOcean-100M",
+  "tasks": {
+    "prom_300_all": {
+      "task": "prom_300_all",
+      "description": "Promoter detection (300bp, binary)",
+      "num_classes": 2,
+      "train_size": 47356,
+      "test_size": 5920,
+      "embedding_dim": 768,
+      "embed_time_s": 392.3,
+      "probe_time_s": 12.3,
+      "mcc": 0.7858,
+      "f1": 0.8929,
+      "accuracy": 0.8929
+    },
+    "splice": {
+      "task": "splice",
+      "description": "Splice site prediction (400bp, 3-class)",
+      "num_classes": 3,
+      "train_size": 36496,
+      "test_size": 4562,
+      "embedding_dim": 768,
+      "embed_time_s": 301.8,
+      "probe_time_s": 50.4,
+      "mcc": 0.3918,
+      "f1": 0.6474,
+      "accuracy": 0.6613
+    },
+    "H3K4me3": {
+      "task": "H3K4me3",
+      "description": "Histone mark H3K4me3 (500bp, binary)",
+      "num_classes": 2,
+      "train_size": 29439,
+      "test_size": 3680,
+      "embedding_dim": 768,
+      "embed_time_s": 243.5,
+      "probe_time_s": 8.3,
+      "mcc": 0.3424,
+      "f1": 0.6724,
+      "accuracy": 0.6731
+    },
+    "covid": {
+      "task": "covid",
+      "description": "COVID variant classification (1000bp, 9-class)",
+      "num_classes": 9,
+      "train_size": 73335,
+      "test_size": 9168,
+      "embedding_dim": 768,
+      "embed_time_s": 608.9,
+      "probe_time_s": 267.3,
+      "mcc": 0.521,
+      "f1": 0.574,
+      "accuracy": 0.5756
+    }
+  }
+}
