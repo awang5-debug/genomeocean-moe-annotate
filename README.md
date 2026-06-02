@@ -117,4 +117,4 @@ MoE models reach **1.87×** GO-500M throughput at 2.6× fewer active params; the
 
 ## WandB
 
-- **Project**: `genomeocean-moe` · **Entity**: `junho5400-northwestern-university`
+Training logs to Weights & Biases. Set your entity via the `WANDB_ENTITY` environment variable and the project via `--wandb-project` in `submit/train.sh` (the API key is read from `WANDB_API_KEY`).
