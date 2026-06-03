@@ -5,7 +5,7 @@ MoE routing (γ=0.10, full feature) vs MoE hidden (γ=1.0) vs Dense GO-100M (γ=
 each colored by source genome.
 
 The headline contrast is: hidden and dense partition the dataset by ORGANISM
-(genome AMI ≈ 0.78), routing does NOT (genome AMI 0.15). The visual is the
+(genome AMI ≈ 0.80 hidden / 0.77 dense), routing does NOT (genome AMI 0.10). The visual is the
 strongest single piece of evidence for the "routing is the function-aligned
 channel" claim.
 """
@@ -32,7 +32,7 @@ OUT = REPO / "paper" / "cluster_figures"
 OUT.mkdir(parents=True, exist_ok=True)
 
 PIPELINES = [
-    ("MoE routing (γ=0.10)",  "clusters_leiden_full_low",  "cluster_leiden_res0.10", "genome AMI 0.15"),
+    ("MoE routing (γ=0.10)",  "clusters_leiden_full_low",  "cluster_leiden_res0.10", "genome AMI 0.10"),
     ("MoE hidden (γ=1.00)",   "clusters_moe_upcycled_embed", "cluster_leiden_res1.00", "genome AMI 0.80"),
     ("Dense GO-100M (γ=1.00)","clusters_dense_go100m",     "cluster_leiden_res1.00", "genome AMI 0.77"),
 ]

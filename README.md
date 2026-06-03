@@ -62,15 +62,16 @@ sbatch submit/train.sh dropout05          # MoE-Upcycled (lr 5e-5)
 sbatch submit/train.sh scratch            # MoE-Scratch (lr 4e-4)
 sbatch submit/train.sh dropout05 resume   # resume
 
-# 3. Evaluate (universal wrapper)
-sbatch submit/eval.sh val_loss   <model>
-sbatch submit/eval.sh throughput <model>
-sbatch submit/eval.sh experts    <checkpoint>
-sbatch submit/eval.sh downstream <model> <name>            # GUE benchmark
-sbatch submit/eval.sh downstream-prok <model> <name>       # Prokaryotic Gener Tasks
-sbatch submit/eval.sh downstream-routing <ckpt> <name>     # routing-channel probes
-sbatch submit/eval.sh propose-fold <model> <name>          # DNA → ORF → ESMFold → pLDDT
-sbatch submit/eval.sh ablation <ckpt> <name>               # causal expert ablation
+# 3. Evaluate (universal wrapper; "dense"/"moe" run validation loss)
+sbatch submit/eval.sh dense                                          # val loss (dense GO-100M)
+sbatch submit/eval.sh moe   <checkpoint> [config]                    # val loss (MoE)
+sbatch submit/eval.sh throughput <dense|moe> [checkpoint]            # tokens/sec + efficiency
+sbatch submit/eval.sh experts    <checkpoint> [config]               # expert utilization / load balance
+sbatch submit/eval.sh downstream      <dense|moe> <model> <name> [config]   # GUE benchmark
+sbatch submit/eval.sh downstream-prok <dense|moe> <model> <name> [config]   # Prokaryotic Gener Tasks
+sbatch submit/eval.sh downstream-routing <checkpoint> <name> [config]       # routing-channel probes
+sbatch submit/eval.sh propose-fold    <dense|moe> <model> <name> [config]   # DNA → ORF → ESMFold → pLDDT
+sbatch submit/eval.sh ablation <checkpoint> <label> [config] [conditions]   # causal expert ablation
 
 # 4. Expert specialization (annotation track) and routing-fingerprint clustering
 sbatch submit/specialization.sh <mode> <ckpt> <name>
