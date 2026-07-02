@@ -28,6 +28,7 @@ phase0/cds_new/
 phase0/features/
 phase0/retrieval/
 phase0/identity/
+phase0/splits/
 phase0/diamond/
 phase0/rrna/
 phase0/hmmer/

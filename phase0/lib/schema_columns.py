@@ -80,7 +80,7 @@ _EMPTY_DEFAULTS: dict[str, str] = {
     "broad_label": "",
     "domain_architecture": "",
     "label_confidence": "none",
-    # Splits (populated by 07_splits.py)
+    # Splits (populated by 05_splits.py)
     "split_random": "",
     "split_leave_genome": "",
     "split_leave_genus": "",

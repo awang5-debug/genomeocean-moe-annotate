@@ -13,131 +13,135 @@ branch:
 phase0/
 ├── README.md                     (this file)
 ├── schemas/                      Data-model contracts (19 markdown docs)
-│   ├── README.md                 Index of all schemas
-│   ├── cds_metadata.md           Primary CDS metadata table
-│   ├── genomes_manifest.md       Selected genomes
-│   ├── ... (17 more)             Labels, splits, atlases, features, metrics
-│   └── decision_gates.md         SQL-like PASS / PARTIAL / FAIL predicates
 ├── lib/                          Reusable stdlib-only utilities
-│   ├── fasta_io.py               Minimal FASTA reader/writer
-│   ├── gff_io.py                 Minimal GFF3 parser
-│   ├── codon_utils.py            Codon table, translation, GC / entropy
-│   ├── schema_columns.py         Canonical cds_metadata column order (47 cols)
-│   └── provenance.py             Provenance JSON helpers
-├── p0a/                          P0-A scripts (small-scale technical smoke)
-│   ├── 00_build_genomes_manifest.py   Build genomes_manifest.tsv for 20 genomes
-│   ├── 01_extract_cds.py              Extract CDSs → metadata + FASTAs (stdlib)
-│   ├── 01b_compute_cds_vectors.py     Codon/aa/tetra vectors → npz (numpy)
-│   ├── 04_identity_clusters.py        MMseqs2 easy-cluster at 90/70/50% identity
-│   └── audit_tools.sh                 Portable annotation-tool audit
-├── tests/
-│   └── test_schema_columns.py    Guardrail: code column order = schema doc
-├── data/
-│   └── genomes_manifest.tsv      Curated P0-A 20-genome manifest (committed)
-├── genomes/                      Raw FASTA + GFF3 (gitignored, ~115 MB)
-│   ├── fasta/*.fna
-│   └── gff3/*.gff
-└── cds/                          Extractor outputs (gitignored, regenerable)
-    ├── cds_metadata.tsv
-    ├── cds_sequences.fna
-    ├── protein_sequences.faa
-    ├── cds_vectors.npz
-    └── cds_metadata.provenance.json
+├── p0a/                          P0-A scripts + env.sh + run_p0a.sh
+├── tests/                        Schema guardrails
+├── data/                         Committed manifests + tool audits
+├── genomes/                      Raw FASTA + GFF3 (gitignored)
+├── cds/                          Extractor outputs (gitignored)
+├── identity/                     MMseqs2 cluster TSVs (gitignored)
+└── splits/                       Split assignment TSVs (gitignored)
+
+submit/p0a/                       LRC Slurm wrappers
+├── run_pipeline.sh               Full CPU pipeline (sbatch)
+└── run_identity.sh               Identity clustering only (sbatch)
 ```
 
-## Phase-stage summary (from Plan §1-§4)
+## Running on LRC (recommended)
 
-- **P0-A** — Technical smoke on 20 model genomes (Junho's set). No scientific
-  claims; validates the pipeline end-to-end and enforces the schema contract.
-- **P0-B** — Core scientific benchmark on 40 taxonomically-balanced genomes.
-  Applies the identity controls, splits, atlases, and decision gates.
-- **P0-C** — Robustness sweep on 80–120 genomes. Optional depending on P0-B.
-
-## Running P0-A
-
-Requires Python 3.9+ (Dori login has `/usr/bin/python3.11`). Numpy is only
-required for the vector computer.
+All CPU steps run on Lawrencium. Clone the repo to scratch, copy or symlink
+the 20-genome FASTA/GFF3 into `phase0/genomes/`, then:
 
 ```bash
-cd genomeocean-moe-j
-export PY=/usr/bin/python3.11   # or `module load python/3.11.0-2iadih5`
+cd /global/scratch/users/awang5/genomeocean-moe-j   # your clone path
+git checkout retrieval-based-pipeline-awang
+git pull
 
-# 1. Build the 20-genome manifest from FASTA + GFF pragmas
-$PY phase0/p0a/00_build_genomes_manifest.py \
-    --fasta_dir phase0/genomes/fasta \
-    --gff_dir   phase0/genomes/gff3  \
-    --output    phase0/data/genomes_manifest.tsv
+# One-time: ensure mmseqs is in PATH
+#   ln -s /path/to/mmseqs ~/bin/mmseqs
+# One-time: python with numpy
+#   module load python/3.11.0-2iadih5
+#   pip install --user numpy
 
-# 2. Extract CDSs → metadata + protein/nt FASTAs
-$PY phase0/p0a/01_extract_cds.py \
-    --manifest   phase0/data/genomes_manifest.tsv \
-    --fasta_dir  phase0/genomes/fasta \
-    --gff_dir    phase0/genomes/gff3 \
-    --output_dir phase0/cds
+# Full pipeline (~5 min CPU on 68k CDSs)
+sbatch submit/p0a/run_pipeline.sh
 
-# 3. Compute aligned vector features (needs numpy, run on compute node)
-$PY phase0/p0a/01b_compute_cds_vectors.py \
-    --input_dir phase0/cds
+# Or step-by-step on a login node:
+source phase0/p0a/env.sh
+bash phase0/p0a/run_p0a.sh --steps manifest,extract,identity,splits,test
 
-# 4. Identity clustering with MMseqs2 (uses ~/bin/mmseqs; ~2.5 min on 68k proteins)
-$PY phase0/p0a/04_identity_clusters.py \
-    --metadata    phase0/cds/cds_metadata.tsv \
-    --protein_faa phase0/cds/protein_sequences.faa \
-    --output_dir  phase0/identity \
-    --threads 8
-
-# 5. Sanity: schema doc ↔ code column order guardrail
-$PY phase0/tests/test_schema_columns.py
-
-# 6. Tool audit (portable; run on Dori and LRC separately)
-bash phase0/p0a/audit_tools.sh                    # human-readable
-bash phase0/p0a/audit_tools.sh --json > phase0/data/tools_audit_dori.json
+# Identity clustering only (if extract already done):
+sbatch submit/p0a/run_identity.sh
 ```
 
-Typical smoke output (20 genomes, ~4600 CDSs/genome average):
+### Environment variables (`phase0/p0a/env.sh`)
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `REPO_DIR` | auto-detected from script location | Repo root |
+| `PYTHON` | `python3.11` via module, else best available | Interpreter |
+| `PHASE0_PHASE` | `P0-A` | Split size targets (`P0-A` / `P0-B` / `P0-C`) |
+| `PHASE0_SEED` | `0` | RNG seed (recorded in all provenance JSONs) |
+| `PHASE0_THREADS` | `8` (or `$SLURM_CPUS_PER_TASK`) | MMseqs2 threads |
+
+Override before sourcing if needed:
+```bash
+export REPO_DIR=/global/scratch/users/awang5/genomeocean-moe-j
+export PHASE0_THREADS=16
+source phase0/p0a/env.sh
+```
+
+### Pipeline steps
+
+| Step | Script | Needs | Output |
+|------|--------|-------|--------|
+| manifest | `00_build_genomes_manifest.py` | FASTA + GFF | `data/genomes_manifest.tsv` |
+| extract | `01_extract_cds.py` | manifest + genomes | `cds/cds_metadata.tsv` + FASTAs |
+| vectors | `01b_compute_cds_vectors.py` | numpy | `cds/cds_vectors.npz` |
+| identity | `04_identity_clusters.py` | mmseqs | `identity/identity_clusters_{90,70,50}.tsv` |
+| splits | `05_splits.py` | metadata (+ identity optional) | `splits/splits_*.tsv` + updated metadata |
+| test | `tests/test_schema_columns.py` | — | exit 0 if schema ↔ code match |
+
+Typical P0-A smoke output (20 genomes):
 
 ```
-wrote 70120 CDS rows (68635 eligible) to phase0/cds/cds_metadata.tsv
+70120 CDS rows (68635 eligible)
+splits_random: atlas=44613 calibration=10295 query=13727 excluded=1485
+identity 90%: 67290 clusters
 ```
+
+## Split sizing
+
+| Phase | Atlas | Calibration | Query | Notes |
+|-------|-------|-------------|-------|-------|
+| P0-A | 65% eligible | 15% | 20% | Smoke test; proportional |
+| P0-B | 16,000 | 5,000 | 5,000 | Plan §7 midpoints; capped at pool |
+| P0-C | 40,000 | 12,000 | 12,000 | Robustness sweep |
+
+Leave-genome holds out 4 genomes (query-only); leave-genus holds out 4 genera.
+Both are deterministic given `--seed`.
+
+## Prerequisites on LRC
+
+Run the tool audit after login:
+
+```bash
+bash phase0/p0a/audit_tools.sh
+bash phase0/p0a/audit_tools.sh --json > phase0/data/tools_audit_lrc.json
+```
+
+Minimum for the CPU pipeline:
+
+- Python 3.9+ (`module load python/3.11.0-2iadih5`)
+- numpy (for vectors step only: `pip install --user numpy`)
+- MMseqs2 (for identity step: install or symlink to `~/bin/mmseqs`)
+- DIAMOND 2.x (for future label step; optional for P0-A CPU pipeline)
+
+See `phase0/data/tools_audit.md` for the full tool matrix and install notes.
 
 ## Eligibility criteria (§7)
 
 The extractor emits **every** CDS but marks each with an `eligible` flag.
-Downstream evaluation uses `eligible == True` unless a stress-test regime
-(§16 Regime T4 low-complexity, etc.) opts in.
+Ineligible rows always get `split=excluded, split_reason=ineligible`.
 
-Defaults (all configurable on the CLI):
-
-| Flag | Excludes row from `eligible=True` if... |
-|------|------------------------------------------|
-| `pseudogene_flag` | Gene annotated as pseudogene |
-| `partial_flag`    | Gene has `partial=true` or `nt_length % 3 != 0` |
-| `internal_stop_flag` | Translation has a `*` before the terminal stop |
+| Flag | Excludes from `eligible=True` if... |
+|------|---------------------------------------|
+| `pseudogene_flag` | Annotated pseudogene |
+| `partial_flag` | `partial=true` or `nt_length % 3 != 0` |
+| `internal_stop_flag` | Internal stop in translation |
 | `nonstandard_code_flag` | `transl_table != 11` |
-| — | `aa_length < 33` (`--min_aa_length`) |
-| — | `ambiguous_frac > 0.01` (`--max_ambig_frac`) |
-| `low_complexity_flag` | *(flag only — not used in default `eligible`)* |
+| — | `aa_length < 33` or `ambiguous_frac > 0.01` |
 
-## What's not yet implemented (open work)
+## What's not yet implemented
 
-- `02_traditional_labels.py` — run DIAMOND/HMMER/eggNOG-mapper to populate
-  raw label columns (`pfam_ids`, `interpro_ids`, `eggnog_og`, …). Depends on
-  HMMER install + eggNOG container access — see `phase0/data/tools_audit.md`.
-- `03_family_and_broad_labels.py` — apply the §9 hierarchy and
-  `broad_label_rules.yaml` to fill `primary_family_label` / `broad_label`.
-- `05_splits.py` — three splits (`random`, `leave_genome`, `leave_genus`).
-- `06_atlas_build.py` — assemble A1..A4 atlases from split rows + labels.
-- `07_features_moe.py` — F1..F10 MoE feature extraction (GPU, NeMo container).
-- `08_retrieval.py`, `09_baselines.py`, `10_metrics.py`, `11_decision_gates.py`.
+- `02_traditional_labels.py` — DIAMOND/HMMER/eggNOG (needs LRC tools/containers)
+- `03_family_and_broad_labels.py` — label hierarchy
+- `06_atlas_build.py` — A0_smoke atlas from split rows
+- `07_features_moe.py` — F1–F10 MoE features (GPU, NeMo container)
+- `08_retrieval.py` onward — evaluation pipeline
 
-See `schemas/README.md` for the full plan-to-file mapping.
+## Provenance
 
-## Provenance discipline
-
-Every output file has a sibling `*.provenance.json` recording:
-- generation timestamp (UTC)
-- git commit of the code
-- input file paths and SHA-256s
-- CLI arguments used
-
-This is how §22 (reproducibility) is enforced without a separate wrapper.
+Every output has a sibling `*.provenance.json` with UTC timestamp, git commit,
+input SHA-256s, and CLI args. The split step also records holdout genome/genus
+selections in `splits/splits.provenance.json`.
