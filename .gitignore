@@ -17,8 +17,28 @@ logs/
 *.err
 *.log
 
-# Data
+# Data (regenerable / large / secondary)
 data/
+!phase0/data/
+!phase0/data/**
+
+# Phase 0: extractor & pipeline outputs (regenerable). Schemas + code are tracked.
+phase0/cds/
+phase0/cds_new/
+phase0/features/
+phase0/retrieval/
+phase0/identity/
+phase0/diamond/
+phase0/rrna/
+phase0/hmmer/
+phase0/hmm/
+phase0/atlas/
+phase0/baselines/
+phase0/reports/
+phase0/logs/
+phase0/genomes/fasta/
+phase0/genomes/gff3/
+phase0/genomes/pfam/
 
 # Temporary files
 *.tmp

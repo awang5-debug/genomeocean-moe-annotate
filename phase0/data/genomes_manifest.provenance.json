@@ -1,0 +1,217 @@
+{
+  "generated_utc": "2026-07-02T22:58:59Z",
+  "code_commit": "09713a9c1741be057ab76d18ebd391a05b355743",
+  "extraction_script": "phase0/p0a/00_build_genomes_manifest.py",
+  "seed": 0,
+  "python_version": "3.11.13",
+  "host": "ln005.jgi",
+  "input_annotations": [
+    {
+      "genome_id": "bburgdorferi_b31",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000008685.2",
+      "taxid": "224326",
+      "fasta_path": "phase0/genomes/fasta/bburgdorferi_b31.fna",
+      "gff_path": "phase0/genomes/gff3/bburgdorferi_b31.gff",
+      "fasta_sha256": "5e262b6b4926258605dc8f7da84e4646ff58ccd7457046226c425b6ca743e1d3",
+      "gff_sha256": "bdf2e30bc95c77495f815cd0de3de7a01051cdcecc07813f21c099c0e4efad94"
+    },
+    {
+      "genome_id": "bsubtilis_168",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000009045.1",
+      "taxid": "224308",
+      "fasta_path": "phase0/genomes/fasta/bsubtilis_168.fna",
+      "gff_path": "phase0/genomes/gff3/bsubtilis_168.gff",
+      "fasta_sha256": "59c09816fb55fb1a0b42d0715f627bb42018a19c6bf933c9cb37f6058ee4737e",
+      "gff_sha256": "3c877fd4660b532ecbce74c423c000a73751dc5a04104d0e84653c299720f542"
+    },
+    {
+      "genome_id": "bthetaiotaomicron_5482",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000011065.1",
+      "taxid": "226186",
+      "fasta_path": "phase0/genomes/fasta/bthetaiotaomicron_5482.fna",
+      "gff_path": "phase0/genomes/gff3/bthetaiotaomicron_5482.gff",
+      "fasta_sha256": "c4bec037b1fc75e7a8138343106960378e643beba9f1d16b62b7d4f3f880f47d",
+      "gff_sha256": "55f54d5c91950dbdc656d0c322f6f7c118da09055065d31d85dcd9c500ce1e03"
+    },
+    {
+      "genome_id": "ccrescentus_na1000",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000022005.1",
+      "taxid": "565050",
+      "fasta_path": "phase0/genomes/fasta/ccrescentus_na1000.fna",
+      "gff_path": "phase0/genomes/gff3/ccrescentus_na1000.gff",
+      "fasta_sha256": "5bb07cee48dd7f029d9330f4552de86ca46d409a2ba4ff8c1f73088bd16f2370",
+      "gff_sha256": "0d5ca96b4f0fa931ac3c57eaf956443021032133f8a5dae91f1b57a50475381e"
+    },
+    {
+      "genome_id": "cdifficile_630",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000009205.2",
+      "taxid": "272563",
+      "fasta_path": "phase0/genomes/fasta/cdifficile_630.fna",
+      "gff_path": "phase0/genomes/gff3/cdifficile_630.gff",
+      "fasta_sha256": "a0b0b1ccdc12fb4ad31c380517c0734764648b0c10d8828d784e562ae775c9ea",
+      "gff_sha256": "37e88c2e12c68fc43ba9e3d0c2d643f2f59c60d40f6f0ccc82ceb821d2850dc9"
+    },
+    {
+      "genome_id": "cglutamicum_13032",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000196335.1",
+      "taxid": "196627",
+      "fasta_path": "phase0/genomes/fasta/cglutamicum_13032.fna",
+      "gff_path": "phase0/genomes/gff3/cglutamicum_13032.gff",
+      "fasta_sha256": "caddadf344b0e35db2036596deb10ebcbb59a9f67d82e02b37b6754362878863",
+      "gff_sha256": "a883b899e9dc1904b40286847bf2873ed58c92bffa78d2d859fc1d7c6956b325"
+    },
+    {
+      "genome_id": "dradiodurans_r1",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000008565.1",
+      "taxid": "243230",
+      "fasta_path": "phase0/genomes/fasta/dradiodurans_r1.fna",
+      "gff_path": "phase0/genomes/gff3/dradiodurans_r1.gff",
+      "fasta_sha256": "0da65068604607f0e5e3c23318afdbfa7bfa29a6ee90ed472fd94ef98b5b43d8",
+      "gff_sha256": "31cad1060fb0256861ed10a3b2801516174530afb456e08f1ff5f8c05a6e7bbf"
+    },
+    {
+      "genome_id": "ecoli_k12",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000005845.2",
+      "taxid": "511145",
+      "fasta_path": "phase0/genomes/fasta/ecoli_k12.fna",
+      "gff_path": "phase0/genomes/gff3/ecoli_k12.gff",
+      "fasta_sha256": "53bb6a51b6e92139ced1e38f74b7938781027c52200922ff03718c2237d23bb4",
+      "gff_sha256": "af8609c2ff73e4e23f2007b4938470d350fe8ee75dba832f908992855767fac8"
+    },
+    {
+      "genome_id": "hpylori_26695",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000008525.1",
+      "taxid": "85962",
+      "fasta_path": "phase0/genomes/fasta/hpylori_26695.fna",
+      "gff_path": "phase0/genomes/gff3/hpylori_26695.gff",
+      "fasta_sha256": "7de6357b3947238ea7f33cb560b3f182af0ef8dfd099dffbe1082ebe8dd587be",
+      "gff_sha256": "f465dc67030972558d790282313677d0dfb6f1b322f3e01f9b9ed01d48d13e82"
+    },
+    {
+      "genome_id": "hsalinarum_nrc1",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000006805.1",
+      "taxid": "64091",
+      "fasta_path": "phase0/genomes/fasta/hsalinarum_nrc1.fna",
+      "gff_path": "phase0/genomes/gff3/hsalinarum_nrc1.gff",
+      "fasta_sha256": "3655c20ed99f1b630b6ede174eccd9e42d4f821913ce4e72d07b5f6f2683573e",
+      "gff_sha256": "c69ab9cf7fc0d661c9ffd9a792d3bc74a1881e6ddf2ee658cc52a3b3427a7612"
+    },
+    {
+      "genome_id": "lplantarum_wcfs1",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000203855.3",
+      "taxid": "220668",
+      "fasta_path": "phase0/genomes/fasta/lplantarum_wcfs1.fna",
+      "gff_path": "phase0/genomes/gff3/lplantarum_wcfs1.gff",
+      "fasta_sha256": "ee5924b0aae7801395d0398979178527b9b5f7c78e72f7b633077daeb0d52e76",
+      "gff_sha256": "2f46de01c3d755e92f4a72a50883c4f9e4096578281d730680048c2856303784"
+    },
+    {
+      "genome_id": "mjannaschii_dsm2661",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000091665.1",
+      "taxid": "243232",
+      "fasta_path": "phase0/genomes/fasta/mjannaschii_dsm2661.fna",
+      "gff_path": "phase0/genomes/gff3/mjannaschii_dsm2661.gff",
+      "fasta_sha256": "2ac386abeef2289458994aecc07ef7a69a6bbc28a8e940b5ec71f5da18ba80a7",
+      "gff_sha256": "f2cce6dc8ea14389bbe0765a5aaa5695f06b3a85b7f3c82c25130e1a36befe99"
+    },
+    {
+      "genome_id": "mtb_h37rv",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000195955.2",
+      "taxid": "83332",
+      "fasta_path": "phase0/genomes/fasta/mtb_h37rv.fna",
+      "gff_path": "phase0/genomes/gff3/mtb_h37rv.gff",
+      "fasta_sha256": "427dc8cea7ffbbac1b0baa31362bb7a30cac0a3ca9052d73634adf9122a63b28",
+      "gff_sha256": "b3acdac6e99fab27f57c9925765cf1d6c74b7e42d9f4da183ccfb0fae5c8e369"
+    },
+    {
+      "genome_id": "paeruginosa_pao1",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000006765.1",
+      "taxid": "208964",
+      "fasta_path": "phase0/genomes/fasta/paeruginosa_pao1.fna",
+      "gff_path": "phase0/genomes/gff3/paeruginosa_pao1.gff",
+      "fasta_sha256": "3e9335fb76772d324537b0c4c8cc7935e8b467b2acb0fae0c6e6dbeb2f227117",
+      "gff_sha256": "0f27a3422dd6d0515df30dc45331100da49fc6d6bf2bc4d61230c907f9cba54b"
+    },
+    {
+      "genome_id": "saureus_nctc8325",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000013425.1",
+      "taxid": "93061",
+      "fasta_path": "phase0/genomes/fasta/saureus_nctc8325.fna",
+      "gff_path": "phase0/genomes/gff3/saureus_nctc8325.gff",
+      "fasta_sha256": "05df047f78234de456a72df5f938b7fdef98fc3af3bf8634a11d70fbd3dcd21d",
+      "gff_sha256": "d92a98baad1e970366801ff79751c2a24ac8bc1a2f2bede8369cf2651d847284"
+    },
+    {
+      "genome_id": "scoelicolor_a32",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000203835.1",
+      "taxid": "100226",
+      "fasta_path": "phase0/genomes/fasta/scoelicolor_a32.fna",
+      "gff_path": "phase0/genomes/gff3/scoelicolor_a32.gff",
+      "fasta_sha256": "0fd098e241ad998c8aa090ab9f1592d6cee7d142be8a17032093bf57be123112",
+      "gff_sha256": "7dacd8a1bae2b03208e05f074d53b187beb06a591273ac856fe6397a77283757"
+    },
+    {
+      "genome_id": "spneumoniae_tigr4",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000006885.1",
+      "taxid": "170187",
+      "fasta_path": "phase0/genomes/fasta/spneumoniae_tigr4.fna",
+      "gff_path": "phase0/genomes/gff3/spneumoniae_tigr4.gff",
+      "fasta_sha256": "d1de7c2eccd81e86d5ab24b4976b5ed867cd96d18ce17b6835f3b36a487036b7",
+      "gff_sha256": "c9986f0209cc2b4cdd7061bf248e629f3f1113492691b5030446506f6566639e"
+    },
+    {
+      "genome_id": "synechocystis_6803",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000009725.1",
+      "taxid": "1148",
+      "fasta_path": "phase0/genomes/fasta/synechocystis_6803.fna",
+      "gff_path": "phase0/genomes/gff3/synechocystis_6803.gff",
+      "fasta_sha256": "669ce2c26a208e6c07fce3325141fadd977e29372a456b04751786bd91830d9a",
+      "gff_sha256": "fade896190c34f9b85abaf9b0b5d824dd01f3d23f6dfaf264d188c9927349523"
+    },
+    {
+      "genome_id": "tthermophilus_hb8",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000091545.1",
+      "taxid": "300852",
+      "fasta_path": "phase0/genomes/fasta/tthermophilus_hb8.fna",
+      "gff_path": "phase0/genomes/gff3/tthermophilus_hb8.gff",
+      "fasta_sha256": "a3e097d59bcdf64d7afdb639a20bfd9b42cde21a9e2febd565636dd01ea46047",
+      "gff_sha256": "2c38e486b107f98974eeed0604affc02ae9af51d9a5eb7f967368e5bd43d99ad"
+    },
+    {
+      "genome_id": "vcholerae_n16961",
+      "annotation_source": "PGAP",
+      "assembly_accession": "GCF_000006745.1",
+      "taxid": "243277",
+      "fasta_path": "phase0/genomes/fasta/vcholerae_n16961.fna",
+      "gff_path": "phase0/genomes/gff3/vcholerae_n16961.gff",
+      "fasta_sha256": "1f25bd2c7f70b3967018300a9c6b66138ba9e8e885327525b801752827eef24a",
+      "gff_sha256": "a3252c0a42340352dd20e9d834746a14d8f75279b95150af014ebb5a3d3edbfd"
+    }
+  ],
+  "tool_versions": {
+    "python": "3.11.13"
+  },
+  "genetic_code": 11,
+  "row_count": 20,
+  "missing_genomes": [],
+  "phase": "P0-A"
+}
