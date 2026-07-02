@@ -27,7 +27,9 @@ phase0/
 ├── p0a/                          P0-A scripts (small-scale technical smoke)
 │   ├── 00_build_genomes_manifest.py   Build genomes_manifest.tsv for 20 genomes
 │   ├── 01_extract_cds.py              Extract CDSs → metadata + FASTAs (stdlib)
-│   └── 01b_compute_cds_vectors.py     Codon/aa/tetra vectors → npz (numpy)
+│   ├── 01b_compute_cds_vectors.py     Codon/aa/tetra vectors → npz (numpy)
+│   ├── 04_identity_clusters.py        MMseqs2 easy-cluster at 90/70/50% identity
+│   └── audit_tools.sh                 Portable annotation-tool audit
 ├── tests/
 │   └── test_schema_columns.py    Guardrail: code column order = schema doc
 ├── data/
@@ -77,8 +79,19 @@ $PY phase0/p0a/01_extract_cds.py \
 $PY phase0/p0a/01b_compute_cds_vectors.py \
     --input_dir phase0/cds
 
-# 4. Sanity: schema doc ↔ code column order guardrail
+# 4. Identity clustering with MMseqs2 (uses ~/bin/mmseqs; ~2.5 min on 68k proteins)
+$PY phase0/p0a/04_identity_clusters.py \
+    --metadata    phase0/cds/cds_metadata.tsv \
+    --protein_faa phase0/cds/protein_sequences.faa \
+    --output_dir  phase0/identity \
+    --threads 8
+
+# 5. Sanity: schema doc ↔ code column order guardrail
 $PY phase0/tests/test_schema_columns.py
+
+# 6. Tool audit (portable; run on Dori and LRC separately)
+bash phase0/p0a/audit_tools.sh                    # human-readable
+bash phase0/p0a/audit_tools.sh --json > phase0/data/tools_audit_dori.json
 ```
 
 Typical smoke output (20 genomes, ~4600 CDSs/genome average):
@@ -109,11 +122,9 @@ Defaults (all configurable on the CLI):
 
 - `02_traditional_labels.py` — run DIAMOND/HMMER/eggNOG-mapper to populate
   raw label columns (`pfam_ids`, `interpro_ids`, `eggnog_og`, …). Depends on
-  the tool audit (Plan §28 action #9).
+  HMMER install + eggNOG container access — see `phase0/data/tools_audit.md`.
 - `03_family_and_broad_labels.py` — apply the §9 hierarchy and
   `broad_label_rules.yaml` to fill `primary_family_label` / `broad_label`.
-- `04_identity_clusters.py` — MMseqs2 easy-cluster at 90/70/50% to fill
-  `cluster_{90,70,50}`.
 - `05_splits.py` — three splits (`random`, `leave_genome`, `leave_genus`).
 - `06_atlas_build.py` — assemble A1..A4 atlases from split rows + labels.
 - `07_features_moe.py` — F1..F10 MoE feature extraction (GPU, NeMo container).

@@ -1,0 +1,31 @@
+{
+  "host": "ln005.jgi",
+  "date_utc": "2026-07-02T23:10:41Z",
+  "python": "Python 3.6.8",
+  "extra_bin_dirs": ["/clusterfs/jgi/groups/gentech/homes/awang5/bin", "/clusterfs/jgi/groups/gentech/homes/klabutti/bin", "/global/scratch/users/junhohong2028/bin", "/clusterfs/jgi/groups/gentech/homes/awang5/bin", "/clusterfs/jgi/groups/gentech/homes/awang5/.local/bin", "/clusterfs/jgi/groups/gentech/homes/awang5/miniconda3/bin", "/clusterfs/jgi/groups/gentech/homes/awang5/anaconda3/bin"],
+  "tools": {
+    "mmseqs": {"status": "found", "path": "/clusterfs/jgi/groups/gentech/homes/awang5/bin/mmseqs", "version": "MMseqs2 (Many against Many sequence searching) is an open-source software suite for very fast, "},
+    "diamond": {"status": "found", "path": "/clusterfs/jgi/groups/gentech/homes/awang5/bin/diamond", "version": "diamond version 2.1.11"},
+    "hmmscan": {"status": "MISSING", "path": "", "version": ""},
+    "hmmsearch": {"status": "MISSING", "path": "", "version": ""},
+    "hmmpress": {"status": "MISSING", "path": "", "version": ""},
+    "interproscan.sh": {"status": "MISSING", "path": "", "version": ""},
+    "emapper.py": {"status": "MISSING", "path": "", "version": ""},
+    "foldseek": {"status": "MISSING", "path": "", "version": ""},
+    "blastp": {"status": "MISSING", "path": "", "version": ""},
+    "prodigal": {"status": "MISSING", "path": "", "version": ""},
+    "esl-sfetch": {"status": "MISSING", "path": "", "version": ""}
+  },
+  "python_packages": {
+    "numpy": {"status": "found", "version": "1.14.3"},
+    "pandas": {"status": "missing"},
+    "scipy": {"status": "missing"},
+    "sklearn": {"status": "missing"},
+    "Bio": {"status": "missing"},
+    "matplotlib": {"status": "missing"},
+    "h5py": {"status": "missing"},
+    "pyarrow": {"status": "missing"},
+    "yaml": {"status": "found", "version": "3.12"},
+    "pyhmmer": {"status": "missing"}
+  }
+}
