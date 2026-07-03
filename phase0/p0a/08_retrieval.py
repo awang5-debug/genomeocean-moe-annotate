@@ -49,6 +49,8 @@ MOE_VIEWS: dict[str, str] = {
     "F2": "moe",
 }
 
+ALL_VIEW_NAMES = frozenset(list(MOE_VIEWS) + list(BASELINE_VIEWS))
+
 NON_EVAL_BROAD = frozenset({"mixed-ambiguous", "hypothetical-uncharacterized"})
 
 
@@ -147,6 +149,70 @@ def retrieval_at_k(
     return same, cross, kk
 
 
+def topk_neighbor_indices(
+    sim: np.ndarray,
+    excluded: np.ndarray,
+    k: int,
+) -> tuple[np.ndarray, int]:
+    """Return (atlas column indices of top-k by similarity, n_neighbors_used)."""
+    sim = sim.copy()
+    sim[excluded] = -np.inf
+    n_avail = int(np.isfinite(sim).sum())
+    if n_avail == 0:
+        return np.array([], dtype=np.int64), 0
+    kk = min(k, n_avail)
+    idx = np.argpartition(-sim, kk - 1)[:kk]
+    return idx[np.argsort(-sim[idx])], kk
+
+
+def intersect_indices(
+    feats_list: list[np.ndarray],
+    atlas_idx: list[int],
+    query_idx: list[int],
+) -> tuple[list[int], list[int]]:
+    a_set = set(atlas_idx)
+    q_set = set(query_idx)
+    for feats in feats_list:
+        a_set &= set(finite_indices(feats, list(a_set)))
+        q_set &= set(finite_indices(feats, list(q_set)))
+    return sorted(a_set), sorted(q_set)
+
+
+def fused_similarity_matrix(
+    view_names: list[str],
+    f1: np.ndarray | None,
+    f2: np.ndarray,
+    vectors: np.lib.npyio.NpzFile,
+    atlas_idx: list[int],
+    query_idx: list[int],
+) -> tuple[np.ndarray, list[int], list[int]]:
+    """Mean standardized cosine similarity across views."""
+    feat_mats = [
+        build_feature_matrix(v, f1, f2, vectors) for v in view_names
+    ]
+    atlas_idx, query_idx = intersect_indices(feat_mats, atlas_idx, query_idx)
+    if not atlas_idx or not query_idx:
+        return np.zeros((0, 0), dtype=np.float32), atlas_idx, query_idx
+
+    sims: list[np.ndarray] = []
+    for feats in feat_mats:
+        a_mat = feats[atlas_idx]
+        q_mat = feats[query_idx]
+        a_std, q_std = standardize_fit_transform(a_mat, q_mat)
+        a_norm = l2_normalize(a_std)
+        q_norm = l2_normalize(q_std)
+        sims.append(q_norm @ a_norm.T)
+    fused = np.mean(sims, axis=0).astype(np.float32)
+    return fused, atlas_idx, query_idx
+
+
+def available_views(f1: np.ndarray | None) -> set[str]:
+    views = set(BASELINE_VIEWS) | {"F2"}
+    if f1 is not None:
+        views.add("F1")
+    return views
+
+
 def evaluate_view(
     feats: np.ndarray,
     rows: list[dict[str, str]],
@@ -223,11 +289,20 @@ def main(argv: list[str] | None = None) -> int:
                    help="Metadata column for same-label retrieval@k "
                         "(broad uses broad_label).")
     p.add_argument("--query-chunk", type=int, default=512)
+    p.add_argument("--fuse-views", default="",
+                   help="Comma-separated views for hybrid retrieval "
+                        "(e.g. F2,BC3_aa). Runs an extra fused eval pass.")
+    p.add_argument("--skip-single-views", action="store_true",
+                   help="Skip per-view eval; only run --fuse-views (must be set).")
     p.add_argument("--output", type=Path,
                    default=Path("phase0/retrieval/retrieval_metrics.tsv"))
     p.add_argument("--fresh", action="store_true",
                    help="Overwrite output instead of appending.")
     args = p.parse_args(argv)
+
+    if args.skip_single_views and not args.fuse_views.strip():
+        LOG.error("--skip-single-views requires --fuse-views")
+        return 1
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -314,72 +389,157 @@ def main(argv: list[str] | None = None) -> int:
     write_header = args.fresh or not args.output.exists() or args.output.stat().st_size == 0
     now = utc_now()
     commit = git_head_sha(_HERE.parents[1]) or ""
+    allowed = available_views(f1)
+    n_rows_written = 0
 
     with open(args.output, write_mode, newline="") as fout:
         w = csv.DictWriter(fout, fieldnames=out_cols, delimiter="\t")
         if write_header:
             w.writeheader()
 
-        for view in feature_views:
-            LOG.info("view %s", view)
-            feats = build_feature_matrix(view, f1, f2, vectors)
-            if view in MOE_VIEWS:
-                view_atlas_idx = finite_indices(feats, atlas_idx)
-                view_query_idx = finite_indices(feats, query_idx)
-                view_atlas_rows = [rows[i] for i in view_atlas_idx]
-                view_atlas_cds = [r["cds_id"] for r in view_atlas_rows]
-                view_atlas_labels = [r.get(meta_col, "") for r in view_atlas_rows]
-            else:
-                view_atlas_idx = atlas_idx
-                view_query_idx = query_idx
-                view_atlas_rows = atlas_rows
-                view_atlas_cds = atlas_cds_ids
-                view_atlas_labels = atlas_labels
+        if not args.skip_single_views:
+            for view in feature_views:
+                LOG.info("view %s", view)
+                feats = build_feature_matrix(view, f1, f2, vectors)
+                if view in MOE_VIEWS:
+                    view_atlas_idx = finite_indices(feats, atlas_idx)
+                    view_query_idx = finite_indices(feats, query_idx)
+                    view_atlas_rows = [rows[i] for i in view_atlas_idx]
+                    view_atlas_cds = [r["cds_id"] for r in view_atlas_rows]
+                    view_atlas_labels = [r.get(meta_col, "") for r in view_atlas_rows]
+                else:
+                    view_atlas_idx = atlas_idx
+                    view_query_idx = query_idx
+                    view_atlas_rows = atlas_rows
+                    view_atlas_cds = atlas_cds_ids
+                    view_atlas_labels = atlas_labels
 
-            if not view_atlas_idx or not view_query_idx:
-                LOG.warning("  skip %s: empty atlas (%d) or queries (%d)",
-                            view, len(view_atlas_idx), len(view_query_idx))
-                continue
+                if not view_atlas_idx or not view_query_idx:
+                    LOG.warning("  skip %s: empty atlas (%d) or queries (%d)",
+                                view, len(view_atlas_idx), len(view_query_idx))
+                    continue
 
-            for identity in args.identity:
-                if identity not in CLUSTER_COL:
-                    LOG.error("unknown identity %s", identity)
+                for identity in args.identity:
+                    if identity not in CLUSTER_COL:
+                        LOG.error("unknown identity %s", identity)
+                        return 1
+                    stats = evaluate_view(
+                        feats, rows, view_atlas_idx, view_query_idx,
+                        view_atlas_rows, view_atlas_cds, view_atlas_labels,
+                        meta_col, args.label_field,
+                        identity, args.topk, args.query_chunk,
+                    )
+                    method = feature_views[view]
+                    baseline = view if method == "baseline" else ""
+                    for metric_name in (
+                        f"retrieval_at_{args.topk}_{args.label_field}",
+                        f"cross_{args.label_field}_at_{args.topk}",
+                    ):
+                        w.writerow({
+                            "feature_view": view if method == "moe" else "",
+                            "method": method,
+                            "baseline_name": baseline if method == "baseline" else "",
+                            "identity_setting": identity,
+                            "atlas_id": args.atlas_id,
+                            "split_policy": args.split_policy,
+                            "query_split": args.query_split,
+                            "topk": args.topk,
+                            "label_field": args.label_field,
+                            "metric_name": metric_name,
+                            "value": f"{stats[metric_name]:.6f}",
+                            "n_queries": stats["n_queries"],
+                            "n_scored": stats["n_scored"],
+                            "computed_utc": now,
+                            "code_commit": commit,
+                        })
+                        n_rows_written += 1
+                    LOG.info(
+                        "  %s %s: %s@%d=%.4f n=%d",
+                        view, identity, args.label_field, args.topk,
+                        stats[f"retrieval_at_{args.topk}_{args.label_field}"],
+                        stats["n_scored"],
+                    )
+
+        fuse_names: list[str] = []
+        if args.fuse_views.strip():
+            fuse_names = [v.strip() for v in args.fuse_views.split(",") if v.strip()]
+            for v in fuse_names:
+                if v not in allowed:
+                    LOG.error(
+                        "unknown or unavailable fuse view %s (available: %s)",
+                        v, ", ".join(sorted(allowed)),
+                    )
                     return 1
-                stats = evaluate_view(
-                    feats, rows, view_atlas_idx, view_query_idx,
-                    view_atlas_rows, view_atlas_cds, view_atlas_labels,
-                    meta_col, args.label_field,
-                    identity, args.topk, args.query_chunk,
-                )
-                method = feature_views[view]
-                baseline = view if method == "baseline" else ""
-                for metric_name in (
-                    f"retrieval_at_{args.topk}_{args.label_field}",
-                    f"cross_{args.label_field}_at_{args.topk}",
-                ):
-                    w.writerow({
-                        "feature_view": view if method == "moe" else "",
-                        "method": method,
-                        "baseline_name": baseline if method == "baseline" else "",
-                        "identity_setting": identity,
-                        "atlas_id": args.atlas_id,
-                        "split_policy": args.split_policy,
-                        "query_split": args.query_split,
-                        "topk": args.topk,
-                        "label_field": args.label_field,
-                        "metric_name": metric_name,
-                        "value": f"{stats[metric_name]:.6f}",
-                        "n_queries": stats["n_queries"],
-                        "n_scored": stats["n_scored"],
-                        "computed_utc": now,
-                        "code_commit": commit,
-                    })
-                LOG.info(
-                    "  %s %s: %s@%d=%.4f n=%d",
-                    view, identity, args.label_field, args.topk,
-                    stats[f"retrieval_at_{args.topk}_{args.label_field}"],
-                    stats["n_scored"],
-                )
+            fuse_label = "HYBRID_" + "_".join(fuse_names)
+            LOG.info("fused view %s from %s", fuse_label, fuse_names)
+            sim_all, fuse_atlas_idx, fuse_query_idx = fused_similarity_matrix(
+                fuse_names, f1, f2, vectors, atlas_idx, query_idx,
+            )
+            if sim_all.size == 0:
+                LOG.warning("skip fused view: empty atlas or queries after intersection")
+            else:
+                fuse_atlas_rows = [rows[i] for i in fuse_atlas_idx]
+                fuse_atlas_cds = [r["cds_id"] for r in fuse_atlas_rows]
+                fuse_atlas_labels = [r.get(meta_col, "") for r in fuse_atlas_rows]
+                for identity in args.identity:
+                    hits = 0
+                    cross_hits = 0
+                    n_scored = 0
+                    for qi, q_row_idx in enumerate(fuse_query_idx):
+                        q_row = rows[q_row_idx]
+                        q_label = q_row.get(meta_col, "")
+                        if not q_label:
+                            continue
+                        excluded = atlas_exclusion_mask(
+                            identity, q_row, fuse_atlas_rows, fuse_atlas_cds,
+                        )
+                        same, cross, nn = retrieval_at_k(
+                            sim_all[qi], excluded, fuse_atlas_labels,
+                            q_label, args.topk,
+                        )
+                        if nn == 0:
+                            continue
+                        n_scored += 1
+                        if same:
+                            hits += 1
+                        if cross:
+                            cross_hits += 1
+                    ret_key = f"retrieval_at_{args.topk}_{args.label_field}"
+                    cross_key = f"cross_{args.label_field}_at_{args.topk}"
+                    stats = {
+                        "n_queries": len(fuse_query_idx),
+                        "n_scored": n_scored,
+                        ret_key: hits / n_scored if n_scored else float("nan"),
+                        cross_key: cross_hits / n_scored if n_scored else float("nan"),
+                    }
+                    for metric_name in (ret_key, cross_key):
+                        w.writerow({
+                            "feature_view": fuse_label,
+                            "method": "hybrid",
+                            "baseline_name": args.fuse_views,
+                            "identity_setting": identity,
+                            "atlas_id": args.atlas_id,
+                            "split_policy": args.split_policy,
+                            "query_split": args.query_split,
+                            "topk": args.topk,
+                            "label_field": args.label_field,
+                            "metric_name": metric_name,
+                            "value": f"{stats[metric_name]:.6f}",
+                            "n_queries": stats["n_queries"],
+                            "n_scored": stats["n_scored"],
+                            "computed_utc": now,
+                            "code_commit": commit,
+                        })
+                        n_rows_written += 1
+                    LOG.info(
+                        "  %s %s: %s@%d=%.4f n=%d",
+                        fuse_label, identity, args.label_field, args.topk,
+                        stats[ret_key], stats["n_scored"],
+                    )
+
+    if n_rows_written == 0:
+        LOG.error("no metrics written (check --fuse-views / filters)")
+        return 1
 
     LOG.info("wrote %s", args.output)
     return 0

@@ -30,6 +30,8 @@ submit/p0a/                       LRC Slurm wrappers
 ├── run_moe_merge_f1.sh           Merge shards → F1.npy + F2.npy (CPU)
 ├── run_eval.sh                   Atlas + retrieval + report (CPU)
 ├── run_eval_sweep.sh             Full eval sweep + presentation_summary.md
+├── run_annotate.sh               Hybrid retrieval + kNN annotator
+├── run_overnight.sh              Overnight: hybrid matrix + annotator + top-k
 └── backup_p0a_bundle.sh          Tarball CDS + F1/F2 + labels + results (LRC only)
 ```
 
@@ -189,6 +191,25 @@ bash submit/p0a/backup_p0a_bundle.sh --with-shards
 Default output: `phase0/archive/p0a_gold_YYYYMMDD_HHMMSS.tar.gz`
 
 Restore: `tar -xzf p0a_gold_....tar.gz -C /path/to/genomeocean-moe-j`
+
+## Annotator prototype (hybrid retrieval + voting)
+
+```bash
+sbatch submit/p0a/run_annotate.sh
+```
+
+Writes hybrid retrieval metrics (`F2+BC3_aa` fused similarity) and per-query
+broad-label predictions under `phase0/annotations/`.
+
+### Overnight batch (hybrid matrix + annotator + top-k export)
+
+```bash
+sbatch submit/p0a/run_overnight.sh
+cat phase0/reports/overnight_summary.md
+```
+
+Runs ~2–4 hours: tests multiple fusion combos on random + leave-genus splits,
+trains prototype annotators, exports neighbor tables, refreshes gold archive.
 
 ## What's not yet implemented
 

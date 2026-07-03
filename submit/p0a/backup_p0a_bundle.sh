@@ -102,13 +102,24 @@ do
     copy_if_exists "${f}"
 done
 
+# --- annotations (optional) ---
+if [ -d "${REPO_DIR}/phase0/annotations" ]; then
+    mkdir -p "${STAGING}/phase0/annotations"
+    cp -a "${REPO_DIR}/phase0/annotations/." "${STAGING}/phase0/annotations/"
+fi
+
 # --- eval results (optional but recommended) ---
 for f in \
     phase0/reports/presentation_summary.md \
     phase0/reports/retrieval_report.md \
     phase0/retrieval/retrieval_metrics_sweep.tsv \
     phase0/retrieval/retrieval_metrics.tsv \
-    phase0/retrieval/broad_per_category.tsv
+    phase0/retrieval/broad_per_category.tsv \
+    phase0/retrieval/hybrid_metrics.tsv \
+    phase0/retrieval/hybrid_metrics_all.tsv \
+    phase0/retrieval/retrieval_topk_F2.tsv \
+    phase0/retrieval/retrieval_topk_hybrid.tsv \
+    phase0/reports/overnight_summary.md
 do
     copy_if_exists "${f}"
 done

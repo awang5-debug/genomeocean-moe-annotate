@@ -56,12 +56,21 @@ for f in "${METADATA}" "${VECTORS}" "${F2}"; do
         exit 1
     fi
 done
+if [ ! -f "${REPO_DIR}/phase0/data/broad_label_rules.yaml" ] \
+    && [ ! -f "${REPO_DIR}/phase0/data/broad_label_rules.json" ]; then
+    echo "ERROR: missing broad_label_rules.yaml or .json" >&2
+    exit 1
+fi
+if [ -z "${PYTHON:-}" ] || ! command -v "${PYTHON}" >/dev/null 2>&1; then
+    echo "ERROR: PYTHON not set — source phase0/p0a/env.sh" >&2
+    exit 1
+fi
 
 COMMON=(
     --metadata "${METADATA}"
     --vectors "${VECTORS}"
     --f2 "${F2}"
-    "${F1_ARGS[@]}"
+    "${F1_ARGS[@]+"${F1_ARGS[@]}"}"
     --atlas-members "${ATLAS_MEMBERS}"
     --output "${SWEEP_OUT}"
     --identity easy --identity medium --identity hard --identity very_hard
@@ -73,6 +82,10 @@ run_retrieval() {
     local extra=()
     if [ "${fresh}" = "fresh" ]; then
         extra+=(--fresh)
+    fi
+    if [ ! -f "${ATLAS_MEMBERS}" ]; then
+        echo "ERROR: missing atlas members ${ATLAS_MEMBERS}" >&2
+        exit 1
     fi
     "${PYTHON}" "${REPO_DIR}/phase0/p0a/08_retrieval.py" \
         "${COMMON[@]}" "${extra[@]}" "$@"

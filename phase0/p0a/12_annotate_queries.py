@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""kNN atlas annotator: predict broad labels for query-split CDSs.
+
+Retrieves top-k atlas neighbors (with identity exclusions), majority-votes
+neighbor ``broad_label`` values, and writes per-query predictions. This is the
+first end-to-end "annotator" step of the retrieval prototype.
+
+Requires numpy. Reuses helpers from ``08_retrieval.py``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import importlib.util
+import logging
+import sys
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE.parent))
+
+from lib.broad_rules import NON_EVAL_LABELS  # noqa: E402
+from lib.provenance import git_head_sha, utc_now  # noqa: E402
+
+LOG = logging.getLogger("annotate")
+
+
+def _load_retrieval():
+    path = _HERE / "08_retrieval.py"
+    spec = importlib.util.spec_from_file_location("retrieval_eval", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def majority_vote(labels: list[str]) -> tuple[str, float]:
+    if not labels:
+        return "", 0.0
+    counts = Counter(labels)
+    winner, n = counts.most_common(1)[0]
+    return winner, n / len(labels)
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
+    p.add_argument("--vectors", type=Path, default=Path("phase0/cds/cds_vectors.npz"))
+    p.add_argument("--f2", type=Path, default=Path("phase0/features/F2.npy"))
+    p.add_argument("--f1", type=Path, default=Path("phase0/features/F1.npy"))
+    p.add_argument("--atlas-members", type=Path,
+                   default=Path("phase0/atlas/atlas_A1_members.tsv"))
+    p.add_argument("--feature-view", default="F2",
+                   help="Single view (F1, F2, BC2_codon, ...) or fuse:F2,BC3_aa")
+    p.add_argument("--split-policy", choices=("random", "leave_genome", "leave_genus"),
+                   default="random")
+    p.add_argument("--query-split", default="query")
+    p.add_argument("--identity", default="medium")
+    p.add_argument("--topk", type=int, default=10)
+    p.add_argument("--output", type=Path,
+                   default=Path("phase0/annotations/query_broad_predictions.tsv"))
+    args = p.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    rev = _load_retrieval()
+
+    split_col = rev.SPLIT_COLUMNS[args.split_policy]
+    rows = rev.load_rows(args.metadata)
+    cds_to_row = {r["cds_id"]: i for i, r in enumerate(rows)}
+
+    member_ids = rev.load_member_ids(args.atlas_members)
+    atlas_idx = [cds_to_row[cid] for cid in member_ids if cid in cds_to_row]
+    atlas_idx = [
+        i for i in atlas_idx
+        if rows[i].get("broad_label", "")
+        and rows[i]["broad_label"] not in NON_EVAL_LABELS
+    ]
+
+    f2 = np.load(args.f2)
+    vectors = np.load(args.vectors)
+    f1 = np.load(args.f1) if args.f1.is_file() else None
+    if not args.atlas_members.is_file():
+        LOG.error("missing atlas members: %s", args.atlas_members)
+        return 1
+
+    query_idx: list[int] = []
+    for i, row in enumerate(rows):
+        if row.get("eligible") != "True":
+            continue
+        if row.get(split_col) != args.query_split:
+            continue
+        if not np.isfinite(f2[i]).all():
+            continue
+        query_idx.append(i)
+
+    if not atlas_idx or not query_idx:
+        LOG.error("empty atlas (%d) or queries (%d)", len(atlas_idx), len(query_idx))
+        return 1
+
+    allowed = rev.available_views(f1)
+
+    fuse = args.feature_view.startswith("fuse:")
+    if fuse:
+        view_names = [v.strip() for v in args.feature_view[5:].split(",") if v.strip()]
+        if not view_names:
+            LOG.error("empty fuse view list in %r", args.feature_view)
+            return 1
+        for v in view_names:
+            if v not in allowed:
+                LOG.error("unknown or unavailable fuse view %s (available: %s)",
+                          v, ", ".join(sorted(allowed)))
+                return 1
+        fuse_label = "HYBRID_" + "_".join(view_names)
+        sim_all, atlas_idx, query_idx = rev.fused_similarity_matrix(
+            view_names, f1, f2, vectors, atlas_idx, query_idx,
+        )
+        if sim_all.size == 0 or not atlas_idx or not query_idx:
+            LOG.error("fused similarity empty after finite-row intersection")
+            return 1
+        feature_view = fuse_label
+    else:
+        feature_view = args.feature_view
+        if feature_view not in allowed:
+            LOG.error("unknown or unavailable view %s (available: %s)",
+                      feature_view, ", ".join(sorted(allowed)))
+            return 1
+        feats = rev.build_feature_matrix(feature_view, f1, f2, vectors)
+        if feature_view in rev.MOE_VIEWS:
+            atlas_idx = rev.finite_indices(feats, atlas_idx)
+            query_idx = rev.finite_indices(feats, query_idx)
+        if not atlas_idx or not query_idx:
+            LOG.error("empty atlas (%d) or queries (%d) for view %s",
+                      len(atlas_idx), len(query_idx), feature_view)
+            return 1
+        a_mat = feats[atlas_idx]
+        q_mat = feats[query_idx]
+        a_std, q_std = rev.standardize_fit_transform(a_mat, q_mat)
+        sim_all = rev.l2_normalize(q_std) @ rev.l2_normalize(a_std).T
+
+    atlas_rows = [rows[i] for i in atlas_idx]
+    atlas_cds_ids = [r["cds_id"] for r in atlas_rows]
+    atlas_broad = [r["broad_label"] for r in atlas_rows]
+
+    LOG.info("annotate view=%s atlas=%d queries=%d topk=%d identity=%s",
+             feature_view, len(atlas_idx), len(query_idx),
+             args.topk, args.identity)
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    out_cols = [
+        "cds_id", "true_broad_label", "predicted_broad_label", "vote_fraction",
+        "n_neighbors", "top_neighbor_ids", "feature_view", "identity_setting",
+        "topk", "split_policy", "query_split", "computed_utc", "code_commit",
+    ]
+    now = utc_now()
+    commit = git_head_sha(_HERE.parents[1]) or ""
+    n_correct = 0
+    n_labeled = 0
+    n_written = 0
+
+    with open(args.output, "w", newline="") as fout:
+        w = csv.DictWriter(fout, fieldnames=out_cols, delimiter="\t")
+        w.writeheader()
+        for qi, q_row_idx in enumerate(query_idx):
+            q_row = rows[q_row_idx]
+            excluded = rev.atlas_exclusion_mask(
+                args.identity, q_row, atlas_rows, atlas_cds_ids,
+            )
+            top_idx, nn = rev.topk_neighbor_indices(
+                sim_all[qi], excluded, args.topk,
+            )
+            if nn == 0:
+                continue
+            neighbor_labels = [atlas_broad[j] for j in top_idx]
+            neighbor_ids = [atlas_cds_ids[j] for j in top_idx]
+            pred, frac = majority_vote(neighbor_labels)
+            true_lbl = q_row.get("broad_label", "")
+            if true_lbl and true_lbl not in NON_EVAL_LABELS:
+                n_labeled += 1
+                if pred == true_lbl:
+                    n_correct += 1
+            w.writerow({
+                "cds_id": q_row["cds_id"],
+                "true_broad_label": true_lbl,
+                "predicted_broad_label": pred,
+                "vote_fraction": f"{frac:.4f}",
+                "n_neighbors": nn,
+                "top_neighbor_ids": "|".join(neighbor_ids),
+                "feature_view": feature_view,
+                "identity_setting": args.identity,
+                "topk": args.topk,
+                "split_policy": args.split_policy,
+                "query_split": args.query_split,
+                "computed_utc": now,
+                "code_commit": commit,
+            })
+            n_written += 1
+
+    if n_written == 0:
+        LOG.error("no predictions written")
+        return 1
+
+    acc = n_correct / n_labeled if n_labeled else float("nan")
+    LOG.info("wrote %s (%d predictions, broad accuracy %.4f on %d labeled queries)",
+             args.output, n_written, acc, n_labeled)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
