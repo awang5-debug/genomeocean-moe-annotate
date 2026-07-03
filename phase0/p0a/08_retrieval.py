@@ -142,7 +142,8 @@ def evaluate_view(
     atlas_rows: list[dict[str, str]],
     atlas_cds_ids: list[str],
     atlas_labels: list[str],
-    label_field: str,
+    meta_col: str,
+    score_label: str,
     identity: str,
     topk: int,
     query_chunk: int,
@@ -157,8 +158,8 @@ def evaluate_view(
     cross_hits = 0
     n_scored = 0
     n_queries = len(query_idx)
-    ret_key = f"retrieval_at_{topk}_{label_field}"
-    cross_key = f"cross_{label_field}_at_{topk}"
+    ret_key = f"retrieval_at_{topk}_{score_label}"
+    cross_key = f"cross_{score_label}_at_{topk}"
 
     for start in range(0, n_queries, query_chunk):
         end = min(start + query_chunk, n_queries)
@@ -166,7 +167,7 @@ def evaluate_view(
         for bi in range(end - start):
             qi = query_idx[start + bi]
             q_row = rows[qi]
-            q_label = q_row.get(label_field, "")
+            q_label = q_row.get(meta_col, "")
             if not q_label:
                 continue
             excluded = atlas_exclusion_mask(
@@ -216,7 +217,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     split_col = SPLIT_COLUMNS[args.split_policy]
-    label_field = "broad_label" if args.label_field == "broad" else "genus"
+    meta_col = "broad_label" if args.label_field == "broad" else "genus"
     rows = load_rows(args.metadata)
     cds_to_row = {r["cds_id"]: i for i, r in enumerate(rows)}
 
@@ -229,8 +230,16 @@ def main(argv: list[str] | None = None) -> int:
             and rows[i]["broad_label"] not in NON_EVAL_BROAD
         ]
     if len(atlas_idx) != len(member_ids):
-        LOG.warning("atlas: %d members in list, %d found in metadata",
-                    len(member_ids), len(atlas_idx))
+        if args.label_field == "broad":
+            LOG.info(
+                "atlas: %d members in file, %d evaluable for broad_label",
+                len(member_ids), len(atlas_idx),
+            )
+        else:
+            LOG.warning(
+                "atlas: %d members in list, %d found in metadata",
+                len(member_ids), len(atlas_idx),
+            )
 
     f2 = np.load(args.f2)
     vectors = np.load(args.vectors)
@@ -246,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not np.isfinite(f2[i]).all():
             continue
-        lbl = row.get(label_field, "")
+        lbl = row.get(meta_col, "")
         if not lbl:
             continue
         if args.label_field == "broad" and lbl in NON_EVAL_BROAD:
@@ -259,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
 
     atlas_rows = [rows[i] for i in atlas_idx]
     atlas_cds_ids = [r["cds_id"] for r in atlas_rows]
-    atlas_labels = [r.get(label_field, "") for r in atlas_rows]
+    atlas_labels = [r.get(meta_col, "") for r in atlas_rows]
 
     LOG.info("atlas=%d queries=%d topk=%d label=%s identities=%s",
              len(atlas_idx), len(query_idx), args.topk,
@@ -292,7 +301,8 @@ def main(argv: list[str] | None = None) -> int:
                 stats = evaluate_view(
                     feats, rows, atlas_idx, query_idx,
                     atlas_rows, atlas_cds_ids, atlas_labels,
-                    args.label_field, identity, args.topk, args.query_chunk,
+                    meta_col, args.label_field,
+                    identity, args.topk, args.query_chunk,
                 )
                 method = FEATURE_VIEWS[view]
                 baseline = view if method == "baseline" else ""
