@@ -8,6 +8,7 @@ Dbxref); Pfam/InterPro rules fire when those columns are populated.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -206,13 +207,24 @@ def assign_broad_label(row: dict[str, str], ruleset: RuleSet) -> BroadLabelResul
     )
 
 
-def load_rules(path: Path) -> RuleSet:
-    if yaml is None:
-        raise RuntimeError("PyYAML required: pip install pyyaml")
+def _parse_rules_file(path: Path) -> dict[str, Any]:
     if not path.is_file():
         raise FileNotFoundError(path)
+    text = path.read_text()
+    if path.suffix.lower() == ".json":
+        return json.loads(text)
+    if yaml is not None:
+        return yaml.safe_load(text)
+    json_path = path.with_suffix(".json")
+    if json_path.is_file():
+        return json.loads(json_path.read_text())
+    raise RuntimeError(
+        f"PyYAML not installed and no JSON fallback at {json_path}; "
+        "pip install pyyaml or commit phase0/data/broad_label_rules.json",
+    )
 
-    raw = yaml.safe_load(path.read_text())
+
+def _ruleset_from_raw(raw: dict[str, Any], source_path: Path) -> RuleSet:
     vocab = tuple(raw.get("vocabulary") or ())
     rules = list(raw.get("rules") or [])
     fallback = dict(raw.get("fallback") or {})
@@ -234,5 +246,18 @@ def load_rules(path: Path) -> RuleSet:
         vocabulary=vocab,
         rules=rules,
         fallback=fallback,
-        rules_yaml_sha256=_sha256(path),
+        rules_yaml_sha256=_sha256(source_path),
     )
+
+
+def load_rules(path: Path) -> RuleSet:
+    if path.suffix.lower() == ".json":
+        return _ruleset_from_raw(_parse_rules_file(path), path)
+    if path.is_file() and yaml is not None:
+        return _ruleset_from_raw(_parse_rules_file(path), path)
+    json_path = path.with_suffix(".json")
+    if json_path.is_file():
+        return _ruleset_from_raw(json.loads(json_path.read_text()), json_path)
+    if path.is_file():
+        return _ruleset_from_raw(_parse_rules_file(path), path)
+    raise FileNotFoundError(path)

@@ -42,14 +42,18 @@ source "${REPO_DIR}/phase0/p0a/env.sh"
 for f in \
     phase0/cds/cds_metadata.tsv \
     phase0/cds/cds_vectors.npz \
-    phase0/features/F2.npy \
-    phase0/data/broad_label_rules.yaml
+    phase0/features/F2.npy
 do
     if [ ! -f "${REPO_DIR}/${f}" ]; then
         echo "ERROR: missing ${f}" >&2
         exit 1
     fi
 done
+if [ ! -f "${REPO_DIR}/phase0/data/broad_label_rules.yaml" ] \
+    && [ ! -f "${REPO_DIR}/phase0/data/broad_label_rules.json" ]; then
+    echo "ERROR: missing broad_label_rules.yaml or .json" >&2
+    exit 1
+fi
 
 echo ">>> broad labels"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/03_assign_broad_labels.py" \
