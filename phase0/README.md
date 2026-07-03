@@ -29,7 +29,8 @@ submit/p0a/                       LRC Slurm wrappers
 ├── run_moe_extract_genome.sh     One genome per array task (sbatch --array=0-19)
 ├── run_moe_merge_f1.sh           Merge shards → F1.npy + F2.npy (CPU)
 ├── run_eval.sh                   Atlas + retrieval + report (CPU)
-└── run_eval_sweep.sh             Full eval sweep + presentation_summary.md
+├── run_eval_sweep.sh             Full eval sweep + presentation_summary.md
+└── backup_p0a_bundle.sh          Tarball CDS + F1/F2 + labels + results (LRC only)
 ```
 
 ## Running on LRC (recommended)
@@ -172,6 +173,22 @@ cat phase0/reports/presentation_summary.md
 
 Compares MoE **F1** (routing) and **F2** (CLR) vs composition baselines (codon / aa / tetra)
 with same-label retrieval@10 on genus or broad_function labels.
+
+## Archiving gold outputs (LRC scratch, not GitHub)
+
+Large artifacts (`cds/`, `features/`, `reports/`) are gitignored. After a good
+run, snapshot the essentials so a new repo clone or direction change does not
+require re-running GPU extraction:
+
+```bash
+bash submit/p0a/backup_p0a_bundle.sh
+# optional: include per-genome routing shards (large)
+bash submit/p0a/backup_p0a_bundle.sh --with-shards
+```
+
+Default output: `phase0/archive/p0a_gold_YYYYMMDD_HHMMSS.tar.gz`
+
+Restore: `tar -xzf p0a_gold_....tar.gz -C /path/to/genomeocean-moe-j`
 
 ## What's not yet implemented
 
