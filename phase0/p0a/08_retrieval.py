@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""kNN retrieval evaluation: MoE F2 vs composition baselines.
+
+Scores queries (default: split_random=query, eligible, finite features) against
+an atlas member list using standardized cosine distance. Primary metric:
+same-genus retrieval@k (interim label until broad_label pipeline runs).
+
+Requires numpy.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import logging
+import sys
+from pathlib import Path
+
+import numpy as np
+
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE.parent))
+
+from lib.provenance import git_head_sha, utc_now  # noqa: E402
+
+LOG = logging.getLogger("retrieval")
+
+SPLIT_COLUMNS = {
+    "random": "split_random",
+    "leave_genome": "split_leave_genome",
+    "leave_genus": "split_leave_genus",
+}
+
+CLUSTER_COL = {
+    "easy": None,
+    "medium": "cluster_90",
+    "hard": "cluster_70",
+    "very_hard": "cluster_50",
+}
+
+FEATURE_VIEWS: dict[str, str] = {
+    "F2": "moe",
+    "BC2_codon": "baseline",
+    "BC3_aa": "baseline",
+    "BC4_tetra": "baseline",
+}
+
+
+def load_rows(path: Path) -> list[dict[str, str]]:
+    with open(path) as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+def load_member_ids(path: Path) -> list[str]:
+    return [ln.strip() for ln in path.read_text().splitlines() if ln.strip()]
+
+
+def standardize_fit_transform(
+    atlas_mat: np.ndarray, query_mat: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    mean = np.nanmean(atlas_mat, axis=0, dtype=np.float64)
+    std = np.nanstd(atlas_mat, axis=0, dtype=np.float64)
+    std = np.where(std < 1e-8, 1.0, std)
+    a = ((atlas_mat - mean) / std).astype(np.float32)
+    q = ((query_mat - mean) / std).astype(np.float32)
+    a[~np.isfinite(a)] = 0.0
+    q[~np.isfinite(q)] = 0.0
+    return a, q
+
+
+def l2_normalize(mat: np.ndarray) -> np.ndarray:
+    norms = np.linalg.norm(mat, axis=1, keepdims=True)
+    norms = np.where(norms < 1e-8, 1.0, norms)
+    return mat / norms
+
+
+def build_feature_matrix(
+    name: str,
+    f2: np.ndarray,
+    vectors: np.lib.npyio.NpzFile,
+) -> np.ndarray:
+    if name == "F2":
+        return f2
+    if name == "BC2_codon":
+        return np.asarray(vectors["codon_usage"], dtype=np.float32)
+    if name == "BC3_aa":
+        return np.asarray(vectors["aa_composition"], dtype=np.float32)
+    if name == "BC4_tetra":
+        return np.asarray(vectors["tetranucleotide"], dtype=np.float32)
+    raise ValueError(name)
+
+
+def atlas_exclusion_mask(
+    identity: str,
+    query_row: dict[str, str],
+    atlas_rows: list[dict[str, str]],
+    atlas_cds_ids: list[str],
+) -> np.ndarray:
+    n = len(atlas_cds_ids)
+    mask = np.zeros(n, dtype=bool)
+    q_cid = query_row["cds_id"]
+    cluster_col = CLUSTER_COL[identity]
+    q_cluster = query_row.get(cluster_col, "") if cluster_col else ""
+
+    for j in range(n):
+        if atlas_cds_ids[j] == q_cid:
+            mask[j] = True
+            continue
+        if cluster_col and q_cluster and atlas_rows[j].get(cluster_col, "") == q_cluster:
+            mask[j] = True
+    return mask
+
+
+def retrieval_at_k(
+    sim: np.ndarray,
+    excluded: np.ndarray,
+    atlas_genera: list[str],
+    query_genus: str,
+    k: int,
+) -> tuple[bool, bool, int]:
+    """Return (same_genus_hit@k, cross_genus_in_topk, n_neighbors_used)."""
+    sim = sim.copy()
+    sim[excluded] = -np.inf
+    n_avail = int(np.isfinite(sim).sum())
+    if n_avail == 0 or not query_genus:
+        return False, False, 0
+    kk = min(k, n_avail)
+    idx = np.argpartition(-sim, kk - 1)[:kk]
+    idx = idx[np.argsort(-sim[idx])]
+    same = any(atlas_genera[j] == query_genus for j in idx)
+    cross = any(atlas_genera[j] != query_genus for j in idx)
+    return same, cross, kk
+
+
+def evaluate_view(
+    feats: np.ndarray,
+    rows: list[dict[str, str]],
+    atlas_idx: list[int],
+    query_idx: list[int],
+    atlas_rows: list[dict[str, str]],
+    atlas_cds_ids: list[str],
+    atlas_genera: list[str],
+    identity: str,
+    topk: int,
+    query_chunk: int,
+) -> dict[str, float | int]:
+    a_mat = feats[atlas_idx]
+    q_mat = feats[query_idx]
+    a_std, q_std = standardize_fit_transform(a_mat, q_mat)
+    a_norm = l2_normalize(a_std)
+    q_norm = l2_normalize(q_std)
+
+    hits = 0
+    cross_hits = 0
+    n_scored = 0
+    n_queries = len(query_idx)
+    ret_key = f"retrieval_at_{topk}_genus"
+    cross_key = f"cross_genus_at_{topk}"
+
+    for start in range(0, n_queries, query_chunk):
+        end = min(start + query_chunk, n_queries)
+        sim_block = q_norm[start:end] @ a_norm.T
+        for bi in range(end - start):
+            qi = query_idx[start + bi]
+            q_row = rows[qi]
+            q_genus = q_row.get("genus", "")
+            if not q_genus:
+                continue
+            excluded = atlas_exclusion_mask(
+                identity, q_row, atlas_rows, atlas_cds_ids,
+            )
+            same, cross, nn = retrieval_at_k(
+                sim_block[bi], excluded, atlas_genera, q_genus, topk,
+            )
+            if nn == 0:
+                continue
+            n_scored += 1
+            if same:
+                hits += 1
+            if cross:
+                cross_hits += 1
+
+    return {
+        "n_queries": n_queries,
+        "n_scored": n_scored,
+        ret_key: hits / n_scored if n_scored else float("nan"),
+        cross_key: cross_hits / n_scored if n_scored else float("nan"),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
+    p.add_argument("--vectors", type=Path, default=Path("phase0/cds/cds_vectors.npz"))
+    p.add_argument("--f2", type=Path, default=Path("phase0/features/F2.npy"))
+    p.add_argument("--atlas-members", type=Path,
+                   default=Path("phase0/atlas/atlas_A1_members.tsv"))
+    p.add_argument("--atlas-id", default="A1")
+    p.add_argument("--split-policy", choices=sorted(SPLIT_COLUMNS), default="random")
+    p.add_argument("--query-split", default="query")
+    p.add_argument("--identity", action="append", default=["easy", "medium"])
+    p.add_argument("--topk", type=int, default=10)
+    p.add_argument("--query-chunk", type=int, default=512)
+    p.add_argument("--output", type=Path,
+                   default=Path("phase0/retrieval/retrieval_metrics.tsv"))
+    p.add_argument("--fresh", action="store_true",
+                   help="Overwrite output instead of appending.")
+    args = p.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    split_col = SPLIT_COLUMNS[args.split_policy]
+    rows = load_rows(args.metadata)
+    cds_to_row = {r["cds_id"]: i for i, r in enumerate(rows)}
+
+    member_ids = load_member_ids(args.atlas_members)
+    atlas_idx = [cds_to_row[cid] for cid in member_ids if cid in cds_to_row]
+    if len(atlas_idx) != len(member_ids):
+        LOG.warning("atlas: %d members in list, %d found in metadata",
+                    len(member_ids), len(atlas_idx))
+
+    f2 = np.load(args.f2)
+    vectors = np.load(args.vectors)
+    if f2.shape[0] != len(rows):
+        LOG.error("F2 rows %d != metadata %d", f2.shape[0], len(rows))
+        return 1
+
+    query_idx: list[int] = []
+    for i, row in enumerate(rows):
+        if row.get("eligible") != "True":
+            continue
+        if row.get(split_col) != args.query_split:
+            continue
+        if not np.isfinite(f2[i]).all():
+            continue
+        if not row.get("genus"):
+            continue
+        query_idx.append(i)
+
+    if not atlas_idx or not query_idx:
+        LOG.error("empty atlas (%d) or queries (%d)", len(atlas_idx), len(query_idx))
+        return 1
+
+    atlas_rows = [rows[i] for i in atlas_idx]
+    atlas_cds_ids = [r["cds_id"] for r in atlas_rows]
+    atlas_genera = [r.get("genus", "") for r in atlas_rows]
+
+    LOG.info("atlas=%d queries=%d topk=%d identities=%s",
+             len(atlas_idx), len(query_idx), args.topk, args.identity)
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    out_cols = [
+        "feature_view", "method", "baseline_name", "identity_setting",
+        "atlas_id", "split_policy", "query_split", "topk",
+        "metric_name", "value", "n_queries", "n_scored",
+        "computed_utc", "code_commit",
+    ]
+    write_mode = "w" if args.fresh else "a"
+    write_header = args.fresh or not args.output.exists() or args.output.stat().st_size == 0
+    now = utc_now()
+    commit = git_head_sha(_HERE.parents[1]) or ""
+
+    with open(args.output, write_mode, newline="") as fout:
+        w = csv.DictWriter(fout, fieldnames=out_cols, delimiter="\t")
+        if write_header:
+            w.writeheader()
+
+        for view in FEATURE_VIEWS:
+            LOG.info("view %s", view)
+            feats = build_feature_matrix(view, f2, vectors)
+            for identity in args.identity:
+                if identity not in CLUSTER_COL:
+                    LOG.error("unknown identity %s", identity)
+                    return 1
+                stats = evaluate_view(
+                    feats, rows, atlas_idx, query_idx,
+                    atlas_rows, atlas_cds_ids, atlas_genera,
+                    identity, args.topk, args.query_chunk,
+                )
+                method = FEATURE_VIEWS[view]
+                baseline = view if method == "baseline" else ""
+                for metric_name in (
+                    f"retrieval_at_{args.topk}_genus",
+                    f"cross_genus_at_{args.topk}",
+                ):
+                    w.writerow({
+                        "feature_view": view if method == "moe" else "",
+                        "method": method,
+                        "baseline_name": baseline if method == "baseline" else "",
+                        "identity_setting": identity,
+                        "atlas_id": args.atlas_id,
+                        "split_policy": args.split_policy,
+                        "query_split": args.query_split,
+                        "topk": args.topk,
+                        "metric_name": metric_name,
+                        "value": f"{stats[metric_name]:.6f}",
+                        "n_queries": stats["n_queries"],
+                        "n_scored": stats["n_scored"],
+                        "computed_utc": now,
+                        "code_commit": commit,
+                    })
+                LOG.info(
+                    "  %s %s: genus@%d=%.4f n=%d",
+                    view, identity, args.topk,
+                    stats[f"retrieval_at_{args.topk}_genus"],
+                    stats["n_scored"],
+                )
+
+    LOG.info("wrote %s", args.output)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -27,7 +27,8 @@ submit/p0a/                       LRC Slurm wrappers
 ├── run_identity.sh               Identity clustering only (sbatch)
 ├── run_moe_smoke.sh              P0-A smoke: 120 entities → F1 (sbatch)
 ├── run_moe_extract_genome.sh     One genome per array task (sbatch --array=0-19)
-└── run_moe_merge_f1.sh           Merge shards → F1.npy + F2.npy (CPU)
+├── run_moe_merge_f1.sh           Merge shards → F1.npy + F2.npy (CPU)
+└── run_eval.sh                   Atlas + retrieval + report (CPU)
 ```
 
 ## Running on LRC (recommended)
@@ -157,13 +158,25 @@ Extraction scans **whole contigs** then aggregates per gene — runtime scales w
 genome size, not CDS count. F3–F10 and F9 windows are not yet implemented;
 F2 (CLR) is computed CPU-side from F1 after merge.
 
+## Retrieval evaluation (CPU on LRC)
+
+After F2 is built:
+
+```bash
+bash submit/p0a/run_eval.sh
+# or: sbatch submit/p0a/run_eval.sh
+cat phase0/reports/retrieval_report.md
+```
+
+Compares MoE **F2** vs composition baselines (codon / aa / tetra) with
+same-genus retrieval@10 on the `query` split (interim until broad labels exist).
+
 ## What's not yet implemented
 
 - `02_traditional_labels.py` — DIAMOND/HMMER/eggNOG (needs LRC tools/containers)
-- `03_family_and_broad_labels.py` — label hierarchy
-- `06_atlas_build.py` — A0_smoke atlas from split rows
+- `03_family_and_broad_labels.py` — label hierarchy + broad_label column
 - `07_features_moe.py` — F3–F10 from single-pass hooks (F1/F2 path exists)
-- `08_retrieval.py` onward — evaluation pipeline
+- Full `retrieval_topk.tsv` + identity hard/very_hard + broad-function metrics
 
 ## Provenance
 
