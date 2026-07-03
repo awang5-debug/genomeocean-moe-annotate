@@ -28,7 +28,8 @@ submit/p0a/                       LRC Slurm wrappers
 ├── run_moe_smoke.sh              P0-A smoke: 120 entities → F1 (sbatch)
 ├── run_moe_extract_genome.sh     One genome per array task (sbatch --array=0-19)
 ├── run_moe_merge_f1.sh           Merge shards → F1.npy + F2.npy (CPU)
-└── run_eval.sh                   Atlas + retrieval + report (CPU)
+├── run_eval.sh                   Atlas + retrieval + report (CPU)
+└── run_eval_sweep.sh             Full eval sweep + presentation_summary.md
 ```
 
 ## Running on LRC (recommended)
@@ -160,23 +161,25 @@ F2 (CLR) is computed CPU-side from F1 after merge.
 
 ## Retrieval evaluation (CPU on LRC)
 
-After F2 is built:
+After F1/F2 are built:
 
 ```bash
 bash submit/p0a/run_eval.sh
-# or: sbatch submit/p0a/run_eval.sh
-cat phase0/reports/retrieval_report.md
+# Full presentation sweep (genus + broad, leave-genus, all identity levels):
+sbatch submit/p0a/run_eval_sweep.sh
+cat phase0/reports/presentation_summary.md
 ```
 
-Compares MoE **F2** vs composition baselines (codon / aa / tetra) with
-same-genus retrieval@10 on the `query` split (interim until broad labels exist).
+Compares MoE **F1** (routing) and **F2** (CLR) vs composition baselines (codon / aa / tetra)
+with same-label retrieval@10 on genus or broad_function labels.
 
 ## What's not yet implemented
 
 - `02_traditional_labels.py` — DIAMOND/HMMER/eggNOG (needs LRC tools/containers)
-- `03_family_and_broad_labels.py` — label hierarchy + broad_label column
+- `primary_family_label` — family-level labels from traditional annotation
 - `07_features_moe.py` — F3–F10 from single-pass hooks (F1/F2 path exists)
-- Full `retrieval_topk.tsv` + identity hard/very_hard + broad-function metrics
+- `retrieval_topk.tsv` — per-query neighbor export for error analysis
+- Decision gates (`phase0_gates.tsv`) and full `metrics_dashboard.tsv` (§23)
 
 ## Provenance
 

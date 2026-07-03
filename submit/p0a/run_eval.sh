@@ -68,11 +68,16 @@ echo ">>> atlas build (A1)"
     --split-policy random \
     --output-dir "${REPO_DIR}/phase0/atlas"
 
-echo ">>> retrieval (F2 vs composition baselines, broad@k)"
+echo ">>> retrieval (MoE F1/F2 vs composition baselines, broad@k)"
+F1_ARGS=()
+if [ -f "${REPO_DIR}/phase0/features/F1.npy" ]; then
+    F1_ARGS=(--f1 "${REPO_DIR}/phase0/features/F1.npy")
+fi
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/08_retrieval.py" \
     --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
     --vectors "${REPO_DIR}/phase0/cds/cds_vectors.npz" \
     --f2 "${REPO_DIR}/phase0/features/F2.npy" \
+    "${F1_ARGS[@]}" \
     --atlas-members "${REPO_DIR}/phase0/atlas/atlas_A1_members.tsv" \
     --label-field broad \
     --fresh

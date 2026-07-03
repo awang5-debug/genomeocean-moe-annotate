@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""kNN retrieval evaluation: MoE F2 vs composition baselines.
+"""kNN retrieval evaluation: MoE F1/F2 vs composition baselines.
 
 Scores queries (default: split_random=query, eligible, finite features) against
 an atlas member list using standardized cosine distance. Primary metrics:
@@ -38,11 +38,15 @@ CLUSTER_COL = {
     "very_hard": "cluster_50",
 }
 
-FEATURE_VIEWS: dict[str, str] = {
-    "F2": "moe",
+BASELINE_VIEWS: dict[str, str] = {
     "BC2_codon": "baseline",
     "BC3_aa": "baseline",
     "BC4_tetra": "baseline",
+}
+
+MOE_VIEWS: dict[str, str] = {
+    "F1": "moe",
+    "F2": "moe",
 }
 
 NON_EVAL_BROAD = frozenset({"mixed-ambiguous", "hypothetical-uncharacterized"})
@@ -76,11 +80,20 @@ def l2_normalize(mat: np.ndarray) -> np.ndarray:
     return mat / norms
 
 
+def finite_indices(feats: np.ndarray, indices: list[int]) -> list[int]:
+    return [i for i in indices if np.isfinite(feats[i]).all()]
+
+
 def build_feature_matrix(
     name: str,
+    f1: np.ndarray | None,
     f2: np.ndarray,
     vectors: np.lib.npyio.NpzFile,
 ) -> np.ndarray:
+    if name == "F1":
+        if f1 is None:
+            raise ValueError("F1 not loaded")
+        return f1
     if name == "F2":
         return f2
     if name == "BC2_codon":
@@ -197,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
     p.add_argument("--vectors", type=Path, default=Path("phase0/cds/cds_vectors.npz"))
     p.add_argument("--f2", type=Path, default=Path("phase0/features/F2.npy"))
+    p.add_argument("--f1", type=Path, default=Path("phase0/features/F1.npy"),
+                   help="MoE F1 routing matrix (optional; skipped if missing).")
     p.add_argument("--atlas-members", type=Path,
                    default=Path("phase0/atlas/atlas_A1_members.tsv"))
     p.add_argument("--atlas-id", default="A1")
@@ -247,6 +262,20 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("F2 rows %d != metadata %d", f2.shape[0], len(rows))
         return 1
 
+    f1: np.ndarray | None = None
+    feature_views: dict[str, str] = dict(BASELINE_VIEWS)
+    if args.f1.is_file():
+        f1 = np.load(args.f1)
+        if f1.shape[0] != len(rows):
+            LOG.error("F1 rows %d != metadata %d", f1.shape[0], len(rows))
+            return 1
+        n_fin_f1 = int(np.isfinite(f1).all(axis=1).sum())
+        LOG.info("F1: %d / %d finite rows", n_fin_f1, len(rows))
+        feature_views = {**MOE_VIEWS, **BASELINE_VIEWS}
+    else:
+        LOG.warning("F1 not found at %s — eval will use F2 + baselines only", args.f1)
+        feature_views = {"F2": "moe", **BASELINE_VIEWS}
+
     query_idx: list[int] = []
     for i, row in enumerate(rows):
         if row.get("eligible") != "True":
@@ -291,20 +320,38 @@ def main(argv: list[str] | None = None) -> int:
         if write_header:
             w.writeheader()
 
-        for view in FEATURE_VIEWS:
+        for view in feature_views:
             LOG.info("view %s", view)
-            feats = build_feature_matrix(view, f2, vectors)
+            feats = build_feature_matrix(view, f1, f2, vectors)
+            if view in MOE_VIEWS:
+                view_atlas_idx = finite_indices(feats, atlas_idx)
+                view_query_idx = finite_indices(feats, query_idx)
+                view_atlas_rows = [rows[i] for i in view_atlas_idx]
+                view_atlas_cds = [r["cds_id"] for r in view_atlas_rows]
+                view_atlas_labels = [r.get(meta_col, "") for r in view_atlas_rows]
+            else:
+                view_atlas_idx = atlas_idx
+                view_query_idx = query_idx
+                view_atlas_rows = atlas_rows
+                view_atlas_cds = atlas_cds_ids
+                view_atlas_labels = atlas_labels
+
+            if not view_atlas_idx or not view_query_idx:
+                LOG.warning("  skip %s: empty atlas (%d) or queries (%d)",
+                            view, len(view_atlas_idx), len(view_query_idx))
+                continue
+
             for identity in args.identity:
                 if identity not in CLUSTER_COL:
                     LOG.error("unknown identity %s", identity)
                     return 1
                 stats = evaluate_view(
-                    feats, rows, atlas_idx, query_idx,
-                    atlas_rows, atlas_cds_ids, atlas_labels,
+                    feats, rows, view_atlas_idx, view_query_idx,
+                    view_atlas_rows, view_atlas_cds, view_atlas_labels,
                     meta_col, args.label_field,
                     identity, args.topk, args.query_chunk,
                 )
-                method = FEATURE_VIEWS[view]
+                method = feature_views[view]
                 baseline = view if method == "baseline" else ""
                 for metric_name in (
                     f"retrieval_at_{args.topk}_{args.label_field}",
