@@ -27,7 +27,7 @@ def annotator_accuracy(path: Path) -> tuple[float, int, int, str]:
     view = rows[0].get("feature_view", "?") if rows else "?"
     for row in rows:
         true_l = row.get("true_broad_label", "")
-        if not true_l or true_l in NON_EVAL_BROAD:
+        if not true_l or true_l in NON_EVAL_LABELS:
             continue
         labeled += 1
         if row.get("predicted_broad_label") == true_l:

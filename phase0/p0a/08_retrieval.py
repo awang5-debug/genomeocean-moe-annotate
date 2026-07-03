@@ -21,6 +21,7 @@ import numpy as np
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
+from lib.broad_rules import NON_EVAL_LABELS  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 LOG = logging.getLogger("retrieval")
@@ -50,9 +51,6 @@ MOE_VIEWS: dict[str, str] = {
 }
 
 ALL_VIEW_NAMES = frozenset(list(MOE_VIEWS) + list(BASELINE_VIEWS))
-
-NON_EVAL_BROAD = frozenset({"mixed-ambiguous", "hypothetical-uncharacterized"})
-
 
 def load_rows(path: Path) -> list[dict[str, str]]:
     with open(path) as f:
@@ -317,7 +315,7 @@ def main(argv: list[str] | None = None) -> int:
         atlas_idx = [
             i for i in atlas_idx
             if rows[i].get("broad_label", "")
-            and rows[i]["broad_label"] not in NON_EVAL_BROAD
+            and rows[i]["broad_label"] not in NON_EVAL_LABELS
         ]
     if len(atlas_idx) != len(member_ids):
         if args.label_field == "broad":
@@ -362,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
         lbl = row.get(meta_col, "")
         if not lbl:
             continue
-        if args.label_field == "broad" and lbl in NON_EVAL_BROAD:
+        if args.label_field == "broad" and lbl in NON_EVAL_LABELS:
             continue
         query_idx.append(i)
 

@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     atlas_idx = [
         i for i in atlas_idx
         if rows[i].get("broad_label", "")
-        and rows[i]["broad_label"] not in NON_EVAL_BROAD
+        and rows[i]["broad_label"] not in NON_EVAL_LABELS
     ]
 
     f2 = np.load(args.f2)
