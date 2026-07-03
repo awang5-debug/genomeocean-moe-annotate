@@ -120,6 +120,63 @@ def parse_gff3_genes(gff_path: str) -> list[dict]:
     return genes
 
 
+def load_subset_rows(subset_tsv: str) -> tuple[set[str], list[dict]]:
+    """Load smoke-subset entities from `07_select_smoke_subset.py` output."""
+    import csv
+
+    genome_ids: set[str] = set()
+    rows: list[dict] = []
+    with open(subset_tsv) as f:
+        reader = csv.DictReader(f, delimiter="\t")
+        for row in reader:
+            genome_ids.add(row["genome_id"])
+            rows.append(row)
+    return genome_ids, rows
+
+
+def _feature_type_match(subset_ft: str, gene_ft: str) -> bool:
+    a = subset_ft.upper()
+    b = gene_ft.upper()
+    if a == "CDS":
+        return b == "CDS"
+    return a == b
+
+
+def _intervals_overlap(a_start: int, a_end: int, b_start: int, b_end: int) -> bool:
+    """Overlap test on 1-based inclusive coordinates."""
+    return a_start <= b_end and b_start <= a_end
+
+
+def filter_genes_to_subset(
+    genes: list[dict], genome_id: str, subset_rows: list[dict],
+) -> list[dict]:
+    """Keep genes overlapping any subset entity on this genome.
+
+    CDS metadata uses merged exon spans; eval parses individual GFF rows.
+    Overlap matching keeps multi-exon genes in the smoke subset.
+    """
+    genome_rows = [r for r in subset_rows if r["genome_id"] == genome_id]
+    if not genome_rows:
+        return []
+
+    kept = []
+    for g in genes:
+        g_start_1 = g["start"] + 1
+        g_end_1 = g["end"]
+        for row in genome_rows:
+            if row["contig_id"] != g["contig"] or row["strand"] != g["strand"]:
+                continue
+            if not _feature_type_match(row.get("gff_feature_type", "CDS"),
+                                       g["feature_type"]):
+                continue
+            if _intervals_overlap(
+                g_start_1, g_end_1, int(row["start"]), int(row["end"]),
+            ):
+                kept.append(g)
+                break
+    return kept
+
+
 # ---------------------------------------------------------------------------
 # Routing extraction
 # ---------------------------------------------------------------------------
@@ -403,9 +460,29 @@ def main():
     parser.add_argument("--rc-only", action="store_true",
                         help="Only extract reverse-complement routing (for minus-strand "
                              "genes). Merge with existing forward results afterwards.")
+    parser.add_argument("--subset-tsv", type=str, default="",
+                        help="Optional smoke-subset TSV from 07_select_smoke_subset.py; "
+                             "only extract fingerprints for listed entities.")
+    parser.add_argument("--genome", type=str, default="",
+                        help="Comma-separated genome stems to process (for SLURM array "
+                             "sharding). Default: all FASTA files in --genomes-dir.")
     args = parser.parse_args()
 
     os.makedirs(args.output_dir, exist_ok=True)
+
+    genome_filter: set[str] | None = None
+    if args.genome.strip():
+        genome_filter = {g.strip() for g in args.genome.split(",") if g.strip()}
+        logging.info("Genome filter: %s", sorted(genome_filter))
+
+    subset_genomes: set[str] | None = None
+    subset_rows: list[dict] | None = None
+    if args.subset_tsv:
+        subset_genomes, subset_rows = load_subset_rows(args.subset_tsv)
+        logging.info(
+            "Subset mode: %d genomes, %d entity keys from %s",
+            len(subset_genomes), len(subset_rows), args.subset_tsv,
+        )
 
     # Load model
     init_distributed()
@@ -435,6 +512,10 @@ def main():
 
     for fasta_path in fasta_files:
         genome_name = fasta_path.stem
+        if genome_filter is not None and genome_name not in genome_filter:
+            continue
+        if subset_genomes is not None and genome_name not in subset_genomes:
+            continue
         gff_path = gff_files.get(genome_name)
         if gff_path is None:
             logging.warning("No GFF for %s, skipping", genome_name)
@@ -446,12 +527,20 @@ def main():
         # Load genome and annotations
         contigs = load_fasta(str(fasta_path))
         genes = parse_gff3_genes(str(gff_path))
+        if subset_rows is not None:
+            genes = filter_genes_to_subset(genes, genome_name, subset_rows)
+        if not genes:
+            logging.info("  No subset features for %s, skipping", genome_name)
+            continue
         logging.info("  %d contigs, %d annotated features", len(contigs), len(genes))
+        contigs_needed = {g["contig"] for g in genes}
 
         genome_fps = []
         genome_meta = []
 
         for contig_name, sequence in contigs.items():
+            if contigs_needed and contig_name not in contigs_needed:
+                continue
             if len(sequence) < 100:
                 continue
 

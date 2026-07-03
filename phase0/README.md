@@ -24,7 +24,10 @@ phase0/
 
 submit/p0a/                       LRC Slurm wrappers
 ├── run_pipeline.sh               Full CPU pipeline (sbatch)
-└── run_identity.sh               Identity clustering only (sbatch)
+├── run_identity.sh               Identity clustering only (sbatch)
+├── run_moe_smoke.sh              P0-A smoke: 120 entities → F1 (sbatch)
+├── run_moe_extract_genome.sh     One genome per array task (sbatch --array=0-19)
+└── run_moe_merge_f1.sh           Merge shards → F1.npy + F2.npy (CPU)
 ```
 
 ## Running on LRC (recommended)
@@ -132,12 +135,34 @@ Ineligible rows always get `split=excluded, split_reason=ineligible`.
 | `nonstandard_code_flag` | `transl_table != 11` |
 | — | `aa_length < 33` or `ambiguous_frac > 0.01` |
 
+## MoE routing features (GPU on LRC)
+
+Prerequisites: `cds_metadata.tsv`, genomes, checkpoint at
+`/global/scratch/users/junhohong2028/genomeocean_moe/...`, container at
+`.../genomeocean_moe/nemo_25.09.sif` (underscore path).
+
+```bash
+export MOE_CHECKPOINT=.../step-step=49999
+export NEMO_SIF=.../genomeocean_moe/nemo_25.09.sif
+
+# P0-A smoke (120 entities, ~2 hr, 1 GPU)
+sbatch --partition=es0 --gres=gpu:GRTX2080TI:1 submit/p0a/run_moe_smoke.sh
+
+# P0-B F1 all genes (~2 hr wall with 20 parallel GPUs, or ~2 hr on 1 GPU)
+ARRAY=$(sbatch --parsable --partition=es0 submit/p0a/run_moe_extract_genome.sh)
+sbatch --dependency=afterok:${ARRAY} submit/p0a/run_moe_merge_f1.sh
+```
+
+Extraction scans **whole contigs** then aggregates per gene — runtime scales with
+genome size, not CDS count. F3–F10 and F9 windows are not yet implemented;
+F2 (CLR) is computed CPU-side from F1 after merge.
+
 ## What's not yet implemented
 
 - `02_traditional_labels.py` — DIAMOND/HMMER/eggNOG (needs LRC tools/containers)
 - `03_family_and_broad_labels.py` — label hierarchy
 - `06_atlas_build.py` — A0_smoke atlas from split rows
-- `07_features_moe.py` — F1–F10 MoE features (GPU, NeMo container)
+- `07_features_moe.py` — F3–F10 from single-pass hooks (F1/F2 path exists)
 - `08_retrieval.py` onward — evaluation pipeline
 
 ## Provenance
