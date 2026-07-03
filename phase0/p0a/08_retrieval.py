@@ -2,8 +2,8 @@
 """kNN retrieval evaluation: MoE F2 vs composition baselines.
 
 Scores queries (default: split_random=query, eligible, finite features) against
-an atlas member list using standardized cosine distance. Primary metric:
-same-genus retrieval@k (interim label until broad_label pipeline runs).
+an atlas member list using standardized cosine distance. Primary metrics:
+same-label retrieval@k for ``--label-field genus`` or ``broad``.
 
 Requires numpy.
 """
@@ -44,6 +44,8 @@ FEATURE_VIEWS: dict[str, str] = {
     "BC3_aa": "baseline",
     "BC4_tetra": "baseline",
 }
+
+NON_EVAL_BROAD = frozenset({"mixed-ambiguous", "hypothetical-uncharacterized"})
 
 
 def load_rows(path: Path) -> list[dict[str, str]]:
@@ -114,21 +116,21 @@ def atlas_exclusion_mask(
 def retrieval_at_k(
     sim: np.ndarray,
     excluded: np.ndarray,
-    atlas_genera: list[str],
-    query_genus: str,
+    atlas_labels: list[str],
+    query_label: str,
     k: int,
 ) -> tuple[bool, bool, int]:
-    """Return (same_genus_hit@k, cross_genus_in_topk, n_neighbors_used)."""
+    """Return (same_label_hit@k, cross_label_in_topk, n_neighbors_used)."""
     sim = sim.copy()
     sim[excluded] = -np.inf
     n_avail = int(np.isfinite(sim).sum())
-    if n_avail == 0 or not query_genus:
+    if n_avail == 0 or not query_label:
         return False, False, 0
     kk = min(k, n_avail)
     idx = np.argpartition(-sim, kk - 1)[:kk]
     idx = idx[np.argsort(-sim[idx])]
-    same = any(atlas_genera[j] == query_genus for j in idx)
-    cross = any(atlas_genera[j] != query_genus for j in idx)
+    same = any(atlas_labels[j] == query_label for j in idx)
+    cross = any(atlas_labels[j] != query_label for j in idx)
     return same, cross, kk
 
 
@@ -139,7 +141,8 @@ def evaluate_view(
     query_idx: list[int],
     atlas_rows: list[dict[str, str]],
     atlas_cds_ids: list[str],
-    atlas_genera: list[str],
+    atlas_labels: list[str],
+    label_field: str,
     identity: str,
     topk: int,
     query_chunk: int,
@@ -154,8 +157,8 @@ def evaluate_view(
     cross_hits = 0
     n_scored = 0
     n_queries = len(query_idx)
-    ret_key = f"retrieval_at_{topk}_genus"
-    cross_key = f"cross_genus_at_{topk}"
+    ret_key = f"retrieval_at_{topk}_{label_field}"
+    cross_key = f"cross_{label_field}_at_{topk}"
 
     for start in range(0, n_queries, query_chunk):
         end = min(start + query_chunk, n_queries)
@@ -163,14 +166,14 @@ def evaluate_view(
         for bi in range(end - start):
             qi = query_idx[start + bi]
             q_row = rows[qi]
-            q_genus = q_row.get("genus", "")
-            if not q_genus:
+            q_label = q_row.get(label_field, "")
+            if not q_label:
                 continue
             excluded = atlas_exclusion_mask(
                 identity, q_row, atlas_rows, atlas_cds_ids,
             )
             same, cross, nn = retrieval_at_k(
-                sim_block[bi], excluded, atlas_genera, q_genus, topk,
+                sim_block[bi], excluded, atlas_labels, q_label, topk,
             )
             if nn == 0:
                 continue
@@ -200,6 +203,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--query-split", default="query")
     p.add_argument("--identity", action="append", default=["easy", "medium"])
     p.add_argument("--topk", type=int, default=10)
+    p.add_argument("--label-field", choices=("genus", "broad"), default="broad",
+                   help="Metadata column for same-label retrieval@k "
+                        "(broad uses broad_label).")
     p.add_argument("--query-chunk", type=int, default=512)
     p.add_argument("--output", type=Path,
                    default=Path("phase0/retrieval/retrieval_metrics.tsv"))
@@ -210,11 +216,18 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     split_col = SPLIT_COLUMNS[args.split_policy]
+    label_field = "broad_label" if args.label_field == "broad" else "genus"
     rows = load_rows(args.metadata)
     cds_to_row = {r["cds_id"]: i for i, r in enumerate(rows)}
 
     member_ids = load_member_ids(args.atlas_members)
     atlas_idx = [cds_to_row[cid] for cid in member_ids if cid in cds_to_row]
+    if args.label_field == "broad":
+        atlas_idx = [
+            i for i in atlas_idx
+            if rows[i].get("broad_label", "")
+            and rows[i]["broad_label"] not in NON_EVAL_BROAD
+        ]
     if len(atlas_idx) != len(member_ids):
         LOG.warning("atlas: %d members in list, %d found in metadata",
                     len(member_ids), len(atlas_idx))
@@ -233,7 +246,10 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not np.isfinite(f2[i]).all():
             continue
-        if not row.get("genus"):
+        lbl = row.get(label_field, "")
+        if not lbl:
+            continue
+        if args.label_field == "broad" and lbl in NON_EVAL_BROAD:
             continue
         query_idx.append(i)
 
@@ -243,16 +259,17 @@ def main(argv: list[str] | None = None) -> int:
 
     atlas_rows = [rows[i] for i in atlas_idx]
     atlas_cds_ids = [r["cds_id"] for r in atlas_rows]
-    atlas_genera = [r.get("genus", "") for r in atlas_rows]
+    atlas_labels = [r.get(label_field, "") for r in atlas_rows]
 
-    LOG.info("atlas=%d queries=%d topk=%d identities=%s",
-             len(atlas_idx), len(query_idx), args.topk, args.identity)
+    LOG.info("atlas=%d queries=%d topk=%d label=%s identities=%s",
+             len(atlas_idx), len(query_idx), args.topk,
+             args.label_field, args.identity)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     out_cols = [
         "feature_view", "method", "baseline_name", "identity_setting",
         "atlas_id", "split_policy", "query_split", "topk",
-        "metric_name", "value", "n_queries", "n_scored",
+        "label_field", "metric_name", "value", "n_queries", "n_scored",
         "computed_utc", "code_commit",
     ]
     write_mode = "w" if args.fresh else "a"
@@ -274,14 +291,14 @@ def main(argv: list[str] | None = None) -> int:
                     return 1
                 stats = evaluate_view(
                     feats, rows, atlas_idx, query_idx,
-                    atlas_rows, atlas_cds_ids, atlas_genera,
-                    identity, args.topk, args.query_chunk,
+                    atlas_rows, atlas_cds_ids, atlas_labels,
+                    args.label_field, identity, args.topk, args.query_chunk,
                 )
                 method = FEATURE_VIEWS[view]
                 baseline = view if method == "baseline" else ""
                 for metric_name in (
-                    f"retrieval_at_{args.topk}_genus",
-                    f"cross_genus_at_{args.topk}",
+                    f"retrieval_at_{args.topk}_{args.label_field}",
+                    f"cross_{args.label_field}_at_{args.topk}",
                 ):
                     w.writerow({
                         "feature_view": view if method == "moe" else "",
@@ -292,6 +309,7 @@ def main(argv: list[str] | None = None) -> int:
                         "split_policy": args.split_policy,
                         "query_split": args.query_split,
                         "topk": args.topk,
+                        "label_field": args.label_field,
                         "metric_name": metric_name,
                         "value": f"{stats[metric_name]:.6f}",
                         "n_queries": stats["n_queries"],
@@ -300,9 +318,9 @@ def main(argv: list[str] | None = None) -> int:
                         "code_commit": commit,
                     })
                 LOG.info(
-                    "  %s %s: genus@%d=%.4f n=%d",
-                    view, identity, args.topk,
-                    stats[f"retrieval_at_{args.topk}_genus"],
+                    "  %s %s: %s@%d=%.4f n=%d",
+                    view, identity, args.label_field, args.topk,
+                    stats[f"retrieval_at_{args.topk}_{args.label_field}"],
                     stats["n_scored"],
                 )
 

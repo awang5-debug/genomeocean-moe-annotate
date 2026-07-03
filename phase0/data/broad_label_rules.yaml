@@ -1,0 +1,372 @@
+schema_version: "0.1"
+generated_utc: "2026-07-03T00:00:00Z"
+authors: ["awang5"]
+
+vocabulary:
+  - transporter-like
+  - ribosomal-protein-like
+  - translation-related
+  - transcription-related
+  - dna-replication-repair-recombination-related
+  - rna-metabolism-related
+  - protein-folding-chaperone-like
+  - central-metabolism-enzyme-like
+  - energy-metabolism-related
+  - membrane-protein-like
+  - cell-envelope-related
+  - signal-transduction-like
+  - secretion-system-related
+  - defense-system-associated
+  - phage-mobile-element-related
+  - biosynthetic-gene-cluster-associated
+  - cofactor-vitamin-metabolite-biosynthesis-related
+  - stress-response-related
+  - hypothetical-uncharacterized
+  - mixed-ambiguous
+
+fallback:
+  category: mixed-ambiguous
+  hypothetical_category: hypothetical-uncharacterized
+
+rules:
+  # --- Pfam / InterPro (high-confidence when present) ---
+  - id: R010
+    category: ribosomal-protein-like
+    priority: 120
+    evidence:
+      pfam_any:
+        - PF00297
+        - PF00318
+        - PF00189
+        - PF00238
+        - PF00252
+        - PF00410
+        - PF00416
+        - PF00573
+        - PF00687
+        - PF01015
+
+  - id: R011
+    category: transporter-like
+    priority: 115
+    evidence:
+      pfam_any:
+        - PF00005
+        - PF00083
+        - PF00664
+        - PF01061
+        - PF02653
+        - PF07690
+
+  - id: R012
+    category: transcription-related
+    priority: 110
+    evidence:
+      pfam_any:
+        - PF00126
+        - PF00196
+        - PF04542
+        - PF08281
+
+  - id: R013
+    category: protein-folding-chaperone-like
+    priority: 110
+    evidence:
+      pfam_any:
+        - PF00118
+        - PF00012
+        - PF00226
+
+  # --- Product-name rules (ordered by priority within category groups) ---
+  - id: R100
+    category: ribosomal-protein-like
+    priority: 95
+    evidence:
+      product_regex:
+        - "ribosomal protein"
+        - "ribosome protein"
+        - "\\b30S ribosomal"
+        - "\\b50S ribosomal"
+        - "\\bRpl[A-Z]\\b"
+        - "\\bRps[A-Z]\\b"
+        - "ribosomal protein L"
+        - "ribosomal protein S"
+
+  - id: R101
+    category: translation-related
+    priority: 90
+    evidence:
+      product_regex:
+        - "elongation factor"
+        - "initiation factor"
+        - "release factor"
+        - "aminoacyl-tRNA"
+        - "aminoacyl tRNA"
+        - "tRNA synthetase"
+        - "tRNA ligase"
+        - "ribosome maturation"
+        - "ribosome biogenesis"
+        - "translation factor"
+
+  - id: R102
+    category: transcription-related
+    priority: 90
+    evidence:
+      product_regex:
+        - "RNA polymerase"
+        - "sigma factor"
+        - "sigma-\\d+"
+        - "transcriptional regulator"
+        - "transcription factor"
+        - "transcriptional activator"
+        - "transcriptional repressor"
+        - "DNA-directed RNA polymerase"
+
+  - id: R103
+    category: dna-replication-repair-recombination-related
+    priority: 88
+    evidence:
+      product_regex:
+        - "DNA polymerase"
+        - "DNA helicase"
+        - "helicase"
+        - "gyrase"
+        - "topoisomerase"
+        - "recombinase"
+        - "DNA ligase"
+        - "exonuclease"
+        - "endonuclease"
+        - "primase"
+        - "replication protein"
+        - "replication factor"
+        - "RecA"
+        - "single-strand binding"
+        - "DNA repair"
+        - "DNA recombination"
+        - "DNA-remodelling"
+        - "DNA remodeling"
+        - "primosomal"
+
+  - id: R104
+    category: rna-metabolism-related
+    priority: 85
+    evidence:
+      product_regex:
+        - "ribonuclease"
+        - "\\bRNase\\b"
+        - "RNA helicase"
+        - "polyadenylate"
+        - "poly\\(A\\) polymerase"
+        - "CCA-adding"
+        - "RNA processing"
+        - "RNA modification"
+        - "rRNA methyltransferase"
+
+  - id: R105
+    category: protein-folding-chaperone-like
+    priority: 85
+    evidence:
+      product_regex:
+        - "chaperone"
+        - "chaperonin"
+        - "\\bGroEL\\b"
+        - "\\bGroES\\b"
+        - "\\bDnaK\\b"
+        - "\\bDnaJ\\b"
+        - "heat shock protein"
+        - "\\bHsp\\d+"
+        - "protein folding"
+        - "trigger factor"
+
+  - id: R106
+    category: transporter-like
+    priority: 84
+    evidence:
+      product_regex:
+        - "transporter"
+        - "permease"
+        - "ABC transporter"
+        - "efflux"
+        - "symporter"
+        - "antiporter"
+        - "porter"
+        - "MFS transporter"
+        - "major facilitator"
+        - "solute carrier"
+        - "channel protein"
+        - "ion channel"
+
+  - id: R107
+    category: energy-metabolism-related
+    priority: 82
+    evidence:
+      product_regex:
+        - "ATP synthase"
+        - "F0F1 ATP"
+        - "cytochrome"
+        - "oxidoreductase"
+        - "NADH dehydrogenase"
+        - "NADH-quinone"
+        - "succinate dehydrogenase"
+        - "electron transport"
+        - "respiratory"
+        - "ferredoxin"
+        - "quinone oxidoreductase"
+        - "terminal oxidase"
+        - "NAD\\+ reductase"
+
+  - id: R108
+    category: central-metabolism-enzyme-like
+    priority: 80
+    evidence:
+      product_regex:
+        - "dehydrogenase"
+        - "kinase"
+        - "synthase"
+        - "synthetase"
+        - "transferase"
+        - "hydrolase"
+        - "lyase"
+        - "isomerase"
+        - "mutase"
+        - "decarboxylase"
+        - "carboxylase"
+        - "aminotransferase"
+        - "transaminase"
+        - "aldolase"
+        - "enolase"
+        - "phosphatase"
+
+  - id: R109
+    category: cell-envelope-related
+    priority: 78
+    evidence:
+      product_regex:
+        - "peptidoglycan"
+        - "cell wall"
+        - "lipopolysaccharide"
+        - "\\bLPS\\b"
+        - "murein"
+        - "porin"
+        - "outer membrane protein"
+        - "lipoprotein"
+        - "penicillin-binding"
+        - "cell division protein"
+        - "septum"
+
+  - id: R110
+    category: membrane-protein-like
+    priority: 75
+    evidence:
+      product_regex:
+        - "integral membrane"
+        - "inner membrane protein"
+        - "membrane anchor"
+        - "transmembrane"
+
+  - id: R111
+    category: signal-transduction-like
+    priority: 75
+    evidence:
+      product_regex:
+        - "histidine kinase"
+        - "response regulator"
+        - "two-component"
+        - "chemotaxis"
+        - "sensor kinase"
+        - "signal transduction"
+        - "GGDEF"
+        - "EAL domain"
+        - "PAS domain"
+
+  - id: R112
+    category: secretion-system-related
+    priority: 74
+    evidence:
+      product_regex:
+        - "secretion system"
+        - "type II secretion"
+        - "type III secretion"
+        - "type IV secretion"
+        - "type VI secretion"
+        - "T4SS"
+        - "T3SS"
+        - "flagellin export"
+        - "pilin"
+        - "fimbrial"
+        - "fimbria"
+        - "pilus biogenesis"
+
+  - id: R113
+    category: defense-system-associated
+    priority: 73
+    evidence:
+      product_regex:
+        - "restriction enzyme"
+        - "restriction endonuclease"
+        - "restriction-modification"
+        - "CRISPR"
+        - "Cas\\d"
+        - "toxin-antitoxin"
+        - "antitoxin"
+        - "abortive infection"
+        - "bacteriocin"
+
+  - id: R114
+    category: phage-mobile-element-related
+    priority: 72
+    evidence:
+      product_regex:
+        - "transposase"
+        - "integrase"
+        - "phage"
+        - "prophage"
+        - "mobile element"
+        - "insertion sequence"
+        - "IS element"
+        - "recombinase family"
+
+  - id: R115
+    category: biosynthetic-gene-cluster-associated
+    priority: 70
+    evidence:
+      product_regex:
+        - "polyketide"
+        - "nonribosomal peptide"
+        - "\\bNRPS\\b"
+        - "siderophore biosynthesis"
+        - "secondary metabolite"
+        - "terpene synthase"
+        - "polyketide synthase"
+
+  - id: R116
+    category: cofactor-vitamin-metabolite-biosynthesis-related
+    priority: 70
+    evidence:
+      product_regex:
+        - "biotin"
+        - "folate"
+        - "thiamine"
+        - "cobalamin"
+        - "vitamin B"
+        - "heme biosynthesis"
+        - "porphyrin"
+        - "coenzyme"
+        - "riboflavin"
+        - "pantothenate"
+        - "menaquinone"
+        - "ubiquinone"
+
+  - id: R117
+    category: stress-response-related
+    priority: 68
+    evidence:
+      product_regex:
+        - "peroxidase"
+        - "catalase"
+        - "superoxide dismutase"
+        - "universal stress"
+        - "stress protein"
+        - "oxidative stress"
+        - "cold shock"
+        - "heat shock regulator"

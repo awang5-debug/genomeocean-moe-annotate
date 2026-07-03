@@ -25,6 +25,11 @@ def display_name(row: dict[str, str]) -> str:
     return row.get("baseline_name") or row.get("feature_view") or "baseline"
 
 
+def label_title(rows: list[dict[str, str]]) -> str:
+    field = rows[0].get("label_field", "genus") if rows else "genus"
+    return "broad function" if field == "broad" else "genus"
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--input", type=Path,
@@ -49,9 +54,11 @@ def main(argv: list[str] | None = None) -> int:
     split_policy = meta.get("split_policy", "?")
     query_split = meta.get("query_split", "?")
     topk = meta.get("topk", "?")
+    label_field = meta.get("label_field", "genus")
+    title_label = label_title(rows)
 
     lines = [
-        "# Phase 0 retrieval report (genus @k)",
+        f"# Phase 0 retrieval report ({title_label} @k)",
         "",
         f"Generated: {utc_now()}",
         "",
@@ -60,10 +67,11 @@ def main(argv: list[str] | None = None) -> int:
         f"- Atlas: `{atlas_id}`",
         f"- Split policy: `{split_policy}`",
         f"- Query split: `{query_split}`",
+        f"- Label field: `{label_field}`",
         f"- Top-k: {topk}",
         "",
-        "Interim scoring uses **same-genus** retrieval@k until `broad_label` "
-        "assignment is implemented.",
+        f"Scoring uses **same-{title_label}** retrieval@k "
+        f"(`retrieval_at_{topk}_{label_field}`).",
         "",
         "## Results",
         "",
@@ -82,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
 
     lines.extend([
         "",
-        "## Head-to-head (medium identity, genus@10)",
+        f"## Head-to-head (medium identity, {title_label}@{topk})",
         "",
     ])
 

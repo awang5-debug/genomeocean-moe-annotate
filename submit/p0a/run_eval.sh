@@ -35,20 +35,26 @@ fi
 export REPO_DIR
 cd "${REPO_DIR}"
 
-mkdir -p phase0/logs phase0/atlas phase0/retrieval phase0/reports
+mkdir -p phase0/logs phase0/atlas phase0/retrieval phase0/reports phase0/labels
 
 source "${REPO_DIR}/phase0/p0a/env.sh"
 
 for f in \
     phase0/cds/cds_metadata.tsv \
     phase0/cds/cds_vectors.npz \
-    phase0/features/F2.npy
+    phase0/features/F2.npy \
+    phase0/data/broad_label_rules.yaml
 do
     if [ ! -f "${REPO_DIR}/${f}" ]; then
         echo "ERROR: missing ${f}" >&2
         exit 1
     fi
 done
+
+echo ">>> broad labels"
+"${PYTHON}" "${REPO_DIR}/phase0/p0a/03_assign_broad_labels.py" \
+    --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
+    --rules "${REPO_DIR}/phase0/data/broad_label_rules.yaml"
 
 echo ">>> atlas build (A1)"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/06_atlas_build.py" \
@@ -58,12 +64,13 @@ echo ">>> atlas build (A1)"
     --split-policy random \
     --output-dir "${REPO_DIR}/phase0/atlas"
 
-echo ">>> retrieval (F2 vs composition baselines)"
+echo ">>> retrieval (F2 vs composition baselines, broad@k)"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/08_retrieval.py" \
     --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
     --vectors "${REPO_DIR}/phase0/cds/cds_vectors.npz" \
     --f2 "${REPO_DIR}/phase0/features/F2.npy" \
     --atlas-members "${REPO_DIR}/phase0/atlas/atlas_A1_members.tsv" \
+    --label-field broad \
     --fresh
 
 echo ">>> report"
