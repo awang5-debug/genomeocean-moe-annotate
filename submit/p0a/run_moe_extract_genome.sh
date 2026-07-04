@@ -8,7 +8,7 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --gres=gpu:GRTX2080TI:1
 #SBATCH --mem=64G
-#SBATCH --time=1:00:00
+#SBATCH --time=2:00:00
 #SBATCH --output=phase0/logs/p0a_moe_g_%A_%a.out
 #SBATCH --error=phase0/logs/p0a_moe_g_%A_%a.err
 

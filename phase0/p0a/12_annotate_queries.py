@@ -24,6 +24,7 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
 from lib.broad_rules import NON_EVAL_LABELS  # noqa: E402
+from lib.moe_feature_store import MoEFeatures  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 LOG = logging.getLogger("annotate")
@@ -51,10 +52,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--vectors", type=Path, default=Path("phase0/cds/cds_vectors.npz"))
     p.add_argument("--f2", type=Path, default=Path("phase0/features/F2.npy"))
     p.add_argument("--f1", type=Path, default=Path("phase0/features/F1.npy"))
+    p.add_argument("--features-dir", type=Path, default=Path("phase0/features"))
     p.add_argument("--atlas-members", type=Path,
                    default=Path("phase0/atlas/atlas_A1_members.tsv"))
-    p.add_argument("--feature-view", default="F2",
-                   help="Single view (F1, F2, BC2_codon, ...) or fuse:F2,BC3_aa")
+    p.add_argument("--feature-view", default="F7",
+                   help="MoE view (F1–F7) or fuse:F2,F5. Default F7 falls back to F2 if missing.")
     p.add_argument("--split-policy", choices=("random", "leave_genome", "leave_genus"),
                    default="random")
     p.add_argument("--query-split", default="query")
@@ -81,7 +83,8 @@ def main(argv: list[str] | None = None) -> int:
 
     f2 = np.load(args.f2)
     vectors = np.load(args.vectors)
-    f1 = np.load(args.f1) if args.f1.is_file() else None
+    moe = MoEFeatures.load(args.features_dir, n_rows=len(rows))
+    moe.f2 = f2
     if not args.atlas_members.is_file():
         LOG.error("missing atlas members: %s", args.atlas_members)
         return 1
@@ -100,13 +103,17 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("empty atlas (%d) or queries (%d)", len(atlas_idx), len(query_idx))
         return 1
 
-    allowed = rev.available_views(f1)
+    allowed = rev.available_views(moe, include_baselines=False)
+    feature_view_req = args.feature_view
+    if feature_view_req == "F7" and "F7" not in allowed:
+        LOG.warning("F7 not available — falling back to F2 for MoE annotator")
+        feature_view_req = "F2"
 
-    fuse = args.feature_view.startswith("fuse:")
+    fuse = feature_view_req.startswith("fuse:")
     if fuse:
-        view_names = [v.strip() for v in args.feature_view[5:].split(",") if v.strip()]
+        view_names = [v.strip() for v in feature_view_req[5:].split(",") if v.strip()]
         if not view_names:
-            LOG.error("empty fuse view list in %r", args.feature_view)
+            LOG.error("empty fuse view list in %r", feature_view_req)
             return 1
         for v in view_names:
             if v not in allowed:
@@ -115,19 +122,19 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
         fuse_label = "HYBRID_" + "_".join(view_names)
         sim_all, atlas_idx, query_idx = rev.fused_similarity_matrix(
-            view_names, f1, f2, vectors, atlas_idx, query_idx,
+            view_names, moe, vectors, atlas_idx, query_idx,
         )
         if sim_all.size == 0 or not atlas_idx or not query_idx:
             LOG.error("fused similarity empty after finite-row intersection")
             return 1
         feature_view = fuse_label
     else:
-        feature_view = args.feature_view
+        feature_view = feature_view_req
         if feature_view not in allowed:
             LOG.error("unknown or unavailable view %s (available: %s)",
                       feature_view, ", ".join(sorted(allowed)))
             return 1
-        feats = rev.build_feature_matrix(feature_view, f1, f2, vectors)
+        feats = rev.build_feature_matrix(feature_view, moe, vectors)
         if feature_view in rev.MOE_VIEWS:
             atlas_idx = rev.finite_indices(feats, atlas_idx)
             query_idx = rev.finite_indices(feats, query_idx)

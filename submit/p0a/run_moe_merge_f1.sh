@@ -56,4 +56,6 @@ echo ">>> F2 (CLR) from F1"
     --f1 "${REPO_DIR}/phase0/features/F1.npy" \
     --output "${REPO_DIR}/phase0/features/F2.npy"
 
+echo "NOTE: for F3–F7 use submit/p0a/run_moe_merge_features.sh after re-extraction"
+
 echo "Done: phase0/features/F1.npy F2.npy"

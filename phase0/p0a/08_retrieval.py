@@ -22,6 +22,7 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
 from lib.broad_rules import NON_EVAL_LABELS  # noqa: E402
+from lib.moe_feature_store import MoEFeatures  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 LOG = logging.getLogger("retrieval")
@@ -48,6 +49,10 @@ BASELINE_VIEWS: dict[str, str] = {
 MOE_VIEWS: dict[str, str] = {
     "F1": "moe",
     "F2": "moe",
+    "F3": "moe",
+    "F4": "moe",
+    "F5": "moe",
+    "F7": "moe",
 }
 
 ALL_VIEW_NAMES = frozenset(list(MOE_VIEWS) + list(BASELINE_VIEWS))
@@ -86,16 +91,11 @@ def finite_indices(feats: np.ndarray, indices: list[int]) -> list[int]:
 
 def build_feature_matrix(
     name: str,
-    f1: np.ndarray | None,
-    f2: np.ndarray,
+    moe: MoEFeatures,
     vectors: np.lib.npyio.NpzFile,
 ) -> np.ndarray:
-    if name == "F1":
-        if f1 is None:
-            raise ValueError("F1 not loaded")
-        return f1
-    if name == "F2":
-        return f2
+    if name in MOE_VIEWS:
+        return moe.matrix(name)
     if name == "BC2_codon":
         return np.asarray(vectors["codon_usage"], dtype=np.float32)
     if name == "BC3_aa":
@@ -178,15 +178,14 @@ def intersect_indices(
 
 def fused_similarity_matrix(
     view_names: list[str],
-    f1: np.ndarray | None,
-    f2: np.ndarray,
+    moe: MoEFeatures,
     vectors: np.lib.npyio.NpzFile,
     atlas_idx: list[int],
     query_idx: list[int],
 ) -> tuple[np.ndarray, list[int], list[int]]:
     """Mean standardized cosine similarity across views."""
     feat_mats = [
-        build_feature_matrix(v, f1, f2, vectors) for v in view_names
+        build_feature_matrix(v, moe, vectors) for v in view_names
     ]
     atlas_idx, query_idx = intersect_indices(feat_mats, atlas_idx, query_idx)
     if not atlas_idx or not query_idx:
@@ -204,10 +203,10 @@ def fused_similarity_matrix(
     return fused, atlas_idx, query_idx
 
 
-def available_views(f1: np.ndarray | None) -> set[str]:
-    views = set(BASELINE_VIEWS) | {"F2"}
-    if f1 is not None:
-        views.add("F1")
+def available_views(moe: MoEFeatures, *, include_baselines: bool = True) -> set[str]:
+    views = set(moe.available_moe_views())
+    if include_baselines:
+        views |= set(BASELINE_VIEWS)
     return views
 
 
@@ -274,8 +273,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
     p.add_argument("--vectors", type=Path, default=Path("phase0/cds/cds_vectors.npz"))
     p.add_argument("--f2", type=Path, default=Path("phase0/features/F2.npy"))
+    p.add_argument("--features-dir", type=Path, default=Path("phase0/features"),
+                   help="Directory with F1–F7 .npy arrays aligned to metadata.")
     p.add_argument("--f1", type=Path, default=Path("phase0/features/F1.npy"),
                    help="MoE F1 routing matrix (optional; skipped if missing).")
+    p.add_argument("--moe-only", action="store_true",
+                   help="Evaluate MoE-native views only (F1–F7); skip composition baselines.")
     p.add_argument("--atlas-members", type=Path,
                    default=Path("phase0/atlas/atlas_A1_members.tsv"))
     p.add_argument("--atlas-id", default="A1")
@@ -335,18 +338,20 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("F2 rows %d != metadata %d", f2.shape[0], len(rows))
         return 1
 
-    f1: np.ndarray | None = None
-    feature_views: dict[str, str] = dict(BASELINE_VIEWS)
-    if args.f1.is_file():
-        f1 = np.load(args.f1)
-        if f1.shape[0] != len(rows):
-            LOG.error("F1 rows %d != metadata %d", f1.shape[0], len(rows))
-            return 1
-        n_fin_f1 = int(np.isfinite(f1).all(axis=1).sum())
-        LOG.info("F1: %d / %d finite rows", n_fin_f1, len(rows))
-        feature_views = {**MOE_VIEWS, **BASELINE_VIEWS}
+    moe = MoEFeatures.load(args.features_dir, n_rows=len(rows))
+    if moe.f2.shape != f2.shape:
+        LOG.error("--f2 path shape %s != features-dir F2 %s", f2.shape, moe.f2.shape)
+        return 1
+    moe.f2 = f2  # prefer explicit --f2 path
+
+    moe_views = moe.available_moe_views()
+    LOG.info("MoE views available: %s", ", ".join(sorted(moe_views)) or "(none)")
+    if args.moe_only:
+        feature_views = {v: "moe" for v in sorted(moe_views)}
+    elif moe_views:
+        feature_views = {**{v: "moe" for v in moe_views}, **BASELINE_VIEWS}
     else:
-        LOG.warning("F1 not found at %s — eval will use F2 + baselines only", args.f1)
+        LOG.warning("no MoE views — eval will use F2 + baselines only")
         feature_views = {"F2": "moe", **BASELINE_VIEWS}
 
     query_idx: list[int] = []
@@ -387,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
     write_header = args.fresh or not args.output.exists() or args.output.stat().st_size == 0
     now = utc_now()
     commit = git_head_sha(_HERE.parents[1]) or ""
-    allowed = available_views(f1)
+    allowed = available_views(moe, include_baselines=not args.moe_only)
     n_rows_written = 0
 
     with open(args.output, write_mode, newline="") as fout:
@@ -398,7 +403,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.skip_single_views:
             for view in feature_views:
                 LOG.info("view %s", view)
-                feats = build_feature_matrix(view, f1, f2, vectors)
+                feats = build_feature_matrix(view, moe, vectors)
                 if view in MOE_VIEWS:
                     view_atlas_idx = finite_indices(feats, atlas_idx)
                     view_query_idx = finite_indices(feats, query_idx)
@@ -471,7 +476,7 @@ def main(argv: list[str] | None = None) -> int:
             fuse_label = "HYBRID_" + "_".join(fuse_names)
             LOG.info("fused view %s from %s", fuse_label, fuse_names)
             sim_all, fuse_atlas_idx, fuse_query_idx = fused_similarity_matrix(
-                fuse_names, f1, f2, vectors, atlas_idx, query_idx,
+                fuse_names, moe, vectors, atlas_idx, query_idx,
             )
             if sim_all.size == 0:
                 LOG.warning("skip fused view: empty atlas or queries after intersection")

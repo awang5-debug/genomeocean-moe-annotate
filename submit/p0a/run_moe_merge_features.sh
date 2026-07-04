@@ -1,0 +1,82 @@
+#!/bin/bash
+#SBATCH --job-name=p0a_moe_merge
+#SBATCH --account=pc_jgiga
+#SBATCH --partition=lr7
+#SBATCH --qos=lr_normal
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=16G
+#SBATCH --time=0:45:00
+#SBATCH --output=phase0/logs/p0a_moe_merge_%j.out
+#SBATCH --error=phase0/logs/p0a_moe_merge_%j.err
+
+# Merge routing shards → F1–F5.npy + F2/F7 (CPU).
+#
+# After GPU array extraction (with updated eval_routing_fingerprint.py):
+#   ARRAY=$(sbatch --parsable --partition=es0 submit/p0a/run_moe_extract_genome.sh)
+#   sbatch --dependency=afterok:${ARRAY} submit/p0a/run_moe_merge_features.sh
+#
+# If shards only have F1 (old extraction), merge still writes F1/F2 only.
+
+set -euo pipefail
+
+if [ -n "${SLURM_SUBMIT_DIR:-}" ] && [ -d "${SLURM_SUBMIT_DIR}/phase0" ]; then
+    REPO_DIR="${SLURM_SUBMIT_DIR}"
+else
+    REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+fi
+export REPO_DIR
+cd "${REPO_DIR}"
+
+source "${REPO_DIR}/phase0/p0a/env.sh"
+
+SHARDS="${REPO_DIR}/phase0/features/routing_shards"
+MERGED="${REPO_DIR}/phase0/features/routing_merged"
+MODEL_NAME="moe_f1"
+FEATURES="${REPO_DIR}/phase0/features"
+
+echo ">>> merge shards"
+"${PYTHON}" "${REPO_DIR}/phase0/p0a/07_merge_routing_shards.py" \
+    --routing_dir "${SHARDS}" \
+    --model_name "${MODEL_NAME}" \
+    --output_dir "${MERGED}" \
+    --output_model_name moe_f1_merged
+
+echo ">>> align F1 to cds_metadata.tsv"
+"${PYTHON}" "${REPO_DIR}/phase0/p0a/07_align_f1_to_metadata.py" \
+    --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
+    --routing_dir "${MERGED}" \
+    --model_name moe_f1_merged \
+    --output "${FEATURES}/F1.npy"
+
+echo ">>> align F3/F4/F5 (if present in merged NPZ)"
+"${PYTHON}" "${REPO_DIR}/phase0/p0a/07_align_moe_views.py" \
+    --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
+    --routing_dir "${MERGED}" \
+    --model_name moe_f1_merged \
+    --output-dir "${FEATURES}"
+
+echo ">>> F2 (CLR) from F1"
+"${PYTHON}" "${REPO_DIR}/phase0/p0a/07_compute_f2.py" \
+    --f1 "${FEATURES}/F1.npy" \
+    --output "${FEATURES}/F2.npy"
+
+if [ -f "${FEATURES}/F5.npy" ]; then
+    echo ">>> F7 = standardized concat(F2, F5)"
+    "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_compute_f7.py" \
+        --f2 "${FEATURES}/F2.npy" \
+        --f5 "${FEATURES}/F5.npy" \
+        --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
+        --output "${FEATURES}/F7.npy"
+else
+    echo "NOTE: F5.npy missing — re-run GPU extraction, then this merge job again for F7"
+fi
+
+echo ">>> feature manifest"
+"${PYTHON}" "${REPO_DIR}/phase0/p0a/07_write_feature_manifest.py" \
+    --features-dir "${FEATURES}" \
+    --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv"
+
+echo "Done."
+ls -lh "${FEATURES}"/F*.npy 2>/dev/null || true

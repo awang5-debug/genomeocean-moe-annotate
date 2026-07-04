@@ -34,6 +34,9 @@ submit/p0a/                       LRC Slurm wrappers
 ├── run_overnight.sh              Overnight: hybrid matrix + annotator + top-k
 ├── run_validation.sh             Audit overnight/sweep results (~1 min)
 ├── run_head_to_head.sh           Controlled singles+hybrid + per-category (~1 hr)
+├── run_moe_merge_features.sh     Merge shards → F1–F7 + feature_manifest (CPU)
+├── run_moe_eval_native.sh          MoE-only retrieval sweep F1–F7 (~1 hr)
+├── run_annotate_moe.sh           MoE kNN annotator (F7 default, no baselines)
 └── backup_p0a_bundle.sh          Tarball CDS + F1/F2 + labels + results (LRC only)
 ```
 
@@ -161,8 +164,30 @@ sbatch --dependency=afterok:${ARRAY} submit/p0a/run_moe_merge_f1.sh
 ```
 
 Extraction scans **whole contigs** then aggregates per gene — runtime scales with
-genome size, not CDS count. F3–F10 and F9 windows are not yet implemented;
+genome size, not CDS count. **F3–F5 and F7** are computed during extraction (GPU)
+and merge (CPU). **F9 windows** and **F10 likelihood** are not yet implemented;
 F2 (CLR) is computed CPU-side from F1 after merge.
+
+### MoE-native path (prototype default)
+
+After F1/F2 exist, **re-run GPU extraction** once with updated
+`eval/eval_routing_fingerprint.py` to populate F3–F5, then:
+
+```bash
+# Re-extract all genomes (overwrites shards with F1+F3+F4+F5)
+ARRAY=$(sbatch --parsable --partition=es0 submit/p0a/run_moe_extract_genome.sh)
+sbatch --dependency=afterok:${ARRAY} submit/p0a/run_moe_merge_features.sh
+
+# MoE-only eval + PRIMARY_VIEW recommendation
+sbatch submit/p0a/run_moe_eval_native.sh
+cat phase0/reports/moe_native_summary.md
+
+# MoE kNN annotator (F7 if available, else F2)
+sbatch submit/p0a/run_annotate_moe.sh
+```
+
+Composition baselines (BC2/BC3/BC4) remain available via `run_head_to_head.sh`
+for **gate checks only** — not for the MoE annotator prototype.
 
 ## Retrieval evaluation (CPU on LRC)
 
@@ -232,8 +257,7 @@ Scripts: `16_validate_results.py`, `17_per_category_hybrid.py`.
 
 - `02_traditional_labels.py` — DIAMOND/HMMER/eggNOG (needs LRC tools/containers)
 - `primary_family_label` — family-level labels from traditional annotation
-- `07_features_moe.py` — F3–F10 from single-pass hooks (F1/F2 path exists)
-- `retrieval_topk.tsv` — per-query neighbor export for error analysis
+- **F9** window-level routing (300/600/900 bp) and **F10** likelihood/OOD hooks
 - Decision gates (`phase0_gates.tsv`) and full `metrics_dashboard.tsv` (§23)
 
 ## Provenance

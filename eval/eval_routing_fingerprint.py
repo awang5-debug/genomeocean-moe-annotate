@@ -26,10 +26,15 @@ import argparse
 import json
 import logging
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
 import torch
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(_REPO_ROOT / "phase0"))
+from lib.moe_feature_views import views_from_token_block  # noqa: E402
 
 from eval_expert_specialization import (
     build_token_coordinate_map,
@@ -296,70 +301,76 @@ def extract_contig_routing(
     return contig_coords, full_probs_out
 
 
+def _aggregate_gene_views_from_probs(
+    token_probs: np.ndarray,
+    num_layers: int,
+    num_experts: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """F1/F3/F4/F5 for one gene token block (layers, n_tokens, experts)."""
+    return views_from_token_block(token_probs, num_layers, num_experts)
+
+
 def aggregate_gene_fingerprints(
     token_coords: list[tuple[int, int]],
     full_probs: np.ndarray,
     genes: list[dict],
     contig_name: str,
     min_tokens: int = 3,
-) -> tuple[np.ndarray, list[dict]]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[dict]]:
     """
-    Aggregate per-token routing probabilities into per-gene fingerprints.
+    Aggregate per-token routing probabilities into per-gene MoE feature views.
 
-    For each gene, find tokens overlapping its coordinate range, average their
-    routing vectors across all layers, and concatenate into a single fingerprint.
-
-    Args:
-        token_coords: (bp_start, bp_end) per token
-        full_probs: (num_layers, num_tokens, num_experts)
-        genes: parsed GFF3 gene list (filtered to this contig)
-        contig_name: current contig
-        min_tokens: minimum tokens overlapping a gene to include it
-
-    Returns:
-        fingerprints: (N_genes, num_layers * num_experts)
-        kept_genes: metadata for genes with enough tokens
+    Returns F1, F3, F4, F5 arrays and kept gene metadata.
     """
     num_layers, num_tokens, num_experts = full_probs.shape
     fp_dim = num_layers * num_experts
 
-    # Build sorted token start positions for binary search
     if not token_coords:
-        return np.zeros((0, fp_dim), dtype=np.float32), []
+        empty = np.zeros((0, fp_dim), dtype=np.float32)
+        return empty, empty, empty, np.zeros((0, 716), dtype=np.float32), []
 
     tok_starts = np.array([c[0] for c in token_coords])
     tok_ends = np.array([c[1] for c in token_coords])
 
-    fingerprints = []
-    kept_genes = []
+    f1_list: list[np.ndarray] = []
+    f3_list: list[np.ndarray] = []
+    f4_list: list[np.ndarray] = []
+    f5_list: list[np.ndarray] = []
+    kept_genes: list[dict] = []
 
     contig_genes = [g for g in genes if g["contig"] == contig_name]
 
     for gene in contig_genes:
         g_start, g_end = gene["start"], gene["end"]
-
-        # Find overlapping tokens via binary search
-        # Tokens overlap if tok_start < g_end AND tok_end > g_start
         candidates = np.where((tok_starts < g_end) & (tok_ends > g_start))[0]
-
         if len(candidates) < min_tokens:
             continue
 
-        # Average routing probs across overlapping tokens at each layer
-        # full_probs shape: (layers, tokens, experts)
-        token_probs = full_probs[:, candidates, :]  # (layers, n_overlap, experts)
-        mean_probs = token_probs.mean(axis=1)  # (layers, experts)
-        fp = mean_probs.flatten()  # (layers * experts,)
+        token_probs = full_probs[:, candidates, :]
+        f1, f3, f4, f5 = _aggregate_gene_views_from_probs(
+            token_probs, num_layers, num_experts,
+        )
+        f1_list.append(f1)
+        f3_list.append(f3)
+        f4_list.append(f4)
+        f5_list.append(f5)
+        kept_genes.append({**gene, "num_tokens": int(len(candidates))})
 
-        fingerprints.append(fp)
-        kept_genes.append({
-            **gene,
-            "num_tokens": int(len(candidates)),
-        })
-
-    if fingerprints:
-        return np.stack(fingerprints).astype(np.float32), kept_genes
-    return np.zeros((0, fp_dim), dtype=np.float32), []
+    if f1_list:
+        return (
+            np.stack(f1_list).astype(np.float32),
+            np.stack(f3_list).astype(np.float32),
+            np.stack(f4_list).astype(np.float32),
+            np.stack(f5_list).astype(np.float32),
+            kept_genes,
+        )
+    return (
+        np.zeros((0, fp_dim), dtype=np.float32),
+        np.zeros((0, fp_dim), dtype=np.float32),
+        np.zeros((0, num_layers * 28), dtype=np.float32),
+        np.zeros((0, 716), dtype=np.float32),
+        [],
+    )
 
 
 def reverse_complement(seq: str) -> str:
@@ -377,60 +388,71 @@ def aggregate_gene_fingerprints_strand_corrected(
     contig_name: str,
     contig_length: int,
     min_tokens: int = 3,
-) -> tuple[np.ndarray, list[dict]]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[dict]]:
     """
     Strand-corrected aggregation: use forward-strand routing for plus-strand
     genes and reverse-complement routing for minus-strand genes.
-
-    rev_token_coords are in reverse-complement coordinate space. We convert
-    gene coordinates to RC space: rc_start = contig_length - end,
-    rc_end = contig_length - start.
     """
     num_layers, _, num_experts = fwd_full_probs.shape
     fp_dim = num_layers * num_experts
 
     contig_genes = [g for g in genes if g["contig"] == contig_name]
     if not contig_genes:
-        return np.zeros((0, fp_dim), dtype=np.float32), []
+        empty_f5 = np.zeros((0, 716), dtype=np.float32)
+        empty = np.zeros((0, fp_dim), dtype=np.float32)
+        return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, []
 
-    # Build arrays for forward strand
     fwd_starts = np.array([c[0] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
     fwd_ends = np.array([c[1] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
-
-    # Build arrays for reverse strand
     rev_starts = np.array([c[0] for c in rev_token_coords]) if rev_token_coords else np.array([])
     rev_ends = np.array([c[1] for c in rev_token_coords]) if rev_token_coords else np.array([])
 
-    fingerprints = []
-    kept_genes = []
+    f1_list: list[np.ndarray] = []
+    f3_list: list[np.ndarray] = []
+    f4_list: list[np.ndarray] = []
+    f5_list: list[np.ndarray] = []
+    kept_genes: list[dict] = []
 
     for gene in contig_genes:
         g_start, g_end = gene["start"], gene["end"]
         strand = gene.get("strand", "+")
 
         if strand == "-" and len(rev_starts) > 0:
-            # Convert gene coords to RC space
             rc_start = contig_length - g_end
             rc_end = contig_length - g_start
             candidates = np.where((rev_starts < rc_end) & (rev_ends > rc_start))[0]
             probs = rev_full_probs
         else:
-            candidates = np.where((fwd_starts < g_end) & (fwd_ends > g_start))[0] if len(fwd_starts) > 0 else np.array([])
+            candidates = (
+                np.where((fwd_starts < g_end) & (fwd_ends > g_start))[0]
+                if len(fwd_starts) > 0 else np.array([])
+            )
             probs = fwd_full_probs
 
         if len(candidates) < min_tokens:
             continue
 
         token_probs = probs[:, candidates, :]
-        mean_probs = token_probs.mean(axis=1)
-        fp = mean_probs.flatten()
-
-        fingerprints.append(fp)
+        f1, f3, f4, f5 = _aggregate_gene_views_from_probs(
+            token_probs, num_layers, num_experts,
+        )
+        f1_list.append(f1)
+        f3_list.append(f3)
+        f4_list.append(f4)
+        f5_list.append(f5)
         kept_genes.append({**gene, "num_tokens": int(len(candidates))})
 
-    if fingerprints:
-        return np.stack(fingerprints).astype(np.float32), kept_genes
-    return np.zeros((0, fp_dim), dtype=np.float32), []
+    if f1_list:
+        return (
+            np.stack(f1_list).astype(np.float32),
+            np.stack(f3_list).astype(np.float32),
+            np.stack(f4_list).astype(np.float32),
+            np.stack(f5_list).astype(np.float32),
+            kept_genes,
+        )
+    empty_f5 = np.zeros((0, 716), dtype=np.float32)
+    empty = np.zeros((0, fp_dim), dtype=np.float32)
+    return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, []
 
 
 # ---------------------------------------------------------------------------
@@ -508,6 +530,9 @@ def main():
     logging.info("Found %d FASTA files, %d GFF files", len(fasta_files), len(gff_files))
 
     all_fingerprints = []
+    all_f3 = []
+    all_f4 = []
+    all_f5 = []
     all_metadata = []
 
     for fasta_path in fasta_files:
@@ -536,6 +561,9 @@ def main():
         contigs_needed = {g["contig"] for g in genes}
 
         genome_fps = []
+        genome_f3 = []
+        genome_f4 = []
+        genome_f5 = []
         genome_meta = []
 
         for contig_name, sequence in contigs.items():
@@ -563,7 +591,7 @@ def main():
                 # Only aggregate minus-strand genes
                 minus_genes = [g for g in genes if g.get("strand") == "-"]
                 empty_fwd = ([], np.zeros((num_layers, 0, num_experts), dtype=np.float32))
-                fps, kept = aggregate_gene_fingerprints_strand_corrected(
+                fps, f3, f4, f5, kept = aggregate_gene_fingerprints_strand_corrected(
                     empty_fwd[0], empty_fwd[1],
                     rev_coords, rev_probs,
                     minus_genes, contig_name, len(sequence),
@@ -592,7 +620,7 @@ def main():
                     )
                     logging.info("    RC: %d tokens", len(rev_coords))
 
-                    fps, kept = aggregate_gene_fingerprints_strand_corrected(
+                    fps, f3, f4, f5, kept = aggregate_gene_fingerprints_strand_corrected(
                         token_coords, full_probs,
                         rev_coords, rev_probs,
                         genes, contig_name, len(sequence),
@@ -600,16 +628,18 @@ def main():
                     )
                     del rev_probs
                 else:
-                    fps, kept = aggregate_gene_fingerprints(
+                    fps, f3, f4, f5, kept = aggregate_gene_fingerprints(
                         token_coords, full_probs, genes, contig_name,
                         min_tokens=args.min_tokens,
                     )
 
             if len(kept) > 0:
-                # Add genome name to metadata
                 for g in kept:
                     g["genome"] = genome_name
                 genome_fps.append(fps)
+                genome_f3.append(f3)
+                genome_f4.append(f4)
+                genome_f5.append(f5)
                 genome_meta.extend(kept)
 
             logging.info("    %d genes with fingerprints", len(kept))
@@ -620,6 +650,9 @@ def main():
 
         if genome_fps:
             all_fingerprints.append(np.concatenate(genome_fps, axis=0))
+            all_f3.append(np.concatenate(genome_f3, axis=0))
+            all_f4.append(np.concatenate(genome_f4, axis=0))
+            all_f5.append(np.concatenate(genome_f5, axis=0))
             all_metadata.extend(genome_meta)
 
         logging.info("  Total genes for %s: %d", genome_name, len(genome_meta))
@@ -627,11 +660,22 @@ def main():
     # Concatenate and save
     if all_fingerprints:
         fingerprints = np.concatenate(all_fingerprints, axis=0)
+        f3_arr = np.concatenate(all_f3, axis=0)
+        f4_arr = np.concatenate(all_f4, axis=0)
+        f5_arr = np.concatenate(all_f5, axis=0)
     else:
         fingerprints = np.zeros((0, fp_dim), dtype=np.float32)
+        f3_arr = np.zeros((0, fp_dim), dtype=np.float32)
+        f4_arr = np.zeros((0, num_layers * 28), dtype=np.float32)
+        f5_arr = np.zeros((0, 716), dtype=np.float32)
 
     logging.info("=" * 60)
-    logging.info("TOTAL: %d genes across all genomes, fingerprint dim=%d", len(all_metadata), fp_dim)
+    logging.info(
+        "TOTAL: %d genes — F1 dim=%d F3=%d F4=%d F5=%d",
+        len(all_metadata), fp_dim, f3_arr.shape[1] if f3_arr.size else 0,
+        f4_arr.shape[1] if f4_arr.size else 0,
+        f5_arr.shape[1] if f5_arr.size else 0,
+    )
 
     # Feature type distribution
     ft_counts = {}
@@ -643,8 +687,16 @@ def main():
 
     # Save
     fp_path = os.path.join(args.output_dir, f"{args.model_name}_fingerprints.npz")
-    np.savez_compressed(fp_path, fingerprints=fingerprints)
-    logging.info("Fingerprints saved to %s", fp_path)
+    tmp_path = fp_path + ".tmp"
+    np.savez_compressed(
+        tmp_path,
+        fingerprints=fingerprints,
+        f3=f3_arr,
+        f4=f4_arr,
+        f5=f5_arr,
+    )
+    os.replace(tmp_path, fp_path)
+    logging.info("Fingerprints saved to %s (keys: fingerprints, f3, f4, f5)", fp_path)
 
     meta_path = os.path.join(args.output_dir, f"{args.model_name}_metadata.json")
     with open(meta_path, "w") as f:

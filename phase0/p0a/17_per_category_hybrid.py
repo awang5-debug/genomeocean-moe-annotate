@@ -22,6 +22,7 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
 from lib.broad_rules import NON_EVAL_LABELS  # noqa: E402
+from lib.moe_feature_store import MoEFeatures  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 LOG = logging.getLogger("per_cat_hybrid")
@@ -77,8 +78,8 @@ def eval_category(
     return {c: (hits[c], scored[c], total[c]) for c in top_cats}
 
 
-def build_single_sim(rev, view, f1, f2, vectors, atlas_idx, query_idx):
-    feats = rev.build_feature_matrix(view, f1, f2, vectors)
+def build_single_sim(rev, view, moe, vectors, atlas_idx, query_idx):
+    feats = rev.build_feature_matrix(view, moe, vectors)
     if view in rev.MOE_VIEWS:
         atlas_idx = rev.finite_indices(feats, atlas_idx)
         query_idx = rev.finite_indices(feats, query_idx)
@@ -96,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
     p.add_argument("--vectors", type=Path, default=Path("phase0/cds/cds_vectors.npz"))
     p.add_argument("--f2", type=Path, default=Path("phase0/features/F2.npy"))
-    p.add_argument("--f1", type=Path, default=Path("phase0/features/F1.npy"))
+    p.add_argument("--features-dir", type=Path, default=Path("phase0/features"))
     p.add_argument("--atlas-members", type=Path,
                    default=Path("phase0/atlas/atlas_A1_members.tsv"))
     p.add_argument("--topk", type=int, default=10)
@@ -133,12 +134,10 @@ def main(argv: list[str] | None = None) -> int:
 
     f2 = np.load(args.f2)
     vectors = np.load(args.vectors)
-    f1 = np.load(args.f1) if args.f1.is_file() else None
+    moe = MoEFeatures.load(args.features_dir, n_rows=len(rows))
+    moe.f2 = f2
     if f2.shape[0] != len(rows):
         LOG.error("F2 rows %d != metadata %d", f2.shape[0], len(rows))
-        return 1
-    if f1 is not None and f1.shape[0] != len(rows):
-        LOG.error("F1 rows %d != metadata %d", f1.shape[0], len(rows))
         return 1
 
     query_idx: list[int] = []
@@ -167,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
 
     views: list[tuple[str, str]] = []
     for v in SINGLE_VIEWS:
-        if v == "F1" and f1 is None:
+        if v in rev.MOE_VIEWS and not moe.has_view(v):
             continue
         views.append((v, v))
     views.extend(HYBRID_VIEWS)
@@ -188,12 +187,12 @@ def main(argv: list[str] | None = None) -> int:
             if view_arg.startswith("fuse:"):
                 names = [v.strip() for v in view_arg[5:].split(",") if v.strip()]
                 sim, a_idx, q_idx = rev.fused_similarity_matrix(
-                    names, f1, f2, vectors, atlas_idx, query_idx,
+                    names, moe, vectors, atlas_idx, query_idx,
                 )
                 method = "hybrid"
             else:
                 sim, a_idx, q_idx = build_single_sim(
-                    rev, view_arg, f1, f2, vectors, list(atlas_idx), list(query_idx),
+                    rev, view_arg, moe, vectors, list(atlas_idx), list(query_idx),
                 )
                 method = "moe" if view_arg in rev.MOE_VIEWS else "baseline"
             if sim is None or sim.size == 0 or not a_idx or not q_idx:

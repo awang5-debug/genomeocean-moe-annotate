@@ -77,10 +77,21 @@ for f in \
     phase0/cds/protein_sequences.faa \
     phase0/features/F1.npy \
     phase0/features/F2.npy \
+    phase0/features/F3.npy \
+    phase0/features/F4.npy \
+    phase0/features/F5.npy \
+    phase0/features/F7.npy \
+    phase0/features/feature_manifest.json \
     phase0/features/f1_alignment.tsv
 do
     copy_if_exists "${f}"
 done
+
+# Merged routing NPZ (all genomes concatenated — avoids re-merge if shards lost)
+if [ -d "${REPO_DIR}/phase0/features/routing_merged" ]; then
+    mkdir -p "${STAGING}/phase0/features/routing_merged"
+    cp -a "${REPO_DIR}/phase0/features/routing_merged/." "${STAGING}/phase0/features/routing_merged/"
+fi
 
 # --- labels ---
 if [ -d "${REPO_DIR}/phase0/labels" ]; then
@@ -122,7 +133,11 @@ for f in \
     phase0/retrieval/retrieval_topk_F2.tsv \
     phase0/retrieval/retrieval_topk_hybrid.tsv \
     phase0/reports/overnight_summary.md \
-    phase0/reports/validation_report.md
+    phase0/reports/validation_report.md \
+    phase0/retrieval/moe_native_metrics.tsv \
+    phase0/reports/moe_native_summary.md \
+    phase0/retrieval/retrieval_topk_moe_F7.tsv \
+    phase0/retrieval/retrieval_topk_moe_F2.tsv \
 do
     copy_if_exists "${f}"
 done

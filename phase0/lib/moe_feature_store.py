@@ -1,0 +1,102 @@
+"""Load aligned MoE feature matrices (F1–F7) for retrieval and annotation."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+MOE_VIEW_NAMES = ("F1", "F2", "F3", "F4", "F5", "F7")
+
+
+@dataclass
+class MoEFeatures:
+    """Aligned MoE feature arrays indexed like cds_metadata.tsv rows."""
+
+    f2: np.ndarray
+    f1: np.ndarray | None = None
+    f3: np.ndarray | None = None
+    f4: np.ndarray | None = None
+    f5: np.ndarray | None = None
+    f7: np.ndarray | None = None
+
+    @classmethod
+    def load(
+        cls,
+        features_dir: Path,
+        n_rows: int | None = None,
+        *,
+        require_f2: bool = True,
+    ) -> MoEFeatures:
+        f2_path = features_dir / "F2.npy"
+        if require_f2 and not f2_path.is_file():
+            raise FileNotFoundError(f2_path)
+        f2 = np.load(f2_path) if f2_path.is_file() else None
+        if f2 is not None and n_rows is not None and f2.shape[0] != n_rows:
+            raise ValueError(f"F2 rows {f2.shape[0]} != metadata {n_rows}")
+
+        def _load(name: str) -> np.ndarray | None:
+            path = features_dir / f"{name}.npy"
+            if not path.is_file():
+                return None
+            arr = np.load(path)
+            if n_rows is not None and arr.shape[0] != n_rows:
+                raise ValueError(f"{name} rows {arr.shape[0]} != metadata {n_rows}")
+            return arr
+
+        return cls(
+            f2=f2 if f2 is not None else np.full((n_rows or 0, 96), np.nan, dtype=np.float32),
+            f1=_load("F1"),
+            f3=_load("F3"),
+            f4=_load("F4"),
+            f5=_load("F5"),
+            f7=_load("F7"),
+        )
+
+    def matrix(self, name: str) -> np.ndarray:
+        key = name.upper()
+        if key == "F1":
+            if self.f1 is None:
+                raise ValueError("F1 not loaded")
+            return self.f1
+        if key == "F2":
+            return self.f2
+        if key == "F3":
+            if self.f3 is None:
+                raise ValueError("F3 not loaded")
+            return self.f3
+        if key == "F4":
+            if self.f4 is None:
+                raise ValueError("F4 not loaded")
+            return self.f4
+        if key == "F5":
+            if self.f5 is None:
+                raise ValueError("F5 not loaded")
+            return self.f5
+        if key == "F7":
+            if self.f7 is None:
+                raise ValueError("F7 not loaded")
+            return self.f7
+        raise ValueError(name)
+
+    def has_view(self, name: str) -> bool:
+        try:
+            mat = self.matrix(name)
+        except ValueError:
+            return False
+        return bool(np.isfinite(mat).any())
+
+    def available_moe_views(self) -> set[str]:
+        out: set[str] = set()
+        for v in MOE_VIEW_NAMES:
+            if self.has_view(v):
+                out.add(v)
+        return out
+
+    def primary_view(self) -> str:
+        """Plan default: F7 if available, else best available MoE view."""
+        for v in ("F7", "F2", "F1", "F5", "F3", "F4"):
+            if v in self.available_moe_views():
+                return v
+        return "F2"

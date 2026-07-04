@@ -20,6 +20,7 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
 from lib.broad_rules import NON_EVAL_LABELS  # noqa: E402
+from lib.moe_feature_store import MoEFeatures  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 # Reuse retrieval helpers from 08_retrieval.py (same module path).
@@ -45,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
     p.add_argument("--vectors", type=Path, default=Path("phase0/cds/cds_vectors.npz"))
     p.add_argument("--f2", type=Path, default=Path("phase0/features/F2.npy"))
-    p.add_argument("--f1", type=Path, default=Path("phase0/features/F1.npy"))
+    p.add_argument("--features-dir", type=Path, default=Path("phase0/features"))
     p.add_argument("--atlas-members", type=Path,
                    default=Path("phase0/atlas/atlas_A1_members.tsv"))
     p.add_argument("--topk", type=int, default=10)
@@ -72,12 +73,10 @@ def main(argv: list[str] | None = None) -> int:
 
     f2 = np.load(args.f2)
     vectors = np.load(args.vectors)
-    f1 = np.load(args.f1) if args.f1.is_file() else None
-    views: tuple[str, ...]
-    if f1 is not None and f1.shape[0] == len(rows):
-        views = VIEWS_MOE + VIEWS_BASELINE
-    else:
-        views = ("F2",) + VIEWS_BASELINE
+    moe = MoEFeatures.load(args.features_dir, n_rows=len(rows))
+    moe.f2 = f2
+    moe_available = sorted(moe.available_moe_views())
+    views: tuple[str, ...] = tuple(moe_available) + VIEWS_BASELINE if moe_available else ("F2",) + VIEWS_BASELINE
 
     query_idx: list[int] = []
     for i, row in enumerate(rows):
@@ -113,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
         w.writeheader()
 
         for view in views:
-            feats = rev.build_feature_matrix(view, f1, f2, vectors)
+            feats = rev.build_feature_matrix(view, moe, vectors)
             if view in rev.MOE_VIEWS:
                 v_atlas = rev.finite_indices(feats, atlas_idx)
                 v_query = rev.finite_indices(feats, query_idx)

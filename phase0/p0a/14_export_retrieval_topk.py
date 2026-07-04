@@ -20,6 +20,7 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
 from lib.broad_rules import NON_EVAL_LABELS  # noqa: E402
+from lib.moe_feature_store import MoEFeatures  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 LOG = logging.getLogger("export_topk")
@@ -36,29 +37,28 @@ def _load_retrieval():
 def _build_similarity(
     rev,
     feature_view: str,
-    f1: np.ndarray | None,
-    f2: np.ndarray,
+    moe: MoEFeatures,
     vectors: np.lib.npyio.NpzFile,
     atlas_idx: list[int],
     query_idx: list[int],
 ) -> tuple[np.ndarray, list[int], list[int]]:
     if feature_view.startswith("fuse:"):
         names = [v.strip() for v in feature_view[5:].split(",") if v.strip()]
-        allowed = rev.available_views(f1)
+        allowed = rev.available_views(moe, include_baselines=True)
         for v in names:
             if v not in allowed:
                 raise ValueError(f"unavailable fuse view {v!r}")
         sim, atlas_idx, query_idx = rev.fused_similarity_matrix(
-            names, f1, f2, vectors, atlas_idx, query_idx,
+            names, moe, vectors, atlas_idx, query_idx,
         )
         if sim.size == 0:
             raise ValueError("empty fused similarity matrix")
         return sim, atlas_idx, query_idx
 
-    allowed = rev.available_views(f1)
+    allowed = rev.available_views(moe, include_baselines=True)
     if feature_view not in allowed:
         raise ValueError(f"unavailable view {feature_view!r}")
-    feats = rev.build_feature_matrix(feature_view, f1, f2, vectors)
+    feats = rev.build_feature_matrix(feature_view, moe, vectors)
     if feature_view in rev.MOE_VIEWS:
         atlas_idx = rev.finite_indices(feats, atlas_idx)
         query_idx = rev.finite_indices(feats, query_idx)
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
     p.add_argument("--vectors", type=Path, default=Path("phase0/cds/cds_vectors.npz"))
     p.add_argument("--f2", type=Path, default=Path("phase0/features/F2.npy"))
-    p.add_argument("--f1", type=Path, default=Path("phase0/features/F1.npy"))
+    p.add_argument("--features-dir", type=Path, default=Path("phase0/features"))
     p.add_argument("--atlas-members", type=Path,
                    default=Path("phase0/atlas/atlas_A1_members.tsv"))
     p.add_argument("--feature-view", default="F2")
@@ -112,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
 
     f2 = np.load(args.f2)
     vectors = np.load(args.vectors)
-    f1 = np.load(args.f1) if args.f1.is_file() else None
+    moe = MoEFeatures.load(args.features_dir, n_rows=len(rows))
+    moe.f2 = f2
 
     query_idx: list[int] = []
     for i, row in enumerate(rows):
@@ -133,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         sim_all, atlas_idx, query_idx = _build_similarity(
-            rev, args.feature_view, f1, f2, vectors, atlas_idx, query_idx,
+            rev, args.feature_view, moe, vectors, atlas_idx, query_idx,
         )
     except ValueError as exc:
         LOG.error("%s", exc)

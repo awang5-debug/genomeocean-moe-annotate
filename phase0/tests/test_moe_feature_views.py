@@ -1,0 +1,50 @@
+"""Tests for MoE feature view computation (F3/F4/F5)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from lib.moe_feature_views import (  # noqa: E402
+    F4_DIM,
+    F5_DIM,
+    compute_f7,
+    pair_index,
+    views_from_token_block,
+)
+
+
+def test_pair_index_bijection():
+    n = 8
+    idx = 0
+    for a in range(n):
+        for b in range(a + 1, n):
+            assert pair_index(a, b, n) == idx
+            idx += 1
+    assert idx == n * (n - 1) // 2
+
+
+def test_views_from_uniform_routing():
+    rng = np.random.default_rng(0)
+    L, T, E = 12, 50, 8
+    probs = rng.dirichlet(np.ones(E), size=(L, T)).astype(np.float32)
+    f1, f3, f4, f5 = views_from_token_block(probs, L, E)
+    assert f1.shape == (96,)
+    assert f3.shape == (96,)
+    assert f4.shape == (F4_DIM,)
+    assert f5.shape == (F5_DIM,)
+    assert np.isfinite(f1).all()
+    assert np.abs(f3.reshape(L, E).sum(axis=1) - 1.0).max() < 1e-5
+
+
+def test_f7_concat():
+    n = 10
+    f2 = np.random.randn(n, 96).astype(np.float32)
+    f5 = np.random.randn(n, F5_DIM).astype(np.float32)
+    f7 = compute_f7(f2, f5, atlas_row_indices=[0, 1, 2])
+    assert f7.shape == (n, 96 + F5_DIM)
+    assert np.isfinite(f7).all()
