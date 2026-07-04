@@ -117,9 +117,12 @@ for f in \
     phase0/retrieval/broad_per_category.tsv \
     phase0/retrieval/hybrid_metrics.tsv \
     phase0/retrieval/hybrid_metrics_all.tsv \
+    phase0/retrieval/head_to_head_metrics.tsv \
+    phase0/retrieval/broad_per_category_hybrid.tsv \
     phase0/retrieval/retrieval_topk_F2.tsv \
     phase0/retrieval/retrieval_topk_hybrid.tsv \
-    phase0/reports/overnight_summary.md
+    phase0/reports/overnight_summary.md \
+    phase0/reports/validation_report.md
 do
     copy_if_exists "${f}"
 done

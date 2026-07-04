@@ -184,8 +184,16 @@ export_topk F2 "${REPO_DIR}/phase0/retrieval/retrieval_topk_F2.tsv"
 export_topk "fuse:F2,BC3_aa" "${REPO_DIR}/phase0/retrieval/retrieval_topk_hybrid.tsv"
 
 echo ">>> overnight summary report"
+SINGLE_METRICS="${REPO_DIR}/phase0/retrieval/retrieval_metrics_sweep.tsv"
+SINGLE_ARG=()
+if [ -f "${SINGLE_METRICS}" ]; then
+    SINGLE_ARG=(--single-metrics "${SINGLE_METRICS}")
+elif [ -f "${REPO_DIR}/phase0/retrieval/retrieval_metrics.tsv" ]; then
+    SINGLE_ARG=(--single-metrics "${REPO_DIR}/phase0/retrieval/retrieval_metrics.tsv")
+fi
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/15_overnight_summary.py" \
     --hybrid-metrics "${HYBRID_ALL}" \
+    "${SINGLE_ARG[@]+"${SINGLE_ARG[@]}"}" \
     --annotations-dir "${REPO_DIR}/phase0/annotations" \
     --output "${REPO_DIR}/phase0/reports/overnight_summary.md"
 

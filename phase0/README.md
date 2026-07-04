@@ -32,6 +32,8 @@ submit/p0a/                       LRC Slurm wrappers
 ├── run_eval_sweep.sh             Full eval sweep + presentation_summary.md
 ├── run_annotate.sh               Hybrid retrieval + kNN annotator
 ├── run_overnight.sh              Overnight: hybrid matrix + annotator + top-k
+├── run_validation.sh             Audit overnight/sweep results (~1 min)
+├── run_head_to_head.sh           Controlled singles+hybrid + per-category (~1 hr)
 └── backup_p0a_bundle.sh          Tarball CDS + F1/F2 + labels + results (LRC only)
 ```
 
@@ -201,7 +203,7 @@ sbatch submit/p0a/run_annotate.sh
 Writes hybrid retrieval metrics (`F2+BC3_aa` fused similarity) and per-query
 broad-label predictions under `phase0/annotations/`.
 
-### Overnight batch (hybrid matrix + annotator + top-k export)
+## Overnight batch (hybrid matrix + annotator + top-k export)
 
 ```bash
 sbatch submit/p0a/run_overnight.sh
@@ -210,6 +212,21 @@ cat phase0/reports/overnight_summary.md
 
 Runs ~2–4 hours: tests multiple fusion combos on random + leave-genus splits,
 trains prototype annotators, exports neighbor tables, refreshes gold archive.
+
+## Validate results before decisions
+
+After overnight or sweep runs, **audit before interpreting**:
+
+```bash
+# Fast audit (~1 min): duplicates, single-vs-hybrid, leave_genus sanity, annotator consistency
+sbatch submit/p0a/run_validation.sh
+cat phase0/reports/validation_report.md
+
+# Controlled head-to-head + per-category hybrid (~30–60 min)
+sbatch submit/p0a/run_head_to_head.sh
+```
+
+Scripts: `16_validate_results.py`, `17_per_category_hybrid.py`.
 
 ## What's not yet implemented
 
