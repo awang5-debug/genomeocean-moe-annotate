@@ -108,6 +108,8 @@ fi
 # --- atlas ---
 for f in \
     phase0/atlas/atlas_A1_members.tsv \
+    phase0/atlas/atlas_A1_random_members.tsv \
+    phase0/atlas/atlas_A1_leave_genus_members.tsv \
     phase0/atlas/atlas_manifest.tsv
 do
     copy_if_exists "${f}"
@@ -136,8 +138,11 @@ for f in \
     phase0/reports/validation_report.md \
     phase0/retrieval/moe_native_metrics.tsv \
     phase0/reports/moe_native_summary.md \
+    phase0/reports/moe_hard_identity_summary.md \
+    phase0/features/feature_verify_report.md \
+    phase0/retrieval/moe_hard_identity_metrics.tsv \
     phase0/retrieval/retrieval_topk_moe_F7.tsv \
-    phase0/retrieval/retrieval_topk_moe_F2.tsv \
+    phase0/retrieval/retrieval_topk_moe_F2.tsv
 do
     copy_if_exists "${f}"
 done

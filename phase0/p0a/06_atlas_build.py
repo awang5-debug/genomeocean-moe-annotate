@@ -83,11 +83,17 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    members_rel = f"atlas_{args.atlas_id}_members.tsv"
+    members_rel = f"atlas_{args.atlas_id}_{args.split_policy}_members.tsv"
     members_path = args.output_dir / members_rel
+    # Legacy symlink path used by older scripts (random split only).
+    legacy_path = args.output_dir / f"atlas_{args.atlas_id}_members.tsv"
     with open(members_path, "w") as f:
         for cid in member_ids:
             f.write(f"{cid}\n")
+    if args.split_policy == "random":
+        with open(legacy_path, "w") as f:
+            for cid in member_ids:
+                f.write(f"{cid}\n")
 
     gc_vals = []
     len_vals = []

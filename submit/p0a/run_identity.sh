@@ -17,9 +17,15 @@
 #   sbatch submit/p0a/run_identity.sh
 
 set -euo pipefail
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-cd "${REPO_DIR}"
-mkdir -p phase0/logs
+
+if [ -n "${SLURM_SUBMIT_DIR:-}" ] && [ -d "${SLURM_SUBMIT_DIR}/phase0" ]; then
+    REPO_DIR="${SLURM_SUBMIT_DIR}"
+else
+    REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+fi
+export REPO_DIR
+cd "${REPO_DIR}" || exit 1
+mkdir -p "${REPO_DIR}/phase0/logs"
 source "${REPO_DIR}/phase0/p0a/env.sh"
 
 echo "Job started: $(date -u +%FT%TZ)"

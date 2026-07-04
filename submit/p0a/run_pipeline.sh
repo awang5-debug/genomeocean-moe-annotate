@@ -26,10 +26,17 @@
 
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-cd "${REPO_DIR}"
+# Slurm starts jobs in $SLURM_SUBMIT_DIR (where sbatch was run). Use that as
+# the repo root when available — BASH_SOURCE paths are unreliable under sbatch.
+if [ -n "${SLURM_SUBMIT_DIR:-}" ] && [ -d "${SLURM_SUBMIT_DIR}/phase0" ]; then
+    REPO_DIR="${SLURM_SUBMIT_DIR}"
+else
+    REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+fi
+export REPO_DIR
+cd "${REPO_DIR}" || { echo "ERROR: cannot cd to ${REPO_DIR}" >&2; exit 1; }
 
-mkdir -p phase0/logs
+mkdir -p "${REPO_DIR}/phase0/logs"
 
 # Forward any extra args (e.g. --steps identity,splits) to run_p0a.sh
 EXTRA_ARGS=("$@")
@@ -45,6 +52,6 @@ source "${REPO_DIR}/phase0/p0a/env.sh"
 bash "${REPO_DIR}/phase0/p0a/audit_tools.sh" --json \
     > "${REPO_DIR}/phase0/data/tools_audit_lrc.json" 2>/dev/null || true
 
-bash "${REPO_DIR}/phase0/p0a/run_p0a.sh" "${EXTRA_ARGS[@]}"
+bash "${REPO_DIR}/phase0/p0a/run_p0a.sh" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
 echo "Job finished: $(date -u +%FT%TZ)"

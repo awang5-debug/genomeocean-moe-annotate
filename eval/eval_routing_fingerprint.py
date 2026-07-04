@@ -699,8 +699,10 @@ def main():
     logging.info("Fingerprints saved to %s (keys: fingerprints, f3, f4, f5)", fp_path)
 
     meta_path = os.path.join(args.output_dir, f"{args.model_name}_metadata.json")
-    with open(meta_path, "w") as f:
+    tmp_meta = meta_path + ".tmp"
+    with open(tmp_meta, "w") as f:
         json.dump(all_metadata, f, indent=2)
+    os.replace(tmp_meta, meta_path)
     logging.info("Metadata saved to %s (%d entries)", meta_path, len(all_metadata))
 
 

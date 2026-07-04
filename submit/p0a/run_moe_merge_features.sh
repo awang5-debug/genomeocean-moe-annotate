@@ -7,7 +7,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=0:45:00
+#SBATCH --time=1:00:00
 #SBATCH --output=phase0/logs/p0a_moe_merge_%j.out
 #SBATCH --error=phase0/logs/p0a_moe_merge_%j.err
 
@@ -69,14 +69,24 @@ if [ -f "${FEATURES}/F5.npy" ]; then
         --f5 "${FEATURES}/F5.npy" \
         --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
         --output "${FEATURES}/F7.npy"
+    [ -f "${FEATURES}/F7.npy" ] || { echo "ERROR: F7.npy not created" >&2; exit 1; }
 else
-    echo "NOTE: F5.npy missing — re-run GPU extraction, then this merge job again for F7"
+    echo "ERROR: F5.npy missing after merge — GPU re-extract incomplete" >&2
+    exit 1
 fi
 
 echo ">>> feature manifest"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_write_feature_manifest.py" \
     --features-dir "${FEATURES}" \
     --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv"
+
+echo ">>> verify features (require F3–F7 after re-extract)"
+"${PYTHON}" "${REPO_DIR}/phase0/p0a/07_verify_moe_features.py" \
+    --features-dir "${FEATURES}" \
+    --routing-shards "${SHARDS}" \
+    --routing-merged "${MERGED}" \
+    --manifest "${FEATURES}/feature_manifest.json" \
+    --require-extended
 
 echo "Done."
 ls -lh "${FEATURES}"/F*.npy 2>/dev/null || true

@@ -299,6 +299,8 @@ def main(argv: list[str] | None = None) -> int:
                    default=Path("phase0/retrieval/retrieval_metrics.tsv"))
     p.add_argument("--fresh", action="store_true",
                    help="Overwrite output instead of appending.")
+    p.add_argument("--views", default="",
+                   help="Comma-separated view subset (e.g. F7,F2,BC3_aa). Default: all available.")
     args = p.parse_args(argv)
 
     if args.skip_single_views and not args.fuse_views.strip():
@@ -353,6 +355,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         LOG.warning("no MoE views — eval will use F2 + baselines only")
         feature_views = {"F2": "moe", **BASELINE_VIEWS}
+
+    if args.views.strip():
+        subset = {v.strip() for v in args.views.split(",") if v.strip()}
+        available_before = dict(feature_views)
+        feature_views = {k: v for k, v in feature_views.items() if k in subset}
+        if not feature_views:
+            LOG.error("no views match --views %r (available: %s)",
+                      args.views, ", ".join(sorted(available_before)))
+            return 1
+        LOG.info("view subset: %s", ", ".join(sorted(feature_views)))
 
     query_idx: list[int] = []
     for i, row in enumerate(rows):

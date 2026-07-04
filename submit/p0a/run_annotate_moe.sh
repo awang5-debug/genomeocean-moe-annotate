@@ -7,7 +7,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
-#SBATCH --time=1:00:00
+#SBATCH --time=2:00:00
 #SBATCH --output=phase0/logs/p0a_annotate_moe_%j.out
 #SBATCH --error=phase0/logs/p0a_annotate_moe_%j.err
 
@@ -33,7 +33,7 @@ METADATA="${REPO_DIR}/phase0/cds/cds_metadata.tsv"
 VECTORS="${REPO_DIR}/phase0/cds/cds_vectors.npz"
 FEATURES="${REPO_DIR}/phase0/features"
 F2="${FEATURES}/F2.npy"
-ATLAS="${REPO_DIR}/phase0/atlas/atlas_A1_members.tsv"
+ATLAS="${REPO_DIR}/phase0/atlas/atlas_A1_random_members.tsv"
 MOE_VIEW="${MOE_VIEW:-F7}"
 
 for f in "${METADATA}" "${VECTORS}" "${F2}"; do
