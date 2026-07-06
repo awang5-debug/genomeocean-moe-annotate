@@ -34,6 +34,7 @@ import torch
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "phase0"))
+from lib.atomic_io import atomic_savez_compressed, atomic_write_json  # noqa: E402
 from lib.moe_feature_views import views_from_token_block  # noqa: E402
 
 from eval_expert_specialization import (
@@ -685,24 +686,26 @@ def main():
     for ft, count in sorted(ft_counts.items(), key=lambda x: -x[1]):
         logging.info("  %s: %d genes", ft, count)
 
-    # Save
+    # Save (use *.tmp.npz staging — numpy appends .npz to paths not ending in .npz)
     fp_path = os.path.join(args.output_dir, f"{args.model_name}_fingerprints.npz")
-    tmp_path = fp_path + ".tmp"
-    np.savez_compressed(
-        tmp_path,
+    atomic_savez_compressed(
+        fp_path,
+        required_keys=("fingerprints", "f3", "f4", "f5"),
         fingerprints=fingerprints,
         f3=f3_arr,
         f4=f4_arr,
         f5=f5_arr,
     )
-    os.replace(tmp_path, fp_path)
     logging.info("Fingerprints saved to %s (keys: fingerprints, f3, f4, f5)", fp_path)
 
+    n_genes = len(fingerprints)
+    if len(all_metadata) != n_genes:
+        raise ValueError(
+            f"metadata rows {len(all_metadata)} != fingerprints {n_genes}"
+        )
+
     meta_path = os.path.join(args.output_dir, f"{args.model_name}_metadata.json")
-    tmp_meta = meta_path + ".tmp"
-    with open(tmp_meta, "w") as f:
-        json.dump(all_metadata, f, indent=2)
-    os.replace(tmp_meta, meta_path)
+    atomic_write_json(meta_path, all_metadata)
     logging.info("Metadata saved to %s (%d entries)", meta_path, len(all_metadata))
 
 

@@ -32,6 +32,7 @@ echo ""
 echo "=== Required scripts ==="
 for f in \
     submit/p0a/run_moe_overnight.sh \
+    submit/p0a/recover_moe_shards.sh \
     submit/p0a/run_moe_extract_genome.sh \
     submit/p0a/run_moe_merge_features.sh \
     submit/p0a/run_moe_eval_native.sh \
@@ -97,10 +98,18 @@ done < <(find "${REPO_DIR}/phase0/genomes/fasta" -name '*.fna' | sort)
 echo ""
 echo "=== Extended F3/F4/F5 export in eval script ==="
 if grep -q 'f3=f3_arr' "${REPO_DIR}/eval/eval_routing_fingerprint.py" \
-        && grep -q 'os.replace' "${REPO_DIR}/eval/eval_routing_fingerprint.py"; then
+        && grep -q 'atomic_savez_compressed' "${REPO_DIR}/eval/eval_routing_fingerprint.py"; then
     ok "eval_routing_fingerprint.py exports f3/f4/f5 with atomic NPZ write"
 else
     miss "eval_routing_fingerprint.py missing extended export or atomic save"
+fi
+
+echo ""
+echo "=== Atomic NPZ save regression test ==="
+if "${PYTHON}" "${REPO_DIR}/phase0/tests/test_atomic_npz_save.py" 2>/dev/null; then
+    ok "test_atomic_npz_save.py"
+else
+    miss "atomic NPZ save test failed — fix before GPU submit"
 fi
 
 echo ""
