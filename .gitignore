@@ -37,7 +37,15 @@ phase0/atlas/
 phase0/archive/
 phase0/annotations/
 phase0/baselines/
-phase0/reports/
+phase0/reports/*
+!phase0/reports/team_status_report.md
+!phase0/reports/generate_team_status_report.py
+!phase0/reports/build_team_report.py
+!phase0/reports/team_status_report.css
+!phase0/reports/team_status_report.html
+!phase0/reports/team_status_report.pptx
+!phase0/reports/figures/
+!phase0/reports/figures/**
 phase0/logs/
 phase0/genomes/fasta/
 phase0/genomes/gff3/
