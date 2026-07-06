@@ -28,7 +28,7 @@ GENERATE = HERE / "generate_team_status_report.py"
 YAML_HEADER = """---
 title: "MoE Retrieval Annotator — Team Status Report"
 author: "Phase 0 · genomeocean-moe-j"
-date: "2026-07-06"
+date: "2026-07-06 (final results)"
 ---
 
 """
