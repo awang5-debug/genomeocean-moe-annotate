@@ -11,11 +11,14 @@
 #SBATCH --output=phase0/logs/p0a_moe_merge_%j.out
 #SBATCH --error=phase0/logs/p0a_moe_merge_%j.err
 
-# Merge routing shards → F1–F5.npy + F2/F7 (CPU).
+# Merge routing shards → F1–F7.npy (+ F9_* when present) (CPU).
 #
 # After GPU array extraction (with updated eval_routing_fingerprint.py):
 #   ARRAY=$(sbatch --parsable --partition=es0 submit/p0a/run_moe_extract_genome.sh)
 #   sbatch --dependency=afterok:${ARRAY} submit/p0a/run_moe_merge_features.sh
+#
+# For F9 overnight: REQUIRE_F9=1 sbatch ... run_moe_merge_features.sh
+# (or use submit/p0a/run_moe_overnight_f9.sh which exports REQUIRE_F9=1).
 #
 # If shards only have F1 (old extraction), merge still writes F1/F2 only.
 
@@ -65,6 +68,14 @@ if [ -f "${FEATURES}/F9_300.npy" ] && [ -f "${FEATURES}/F9_600.npy" ] && [ -f "$
         --f9-900 "${FEATURES}/F9_900.npy" \
         --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
         --output "${FEATURES}/F9.npy"
+    [ -f "${FEATURES}/F9.npy" ] || { echo "ERROR: F9.npy not created" >&2; exit 1; }
+else
+    echo "WARN: F9_300/600/900 missing after align — shards lack window keys." >&2
+    echo "WARN: Continuing with F1–F7 only. Re-extract with current eval_routing_fingerprint.py for F9." >&2
+    if [ "${REQUIRE_F9:-0}" = "1" ]; then
+        echo "ERROR: REQUIRE_F9=1 but F9 window features missing — aborting." >&2
+        exit 1
+    fi
 fi
 
 echo ">>> F2 (CLR) from F1"

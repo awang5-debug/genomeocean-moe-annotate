@@ -11,6 +11,9 @@
 #SBATCH --output=phase0/logs/p0a_hybrid_sw_%j.out
 #SBATCH --error=phase0/logs/p0a_hybrid_sw_%j.err
 
+# Hybrid fusions vs composition control.
+# Always runs F7+BC3_aa. Runs F9+BC3_aa only when F9.npy exists.
+
 set -euo pipefail
 
 if [ -n "${SLURM_SUBMIT_DIR:-}" ] && [ -d "${SLURM_SUBMIT_DIR}/phase0" ]; then
@@ -28,6 +31,19 @@ VECTORS="${REPO_DIR}/phase0/cds/cds_vectors.npz"
 FEATURES="${REPO_DIR}/phase0/features"
 F2="${FEATURES}/F2.npy"
 OUT="${REPO_DIR}/phase0/retrieval/hybrid_sweeps_metrics.tsv"
+
+for f in "${METADATA}" "${VECTORS}" "${F2}"; do
+    [ -f "${f}" ] || { echo "ERROR: missing ${f}" >&2; exit 1; }
+done
+[ -f "${FEATURES}/F7.npy" ] || { echo "ERROR: missing ${FEATURES}/F7.npy" >&2; exit 1; }
+
+HAS_F9=0
+if [ -f "${FEATURES}/F9.npy" ]; then
+    HAS_F9=1
+    echo "INFO: F9 present — will fuse F9+BC3_aa and F7+BC3_aa"
+else
+    echo "WARN: F9.npy missing — will fuse F7+BC3_aa only (still a useful hybrid control)." >&2
+fi
 
 run_hybrid() {
     local split_policy="$1"
@@ -65,9 +81,12 @@ run_hybrid() {
 FIRST=fresh
 for split in random leave_genus; do
   for identity in medium hard very_hard; do
-    run_hybrid "${split}" "${identity}" "F9,BC3_aa" "${FIRST}"
+    if [ "${HAS_F9}" -eq 1 ]; then
+      run_hybrid "${split}" "${identity}" "F9,BC3_aa" "${FIRST}"
+      FIRST=append
+    fi
+    run_hybrid "${split}" "${identity}" "F7,BC3_aa" "${FIRST}"
     FIRST=append
-    run_hybrid "${split}" "${identity}" "F7,BC3_aa" append
   done
 done
 

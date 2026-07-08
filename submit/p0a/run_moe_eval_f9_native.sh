@@ -11,6 +11,9 @@
 #SBATCH --output=phase0/logs/p0a_f9_native_%j.out
 #SBATCH --error=phase0/logs/p0a_f9_native_%j.err
 
+# MoE-native matrix including F9 window views when present.
+# Soft-degrades if F9.npy is missing (warns and falls back to F1–F7).
+
 set -euo pipefail
 
 if [ -n "${SLURM_SUBMIT_DIR:-}" ] && [ -d "${SLURM_SUBMIT_DIR}/phase0" ]; then
@@ -30,11 +33,26 @@ F2="${FEATURES}/F2.npy"
 OUT="${REPO_DIR}/phase0/retrieval/f9_native_metrics.tsv"
 PER_Q="${REPO_DIR}/phase0/retrieval/f9_native_per_query.tsv"
 
-for f in "${METADATA}" "${VECTORS}" "${F2}" "${FEATURES}/F9.npy"; do
+for f in "${METADATA}" "${VECTORS}" "${F2}"; do
     [ -f "${f}" ] || { echo "ERROR: missing ${f}" >&2; exit 1; }
 done
 
-VIEWS="F9,F9_300,F9_600,F9_900,F7,F2,F5,F4,F3,F1"
+# Prefer F9 views when present; otherwise fall back to F1–F7 (still useful).
+F9_VIEWS=""
+for v in F9 F9_300 F9_600 F9_900; do
+    if [ -f "${FEATURES}/${v}.npy" ]; then
+        F9_VIEWS="${F9_VIEWS}${F9_VIEWS:+,}${v}"
+    fi
+done
+BASE_VIEWS="F7,F2,F5,F4,F3,F1"
+if [ -n "${F9_VIEWS}" ]; then
+    VIEWS="${F9_VIEWS},${BASE_VIEWS}"
+    echo "INFO: F9 features present — evaluating ${VIEWS}"
+else
+    VIEWS="${BASE_VIEWS}"
+    echo "WARN: F9.npy / F9_* missing — evaluating F1–F7 only." >&2
+    echo "WARN: Run GPU extract+merge (submit/p0a/run_moe_overnight_f9.sh) before claiming F9 results." >&2
+fi
 
 run_eval() {
     local split_policy="$1"

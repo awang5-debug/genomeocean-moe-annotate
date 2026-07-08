@@ -32,6 +32,7 @@ echo ""
 echo "=== Required scripts ==="
 for f in \
     submit/p0a/run_moe_overnight.sh \
+    submit/p0a/run_moe_overnight_f9.sh \
     submit/p0a/recover_moe_shards.sh \
     submit/p0a/run_moe_extract_genome.sh \
     submit/p0a/run_moe_merge_features.sh \
@@ -40,6 +41,7 @@ for f in \
     submit/p0a/run_moe_eval_f9_native.sh \
     submit/p0a/run_moe_eval_f9_hard_identity.sh \
     submit/p0a/run_moe_eval_hybrid_sweeps.sh \
+    submit/p0a/run_moe_eval_rigorous_f1f7.sh \
     submit/p0a/run_annotate_moe.sh \
     submit/p0a/backup_p0a_bundle.sh \
     phase0/p0a/07_merge_routing_shards.py \
@@ -100,6 +102,21 @@ while IFS= read -r fna; do
 done < <(find "${REPO_DIR}/phase0/genomes/fasta" -name '*.fna' | sort)
 
 echo ""
+echo "=== Feature cache (informational) ==="
+FEAT="${REPO_DIR}/phase0/features"
+for v in F1 F2 F3 F4 F5 F7 F9 F9_300 F9_600 F9_900; do
+    if [ -f "${FEAT}/${v}.npy" ]; then
+        ok "${v}.npy present"
+    elif [ "${v}" = "F9" ] || [[ "${v}" == F9_* ]]; then
+        warn "${v}.npy absent — F9 eval scripts soft-degrade; need GPU re-extract for real F9"
+    elif [ "${v}" = "F1" ] || [ "${v}" = "F2" ]; then
+        warn "${v}.npy absent (required before CPU-only eval)"
+    else
+        warn "${v}.npy absent"
+    fi
+done
+
+echo ""
 echo "=== Extended F3/F4/F5/F9 export in eval script ==="
 if grep -q 'f3=f3_arr' "${REPO_DIR}/eval/eval_routing_fingerprint.py" \
         && grep -q 'f9_300=' "${REPO_DIR}/eval/eval_routing_fingerprint.py" \
@@ -136,7 +153,9 @@ fi
 
 echo ""
 if [ "${fail}" -eq 0 ]; then
-    echo "Preflight PASSED — safe to run: bash submit/p0a/run_moe_overnight.sh"
+    echo "Preflight PASSED"
+    echo "  F1–F7 overnight:  bash submit/p0a/run_moe_overnight.sh"
+    echo "  F9 overnight:     bash submit/p0a/run_moe_overnight_f9.sh  (GPU re-extract required)"
 else
     echo "Preflight FAILED — fix issues above before submitting."
     exit 1

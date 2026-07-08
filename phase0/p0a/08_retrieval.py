@@ -554,127 +554,128 @@ def main(argv: list[str] | None = None) -> int:
                         stats["n_scored"],
                     )
 
-        fuse_names: list[str] = []
         if args.fuse_views.strip():
             fuse_names = [v.strip() for v in args.fuse_views.split(",") if v.strip()]
-            for v in fuse_names:
-                if v not in allowed:
-                    LOG.error(
-                        "unknown or unavailable fuse view %s (available: %s)",
-                        v, ", ".join(sorted(allowed)),
-                    )
-                    return 1
-            fuse_label = "HYBRID_" + "_".join(fuse_names)
-            LOG.info("fused view %s from %s", fuse_label, fuse_names)
-            sim_all, fuse_atlas_idx, fuse_query_idx = fused_similarity_matrix(
-                fuse_names, moe, vectors, atlas_idx, query_idx,
-            )
-            if sim_all.size == 0:
-                LOG.warning("skip fused view: empty atlas or queries after intersection")
+            missing_fuse = [v for v in fuse_names if v not in allowed]
+            if missing_fuse:
+                LOG.warning(
+                    "skip fused view %s — unavailable: %s (available: %s)",
+                    ",".join(fuse_names),
+                    ",".join(missing_fuse),
+                    ", ".join(sorted(allowed)),
+                )
             else:
-                fuse_atlas_rows = [rows[i] for i in fuse_atlas_idx]
-                fuse_atlas_cds = [r["cds_id"] for r in fuse_atlas_rows]
-                fuse_atlas_labels = [r.get(meta_col, "") for r in fuse_atlas_rows]
-                max_k = max(ks)
-                for identity in args.identity:
-                    hits = {k: 0 for k in ks}
-                    cross_hits = {k: 0 for k in ks}
-                    n_scored = 0
-                    rr_sum = 0.0
-                    rank_sum = 0.0
-                    rank_count = 0
-                    for qi, q_row_idx in enumerate(fuse_query_idx):
-                        q_row = rows[q_row_idx]
-                        q_label = q_row.get(meta_col, "")
-                        if not q_label:
-                            continue
-                        excluded = atlas_exclusion_mask(
-                            identity, q_row, fuse_atlas_rows, fuse_atlas_cds,
-                        )
-                        same, cross, nn = retrieval_at_k(
-                            sim_all[qi], excluded, fuse_atlas_labels,
-                            q_label, max_k,
-                        )
-                        if nn == 0:
-                            continue
-                        n_scored += 1
-                        for k in ks:
-                            s, c, _ = retrieval_at_k(
-                                sim_all[qi], excluded, fuse_atlas_labels, q_label, k,
+                fuse_label = "HYBRID_" + "_".join(fuse_names)
+                LOG.info("fused view %s from %s", fuse_label, fuse_names)
+                sim_all, fuse_atlas_idx, fuse_query_idx = fused_similarity_matrix(
+                    fuse_names, moe, vectors, atlas_idx, query_idx,
+                )
+                if sim_all.size == 0:
+                    LOG.warning("skip fused view: empty atlas or queries after intersection")
+                else:
+                    fuse_atlas_rows = [rows[i] for i in fuse_atlas_idx]
+                    fuse_atlas_cds = [r["cds_id"] for r in fuse_atlas_rows]
+                    fuse_atlas_labels = [r.get(meta_col, "") for r in fuse_atlas_rows]
+                    max_k = max(ks)
+                    for identity in args.identity:
+                        hits = {k: 0 for k in ks}
+                        cross_hits = {k: 0 for k in ks}
+                        n_scored = 0
+                        rr_sum = 0.0
+                        rank_sum = 0.0
+                        rank_count = 0
+                        for qi, q_row_idx in enumerate(fuse_query_idx):
+                            q_row = rows[q_row_idx]
+                            q_label = q_row.get(meta_col, "")
+                            if not q_label:
+                                continue
+                            excluded = atlas_exclusion_mask(
+                                identity, q_row, fuse_atlas_rows, fuse_atlas_cds,
                             )
-                            if s:
-                                hits[k] += 1
-                            if c:
-                                cross_hits[k] += 1
-                        rank, _ = first_hit_rank(
-                            sim_all[qi], excluded, fuse_atlas_labels, q_label,
-                        )
-                        if rank is not None:
-                            rr_sum += 1.0 / rank
-                            rank_sum += float(rank)
-                            rank_count += 1
-                        per_q_row = {
-                            "query_cds_id": q_row["cds_id"],
-                            "identity_setting": identity,
-                            "label_field": args.label_field,
-                            "query_label": q_label,
-                            "rank_first_hit": "" if rank is None else str(rank),
-                            "feature_view": fuse_label,
-                            "method": "hybrid",
-                            "split_policy": args.split_policy,
+                            same, cross, nn = retrieval_at_k(
+                                sim_all[qi], excluded, fuse_atlas_labels,
+                                q_label, max_k,
+                            )
+                            if nn == 0:
+                                continue
+                            n_scored += 1
+                            for k in ks:
+                                s, c, _ = retrieval_at_k(
+                                    sim_all[qi], excluded, fuse_atlas_labels, q_label, k,
+                                )
+                                if s:
+                                    hits[k] += 1
+                                if c:
+                                    cross_hits[k] += 1
+                            rank, _ = first_hit_rank(
+                                sim_all[qi], excluded, fuse_atlas_labels, q_label,
+                            )
+                            if rank is not None:
+                                rr_sum += 1.0 / rank
+                                rank_sum += float(rank)
+                                rank_count += 1
+                            per_q_row = {
+                                "query_cds_id": q_row["cds_id"],
+                                "identity_setting": identity,
+                                "label_field": args.label_field,
+                                "query_label": q_label,
+                                "rank_first_hit": "" if rank is None else str(rank),
+                                "feature_view": fuse_label,
+                                "method": "hybrid",
+                                "split_policy": args.split_policy,
+                            }
+                            for k in ks:
+                                s, _, _ = retrieval_at_k(
+                                    sim_all[qi], excluded, fuse_atlas_labels, q_label, k,
+                                )
+                                per_q_row[f"hit_at_{k}"] = "1" if s else "0"
+                            per_query_rows.append(per_q_row)
+                        ret_key = f"retrieval_at_{max(ks)}_{args.label_field}"
+                        cross_key = f"cross_{args.label_field}_at_{max(ks)}"
+                        stats = {
+                            "n_queries": len(fuse_query_idx),
+                            "n_scored": n_scored,
+                            ret_key: hits[max(ks)] / n_scored if n_scored else float("nan"),
+                            cross_key: cross_hits[max(ks)] / n_scored if n_scored else float("nan"),
+                            f"mrr_at_{max(ks)}_{args.label_field}": rr_sum / n_scored if n_scored else float("nan"),
+                            f"mean_rank_{args.label_field}": rank_sum / rank_count if rank_count else float("nan"),
                         }
                         for k in ks:
-                            s, _, _ = retrieval_at_k(
-                                sim_all[qi], excluded, fuse_atlas_labels, q_label, k,
+                            stats[f"retrieval_at_{k}_{args.label_field}"] = (
+                                hits[k] / n_scored if n_scored else float("nan")
                             )
-                            per_q_row[f"hit_at_{k}"] = "1" if s else "0"
-                        per_query_rows.append(per_q_row)
-                    ret_key = f"retrieval_at_{max(ks)}_{args.label_field}"
-                    cross_key = f"cross_{args.label_field}_at_{max(ks)}"
-                    stats = {
-                        "n_queries": len(fuse_query_idx),
-                        "n_scored": n_scored,
-                        ret_key: hits[max(ks)] / n_scored if n_scored else float("nan"),
-                        cross_key: cross_hits[max(ks)] / n_scored if n_scored else float("nan"),
-                        f"mrr_at_{max(ks)}_{args.label_field}": rr_sum / n_scored if n_scored else float("nan"),
-                        f"mean_rank_{args.label_field}": rank_sum / rank_count if rank_count else float("nan"),
-                    }
-                    for k in ks:
-                        stats[f"retrieval_at_{k}_{args.label_field}"] = (
-                            hits[k] / n_scored if n_scored else float("nan")
+                            stats[f"cross_{args.label_field}_at_{k}"] = (
+                                cross_hits[k] / n_scored if n_scored else float("nan")
+                            )
+                        for metric_name in (
+                            *[f"retrieval_at_{k}_{args.label_field}" for k in ks],
+                            *[f"cross_{args.label_field}_at_{k}" for k in ks],
+                            f"mrr_at_{max(ks)}_{args.label_field}",
+                            f"mean_rank_{args.label_field}",
+                        ):
+                            w.writerow({
+                                "feature_view": fuse_label,
+                                "method": "hybrid",
+                                "baseline_name": args.fuse_views,
+                                "identity_setting": identity,
+                                "atlas_id": args.atlas_id,
+                                "split_policy": args.split_policy,
+                                "query_split": args.query_split,
+                                "topk": max(ks),
+                                "label_field": args.label_field,
+                                "metric_name": metric_name,
+                                "value": f"{stats[metric_name]:.6f}",
+                                "n_queries": stats["n_queries"],
+                                "n_scored": stats["n_scored"],
+                                "computed_utc": now,
+                                "code_commit": commit,
+                            })
+                            n_rows_written += 1
+                        LOG.info(
+                            "  %s %s: %s@%d=%.4f n=%d",
+                            fuse_label, identity, args.label_field, max_k,
+                            stats[ret_key], stats["n_scored"],
                         )
-                        stats[f"cross_{args.label_field}_at_{k}"] = (
-                            cross_hits[k] / n_scored if n_scored else float("nan")
-                        )
-                    for metric_name in (
-                        *[f"retrieval_at_{k}_{args.label_field}" for k in ks],
-                        *[f"cross_{args.label_field}_at_{k}" for k in ks],
-                        f"mrr_at_{max(ks)}_{args.label_field}",
-                        f"mean_rank_{args.label_field}",
-                    ):
-                        w.writerow({
-                            "feature_view": fuse_label,
-                            "method": "hybrid",
-                            "baseline_name": args.fuse_views,
-                            "identity_setting": identity,
-                            "atlas_id": args.atlas_id,
-                            "split_policy": args.split_policy,
-                            "query_split": args.query_split,
-                            "topk": max(ks),
-                            "label_field": args.label_field,
-                            "metric_name": metric_name,
-                            "value": f"{stats[metric_name]:.6f}",
-                            "n_queries": stats["n_queries"],
-                            "n_scored": stats["n_scored"],
-                            "computed_utc": now,
-                            "code_commit": commit,
-                        })
-                        n_rows_written += 1
-                    LOG.info(
-                        "  %s %s: %s@%d=%.4f n=%d",
-                        fuse_label, identity, args.label_field, max_k,
-                        stats[ret_key], stats["n_scored"],
-                    )
 
     if n_rows_written == 0:
         LOG.error("no metrics written (check --fuse-views / filters)")
