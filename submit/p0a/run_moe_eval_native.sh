@@ -34,6 +34,7 @@ VECTORS="${REPO_DIR}/phase0/cds/cds_vectors.npz"
 FEATURES="${REPO_DIR}/phase0/features"
 F2="${FEATURES}/F2.npy"
 OUT="${REPO_DIR}/phase0/retrieval/moe_native_metrics.tsv"
+PER_Q="${REPO_DIR}/phase0/retrieval/moe_native_per_query.tsv"
 REPORT="${REPO_DIR}/phase0/reports/moe_native_summary.md"
 
 for f in "${METADATA}" "${VECTORS}" "${F2}"; do
@@ -75,7 +76,9 @@ run_eval() {
         --query-split query \
         --label-field "${label_field}" \
         "${id_args[@]}" \
+        --ks 1,5,10 \
         --moe-only \
+        --per-query-output "${PER_Q}" \
         --output "${OUT}" \
         "${extra[@]}"
 }

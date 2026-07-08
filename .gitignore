@@ -44,6 +44,12 @@ phase0/reports/*
 !phase0/reports/team_status_report.css
 !phase0/reports/team_status_report.html
 !phase0/reports/team_status_report.pptx
+!phase0/reports/generate_f9_experiment_report.py
+!phase0/reports/build_f9_report.py
+!phase0/reports/f9_experiment_report.md
+!phase0/reports/f9_experiment_report.html
+!phase0/reports/f9_experiment_report.pptx
+!phase0/reports/f9_reviewer_diagnostics.md
 !phase0/reports/figures/
 !phase0/reports/figures/**
 phase0/logs/

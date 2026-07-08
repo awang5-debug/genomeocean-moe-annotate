@@ -43,6 +43,9 @@ def main(argv: list[str] | None = None) -> int:
     f3_list: list[np.ndarray] = []
     f4_list: list[np.ndarray] = []
     f5_list: list[np.ndarray] = []
+    f9_300_list: list[np.ndarray] = []
+    f9_600_list: list[np.ndarray] = []
+    f9_900_list: list[np.ndarray] = []
     meta: list[dict] = []
     n_extended_shards = 0
     for shard in shard_dirs:
@@ -50,14 +53,17 @@ def main(argv: list[str] | None = None) -> int:
         meta_path = shard / f"{args.model_name}_metadata.json"
         with np.load(fp_path) as z:
             fps_list.append(z["fingerprints"])
-            if all(k in z.files for k in ("f3", "f4", "f5")):
+            if all(k in z.files for k in ("f3", "f4", "f5", "f9_300", "f9_600", "f9_900")):
                 n_extended_shards += 1
                 f3_list.append(z["f3"])
                 f4_list.append(z["f4"])
                 f5_list.append(z["f5"])
-            elif any(k in z.files for k in ("f3", "f4", "f5")):
+                f9_300_list.append(z["f9_300"])
+                f9_600_list.append(z["f9_600"])
+                f9_900_list.append(z["f9_900"])
+            elif any(k in z.files for k in ("f3", "f4", "f5", "f9_300", "f9_600", "f9_900")):
                 LOG.error(
-                    "%s: partial f3/f4/f5 keys — re-run GPU extraction for this genome",
+                    "%s: partial extended keys — re-run GPU extraction for this genome",
                     shard.name,
                 )
                 return 1
@@ -82,8 +88,20 @@ def main(argv: list[str] | None = None) -> int:
         f3 = np.concatenate(f3_list, axis=0)
         f4 = np.concatenate(f4_list, axis=0)
         f5 = np.concatenate(f5_list, axis=0)
-        np.savez_compressed(out_fp, fingerprints=fingerprints, f3=f3, f4=f4, f5=f5)
-        LOG.info("merged extended views F1+F3+F4+F5")
+        f9_300 = np.concatenate(f9_300_list, axis=0)
+        f9_600 = np.concatenate(f9_600_list, axis=0)
+        f9_900 = np.concatenate(f9_900_list, axis=0)
+        np.savez_compressed(
+            out_fp,
+            fingerprints=fingerprints,
+            f3=f3,
+            f4=f4,
+            f5=f5,
+            f9_300=f9_300,
+            f9_600=f9_600,
+            f9_900=f9_900,
+        )
+        LOG.info("merged extended views F1+F3+F4+F5+F9_*")
     else:
         np.savez_compressed(out_fp, fingerprints=fingerprints)
         LOG.warning("shards lack f3/f4/f5 — only F1 merged (re-run GPU extraction)")

@@ -57,6 +57,16 @@ echo ">>> align F3/F4/F5 (if present in merged NPZ)"
     --model_name moe_f1_merged \
     --output-dir "${FEATURES}"
 
+if [ -f "${FEATURES}/F9_300.npy" ] && [ -f "${FEATURES}/F9_600.npy" ] && [ -f "${FEATURES}/F9_900.npy" ]; then
+    echo ">>> F9 = standardized concat(F9_300, F9_600, F9_900)"
+    "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_compute_f9.py" \
+        --f9-300 "${FEATURES}/F9_300.npy" \
+        --f9-600 "${FEATURES}/F9_600.npy" \
+        --f9-900 "${FEATURES}/F9_900.npy" \
+        --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
+        --output "${FEATURES}/F9.npy"
+fi
+
 echo ">>> F2 (CLR) from F1"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_compute_f2.py" \
     --f1 "${FEATURES}/F1.npy" \

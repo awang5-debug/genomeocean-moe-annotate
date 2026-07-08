@@ -60,10 +60,14 @@ def test_merge_align_f7_retrieval_moe_only(tmp_path: Path) -> None:
     f3 = np.zeros((n_genes, L * E), dtype=np.float32)
     f4 = np.zeros((n_genes, F4_DIM), dtype=np.float32)
     f5 = np.zeros((n_genes, F5_DIM), dtype=np.float32)
+    f9_300 = np.zeros((n_genes, L * E), dtype=np.float32)
+    f9_600 = np.zeros((n_genes, L * E), dtype=np.float32)
+    f9_900 = np.zeros((n_genes, L * E), dtype=np.float32)
     for i in range(n_genes):
         tok = rng.dirichlet(np.ones(E), size=(L, 20)).astype(np.float32)
         a, b, c, d = views_from_token_block(tok, L, E)
         fp[i], f3[i], f4[i], f5[i] = a, b, c, d
+        f9_300[i], f9_600[i], f9_900[i] = a, a, a
 
     for genome in ("g1", "g2"):
         d = shards / genome
@@ -75,6 +79,9 @@ def test_merge_align_f7_retrieval_moe_only(tmp_path: Path) -> None:
             f3=f3[idx],
             f4=f4[idx],
             f5=f5[idx],
+            f9_300=f9_300[idx],
+            f9_600=f9_600[idx],
+            f9_900=f9_900[idx],
         )
         with open(d / "moe_f1_metadata.json", "w") as f:
             json.dump([route_meta[i] for i in idx], f)
@@ -151,8 +158,17 @@ def test_merge_align_f7_retrieval_moe_only(tmp_path: Path) -> None:
         "--output", str(features / "F7.npy"),
         cwd=ROOT,
     )
+    _run_py(
+        P0A / "07_compute_f9.py",
+        "--f9-300", str(features / "F9_300.npy"),
+        "--f9-600", str(features / "F9_600.npy"),
+        "--f9-900", str(features / "F9_900.npy"),
+        "--metadata", str(meta_path),
+        "--output", str(features / "F9.npy"),
+        cwd=ROOT,
+    )
 
-    for name in ("F1", "F3", "F4", "F5", "F7"):
+    for name in ("F1", "F3", "F4", "F5", "F7", "F9", "F9_300", "F9_600", "F9_900"):
         assert (features / f"{name}.npy").is_file(), f"missing {name}"
 
     out_metrics = tmp_path / "moe_native_metrics.tsv"

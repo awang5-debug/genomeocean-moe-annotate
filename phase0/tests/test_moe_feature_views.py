@@ -11,7 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from lib.moe_feature_views import (  # noqa: E402
     F4_DIM,
+    F9_DIM,
     F5_DIM,
+    F9_WINDOW_DIM,
+    compute_f9_concat,
     compute_f7,
     pair_index,
     views_from_token_block,
@@ -48,3 +51,13 @@ def test_f7_concat():
     f7 = compute_f7(f2, f5, atlas_row_indices=[0, 1, 2])
     assert f7.shape == (n, 96 + F5_DIM)
     assert np.isfinite(f7).all()
+
+
+def test_f9_concat():
+    n = 12
+    f9_300 = np.random.randn(n, F9_WINDOW_DIM).astype(np.float32)
+    f9_600 = np.random.randn(n, F9_WINDOW_DIM).astype(np.float32)
+    f9_900 = np.random.randn(n, F9_WINDOW_DIM).astype(np.float32)
+    f9 = compute_f9_concat(f9_300, f9_600, f9_900, atlas_row_indices=[0, 1, 2, 3])
+    assert f9.shape == (n, F9_DIM)
+    assert np.isfinite(f9).all()

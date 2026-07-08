@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang xml:lang>
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>F9 Experiment Report</title>
+  <style type="text/css">
+      code{white-space: pre-wrap;}
+      span.smallcaps{font-variant: small-caps;}
+      span.underline{text-decoration: underline;}
+      div.column{display: inline-block; vertical-align: top; width: 50%;}
+  </style>
+  <!--[if lt IE 9]>
+    <script src="//cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv-printshiv.min.js"></script>
+  <![endif]-->
+</head>
+<body>
+<header>
+<h1 class="title">F9 Experiment Report</h1>
+</header>
+<nav id="TOC">
+<ul>
+<li><a href="#f9-experiment-report">F9 Experiment Report</a><ul>
+<li><a href="#scope">Scope</a></li>
+<li><a href="#native-ranking-random-broad-medium">Native ranking (random | broad | medium)</a></li>
+<li><a href="#hard-identity-comparison-random-broad10">Hard-identity comparison (random | broad@10)</a></li>
+<li><a href="#hard-identity-comparison-leave_genus-broad10">Hard-identity comparison (leave_genus | broad@10)</a></li>
+<li><a href="#decision-rubric">Decision rubric</a></li>
+<li><a href="#robustness-diagnostics">Robustness diagnostics</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1 id="f9-experiment-report">F9 Experiment Report</h1>
+<h2 id="scope">Scope</h2>
+<ul>
+<li>Hypothesis: window-level routing (<code>F9</code>) improves broad functional retrieval versus whole-CDS MoE (<code>F7/F2</code>) and composition controls (<code>BC3_aa</code>, <code>BC2_codon</code>).</li>
+<li>Primary settings: <code>leave_genus</code> + hard/very_hard identity.</li>
+</ul>
+<h2 id="native-ranking-random-broad-medium">Native ranking (random | broad | medium)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>View</th>
+<th style="text-align: right;">retrieval@10</th>
+<th style="text-align: right;">n_scored</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table>
+<h2 id="hard-identity-comparison-random-broad10">Hard-identity comparison (random | broad@10)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>View</th>
+<th style="text-align: right;">retrieval@10 (hard)</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table>
+<h2 id="hard-identity-comparison-leave_genus-broad10">Hard-identity comparison (leave_genus | broad@10)</h2>
+<table>
+<thead>
+<tr class="header">
+<th>View</th>
+<th style="text-align: right;">retrieval@10 (hard)</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table>
+<h2 id="decision-rubric">Decision rubric</h2>
+<ul>
+<li><strong>Promising</strong>: <code>F9</code> or <code>F9+BC3_aa</code> beats <code>BC3_aa</code> on <code>leave_genus</code> hard/very_hard with stable CI.</li>
+<li><strong>Mixed</strong>: gains only in random/medium or only genus diagnostics.</li>
+<li><strong>Negative</strong>: no robust gains under hard settings; report negative result and pivot.</li>
+</ul>
+<h2 id="robustness-diagnostics">Robustness diagnostics</h2>
+<ul>
+<li>See <code>phase0/reports/f9_reviewer_diagnostics.md</code> for CIs, paired tests, length bins, and coverage checks.</li>
+</ul>
+<p><em>No F9 metrics found yet. Run submit/p0a/run_moe_eval_f9_native.sh and run_moe_eval_f9_hard_identity.sh first.</em></p>
+</body>
+</html>

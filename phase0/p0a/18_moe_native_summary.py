@@ -14,7 +14,25 @@ LOG = logging.getLogger("moe_native_summary")
 
 def load_rows(path: Path) -> list[dict[str, str]]:
     with open(path) as f:
-        return list(csv.DictReader(f, delimiter="\t"))
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    dedup: dict[tuple[str, ...], dict[str, str]] = {}
+    for r in rows:
+        key = (
+            r.get("feature_view", ""),
+            r.get("split_policy", ""),
+            r.get("label_field", ""),
+            r.get("identity_setting", ""),
+            r.get("metric_name", ""),
+            r.get("topk", ""),
+            r.get("method", ""),
+        )
+        if key in dedup:
+            prev = dedup[key]
+            if prev.get("value") != r.get("value"):
+                raise ValueError(f"inconsistent duplicate metric row for key={key}")
+            continue
+        dedup[key] = r
+    return list(dedup.values())
 
 
 def rank_random_broad(
@@ -95,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     lines = [
         "# MoE-native retrieval summary",
         "",
-        "Evaluates **MoE-derived views only** (F1–F7). Composition baselines excluded.",
+        "Evaluates **MoE-derived views only** (F1/F2/F3/F4/F5/F7/F9 variants). Composition baselines excluded.",
         "",
         "## Views on disk",
         "",

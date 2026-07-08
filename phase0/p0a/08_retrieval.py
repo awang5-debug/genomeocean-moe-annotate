@@ -53,6 +53,10 @@ MOE_VIEWS: dict[str, str] = {
     "F4": "moe",
     "F5": "moe",
     "F7": "moe",
+    "F9": "moe",
+    "F9_300": "moe",
+    "F9_600": "moe",
+    "F9_900": "moe",
 }
 
 ALL_VIEW_NAMES = frozenset(list(MOE_VIEWS) + list(BASELINE_VIEWS))
@@ -147,6 +151,30 @@ def retrieval_at_k(
     return same, cross, kk
 
 
+def first_hit_rank(
+    sim: np.ndarray,
+    excluded: np.ndarray,
+    atlas_labels: list[str],
+    query_label: str,
+) -> tuple[int | None, int]:
+    """Return (1-based rank of first same-label neighbor, n_available)."""
+    sim = sim.copy()
+    sim[excluded] = -np.inf
+    finite = np.isfinite(sim)
+    n_avail = int(finite.sum())
+    if n_avail == 0 or not query_label:
+        return None, 0
+    idx = np.argsort(-sim)
+    rank = 0
+    for j in idx:
+        if not np.isfinite(sim[j]):
+            break
+        rank += 1
+        if atlas_labels[j] == query_label:
+            return rank, n_avail
+    return None, n_avail
+
+
 def topk_neighbor_indices(
     sim: np.ndarray,
     excluded: np.ndarray,
@@ -221,21 +249,24 @@ def evaluate_view(
     meta_col: str,
     score_label: str,
     identity: str,
-    topk: int,
+    ks: list[int],
     query_chunk: int,
-) -> dict[str, float | int]:
+) -> tuple[dict[str, float | int], list[dict[str, str]]]:
     a_mat = feats[atlas_idx]
     q_mat = feats[query_idx]
     a_std, q_std = standardize_fit_transform(a_mat, q_mat)
     a_norm = l2_normalize(a_std)
     q_norm = l2_normalize(q_std)
 
-    hits = 0
-    cross_hits = 0
+    max_k = max(ks)
+    hits = {k: 0 for k in ks}
+    cross_hits = {k: 0 for k in ks}
     n_scored = 0
+    rr_sum = 0.0
+    rank_sum = 0.0
+    rank_count = 0
     n_queries = len(query_idx)
-    ret_key = f"retrieval_at_{topk}_{score_label}"
-    cross_key = f"cross_{score_label}_at_{topk}"
+    per_query: list[dict[str, str]] = []
 
     for start in range(0, n_queries, query_chunk):
         end = min(start + query_chunk, n_queries)
@@ -249,23 +280,48 @@ def evaluate_view(
             excluded = atlas_exclusion_mask(
                 identity, q_row, atlas_rows, atlas_cds_ids,
             )
-            same, cross, nn = retrieval_at_k(
-                sim_block[bi], excluded, atlas_labels, q_label, topk,
+            sim_vec = sim_block[bi]
+            same10, cross10, nn = retrieval_at_k(
+                sim_vec, excluded, atlas_labels, q_label, max_k,
             )
             if nn == 0:
                 continue
             n_scored += 1
-            if same:
-                hits += 1
-            if cross:
-                cross_hits += 1
+            hit_flags: dict[int, bool] = {}
+            for k in ks:
+                same, cross, _ = retrieval_at_k(sim_vec, excluded, atlas_labels, q_label, k)
+                hit_flags[k] = same
+                if same:
+                    hits[k] += 1
+                if cross:
+                    cross_hits[k] += 1
 
-    return {
+            rank, _ = first_hit_rank(sim_vec, excluded, atlas_labels, q_label)
+            if rank is not None:
+                rr_sum += 1.0 / rank
+                rank_sum += float(rank)
+                rank_count += 1
+            row = {
+                "query_cds_id": q_row["cds_id"],
+                "identity_setting": identity,
+                "label_field": score_label,
+                "query_label": q_label,
+                "rank_first_hit": "" if rank is None else str(rank),
+            }
+            for k in ks:
+                row[f"hit_at_{k}"] = "1" if hit_flags[k] else "0"
+            per_query.append(row)
+
+    out = {
         "n_queries": n_queries,
         "n_scored": n_scored,
-        ret_key: hits / n_scored if n_scored else float("nan"),
-        cross_key: cross_hits / n_scored if n_scored else float("nan"),
+        f"mrr_at_{max_k}_{score_label}": rr_sum / n_scored if n_scored else float("nan"),
+        f"mean_rank_{score_label}": rank_sum / rank_count if rank_count else float("nan"),
     }
+    for k in ks:
+        out[f"retrieval_at_{k}_{score_label}"] = hits[k] / n_scored if n_scored else float("nan")
+        out[f"cross_{score_label}_at_{k}"] = cross_hits[k] / n_scored if n_scored else float("nan")
+    return out, per_query
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -284,8 +340,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--atlas-id", default="A1")
     p.add_argument("--split-policy", choices=sorted(SPLIT_COLUMNS), default="random")
     p.add_argument("--query-split", default="query")
-    p.add_argument("--identity", action="append", default=["easy", "medium"])
+    p.add_argument("--identity", action="append", default=[])
     p.add_argument("--topk", type=int, default=10)
+    p.add_argument("--ks", default="1,5,10",
+                   help="Comma-separated retrieval@k values to emit (default: 1,5,10)")
     p.add_argument("--label-field", choices=("genus", "broad"), default="broad",
                    help="Metadata column for same-label retrieval@k "
                         "(broad uses broad_label).")
@@ -297,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="Skip per-view eval; only run --fuse-views (must be set).")
     p.add_argument("--output", type=Path,
                    default=Path("phase0/retrieval/retrieval_metrics.tsv"))
+    p.add_argument("--per-query-output", type=Path, default=None,
+                   help="Optional TSV for per-query paired diagnostics.")
     p.add_argument("--fresh", action="store_true",
                    help="Overwrite output instead of appending.")
     p.add_argument("--views", default="",
@@ -308,6 +368,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    if not args.identity:
+        args.identity = ["easy", "medium"]
+    ks = sorted({int(k.strip()) for k in args.ks.split(",") if k.strip()})
+    if not ks:
+        LOG.error("no valid --ks values")
+        return 1
+    if any(k <= 0 for k in ks):
+        LOG.error("--ks must be positive integers")
+        return 1
 
     split_col = SPLIT_COLUMNS[args.split_policy]
     meta_col = "broad_label" if args.label_field == "broad" else "genus"
@@ -406,6 +475,7 @@ def main(argv: list[str] | None = None) -> int:
     commit = git_head_sha(_HERE.parents[1]) or ""
     allowed = available_views(moe, include_baselines=not args.moe_only)
     n_rows_written = 0
+    per_query_rows: list[dict[str, str]] = []
 
     with open(args.output, write_mode, newline="") as fout:
         w = csv.DictWriter(fout, fieldnames=out_cols, delimiter="\t")
@@ -438,18 +508,27 @@ def main(argv: list[str] | None = None) -> int:
                     if identity not in CLUSTER_COL:
                         LOG.error("unknown identity %s", identity)
                         return 1
-                    stats = evaluate_view(
+                    stats, per_q = evaluate_view(
                         feats, rows, view_atlas_idx, view_query_idx,
                         view_atlas_rows, view_atlas_cds, view_atlas_labels,
                         meta_col, args.label_field,
-                        identity, args.topk, args.query_chunk,
+                        identity, ks, args.query_chunk,
                     )
+                    for r in per_q:
+                        r.update({
+                            "feature_view": view,
+                            "method": feature_views[view],
+                            "split_policy": args.split_policy,
+                        })
+                    per_query_rows.extend(per_q)
                     method = feature_views[view]
                     baseline = view if method == "baseline" else ""
-                    for metric_name in (
-                        f"retrieval_at_{args.topk}_{args.label_field}",
-                        f"cross_{args.label_field}_at_{args.topk}",
-                    ):
+                    metric_names = (
+                        [f"retrieval_at_{k}_{args.label_field}" for k in ks]
+                        + [f"cross_{args.label_field}_at_{k}" for k in ks]
+                        + [f"mrr_at_{max(ks)}_{args.label_field}", f"mean_rank_{args.label_field}"]
+                    )
+                    for metric_name in metric_names:
                         w.writerow({
                             "feature_view": view if method == "moe" else "",
                             "method": method,
@@ -458,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
                             "atlas_id": args.atlas_id,
                             "split_policy": args.split_policy,
                             "query_split": args.query_split,
-                            "topk": args.topk,
+                            "topk": max(ks),
                             "label_field": args.label_field,
                             "metric_name": metric_name,
                             "value": f"{stats[metric_name]:.6f}",
@@ -469,9 +548,9 @@ def main(argv: list[str] | None = None) -> int:
                         })
                         n_rows_written += 1
                     LOG.info(
-                        "  %s %s: %s@%d=%.4f n=%d",
-                        view, identity, args.label_field, args.topk,
-                        stats[f"retrieval_at_{args.topk}_{args.label_field}"],
+                        "  %s %s: %s@%s=%.4f n=%d",
+                        view, identity, args.label_field, max(ks),
+                        stats[f"retrieval_at_{max(ks)}_{args.label_field}"],
                         stats["n_scored"],
                     )
 
@@ -496,10 +575,14 @@ def main(argv: list[str] | None = None) -> int:
                 fuse_atlas_rows = [rows[i] for i in fuse_atlas_idx]
                 fuse_atlas_cds = [r["cds_id"] for r in fuse_atlas_rows]
                 fuse_atlas_labels = [r.get(meta_col, "") for r in fuse_atlas_rows]
+                max_k = max(ks)
                 for identity in args.identity:
-                    hits = 0
-                    cross_hits = 0
+                    hits = {k: 0 for k in ks}
+                    cross_hits = {k: 0 for k in ks}
                     n_scored = 0
+                    rr_sum = 0.0
+                    rank_sum = 0.0
+                    rank_count = 0
                     for qi, q_row_idx in enumerate(fuse_query_idx):
                         q_row = rows[q_row_idx]
                         q_label = q_row.get(meta_col, "")
@@ -510,24 +593,65 @@ def main(argv: list[str] | None = None) -> int:
                         )
                         same, cross, nn = retrieval_at_k(
                             sim_all[qi], excluded, fuse_atlas_labels,
-                            q_label, args.topk,
+                            q_label, max_k,
                         )
                         if nn == 0:
                             continue
                         n_scored += 1
-                        if same:
-                            hits += 1
-                        if cross:
-                            cross_hits += 1
-                    ret_key = f"retrieval_at_{args.topk}_{args.label_field}"
-                    cross_key = f"cross_{args.label_field}_at_{args.topk}"
+                        for k in ks:
+                            s, c, _ = retrieval_at_k(
+                                sim_all[qi], excluded, fuse_atlas_labels, q_label, k,
+                            )
+                            if s:
+                                hits[k] += 1
+                            if c:
+                                cross_hits[k] += 1
+                        rank, _ = first_hit_rank(
+                            sim_all[qi], excluded, fuse_atlas_labels, q_label,
+                        )
+                        if rank is not None:
+                            rr_sum += 1.0 / rank
+                            rank_sum += float(rank)
+                            rank_count += 1
+                        per_q_row = {
+                            "query_cds_id": q_row["cds_id"],
+                            "identity_setting": identity,
+                            "label_field": args.label_field,
+                            "query_label": q_label,
+                            "rank_first_hit": "" if rank is None else str(rank),
+                            "feature_view": fuse_label,
+                            "method": "hybrid",
+                            "split_policy": args.split_policy,
+                        }
+                        for k in ks:
+                            s, _, _ = retrieval_at_k(
+                                sim_all[qi], excluded, fuse_atlas_labels, q_label, k,
+                            )
+                            per_q_row[f"hit_at_{k}"] = "1" if s else "0"
+                        per_query_rows.append(per_q_row)
+                    ret_key = f"retrieval_at_{max(ks)}_{args.label_field}"
+                    cross_key = f"cross_{args.label_field}_at_{max(ks)}"
                     stats = {
                         "n_queries": len(fuse_query_idx),
                         "n_scored": n_scored,
-                        ret_key: hits / n_scored if n_scored else float("nan"),
-                        cross_key: cross_hits / n_scored if n_scored else float("nan"),
+                        ret_key: hits[max(ks)] / n_scored if n_scored else float("nan"),
+                        cross_key: cross_hits[max(ks)] / n_scored if n_scored else float("nan"),
+                        f"mrr_at_{max(ks)}_{args.label_field}": rr_sum / n_scored if n_scored else float("nan"),
+                        f"mean_rank_{args.label_field}": rank_sum / rank_count if rank_count else float("nan"),
                     }
-                    for metric_name in (ret_key, cross_key):
+                    for k in ks:
+                        stats[f"retrieval_at_{k}_{args.label_field}"] = (
+                            hits[k] / n_scored if n_scored else float("nan")
+                        )
+                        stats[f"cross_{args.label_field}_at_{k}"] = (
+                            cross_hits[k] / n_scored if n_scored else float("nan")
+                        )
+                    for metric_name in (
+                        *[f"retrieval_at_{k}_{args.label_field}" for k in ks],
+                        *[f"cross_{args.label_field}_at_{k}" for k in ks],
+                        f"mrr_at_{max(ks)}_{args.label_field}",
+                        f"mean_rank_{args.label_field}",
+                    ):
                         w.writerow({
                             "feature_view": fuse_label,
                             "method": "hybrid",
@@ -536,7 +660,7 @@ def main(argv: list[str] | None = None) -> int:
                             "atlas_id": args.atlas_id,
                             "split_policy": args.split_policy,
                             "query_split": args.query_split,
-                            "topk": args.topk,
+                            "topk": max(ks),
                             "label_field": args.label_field,
                             "metric_name": metric_name,
                             "value": f"{stats[metric_name]:.6f}",
@@ -548,13 +672,28 @@ def main(argv: list[str] | None = None) -> int:
                         n_rows_written += 1
                     LOG.info(
                         "  %s %s: %s@%d=%.4f n=%d",
-                        fuse_label, identity, args.label_field, args.topk,
+                        fuse_label, identity, args.label_field, max_k,
                         stats[ret_key], stats["n_scored"],
                     )
 
     if n_rows_written == 0:
         LOG.error("no metrics written (check --fuse-views / filters)")
         return 1
+
+    if args.per_query_output is not None and per_query_rows:
+        args.per_query_output.parent.mkdir(parents=True, exist_ok=True)
+        write_mode = "w" if args.fresh or not args.per_query_output.exists() else "a"
+        if write_mode == "a":
+            with open(args.per_query_output) as rf:
+                fields = rf.readline().strip().split("\t")
+        else:
+            fields = sorted({k for r in per_query_rows for k in r.keys()})
+        with open(args.per_query_output, write_mode, newline="") as f:
+            dw = csv.DictWriter(f, fieldnames=fields, delimiter="\t")
+            if write_mode == "w":
+                dw.writeheader()
+            dw.writerows(per_query_rows)
+        LOG.info("wrote per-query diagnostics: %s", args.per_query_output)
 
     LOG.info("wrote %s", args.output)
     return 0

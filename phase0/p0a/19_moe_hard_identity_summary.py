@@ -13,7 +13,21 @@ LOG = logging.getLogger("moe_hard_summary")
 
 def load_rows(path: Path) -> list[dict[str, str]]:
     with open(path) as f:
-        return list(csv.DictReader(f, delimiter="\t"))
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    dedup: dict[tuple[str, ...], dict[str, str]] = {}
+    for r in rows:
+        key = (
+            r.get("feature_view", ""),
+            r.get("baseline_name", ""),
+            r.get("split_policy", ""),
+            r.get("identity_setting", ""),
+            r.get("metric_name", ""),
+            r.get("topk", ""),
+        )
+        if key in dedup and dedup[key].get("value") != r.get("value"):
+            raise ValueError(f"inconsistent duplicate metric row for key={key}")
+        dedup[key] = r
+    return list(dedup.values())
 
 
 def pivot(rows: list[dict[str, str]], split: str, identity: str) -> dict[str, float]:

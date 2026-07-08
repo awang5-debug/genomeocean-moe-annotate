@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Align merged routing shards to cds_metadata.tsv for F1, F3, F4, F5.
+"""Align merged routing shards to cds_metadata.tsv for F1/F3/F4/F5/F9_*.
 
 Reuses coordinate overlap matching from 07_align_f1_to_metadata.py.
 Writes phase0/features/{F1,F3,F4,F5}.npy (F1 only if --write-f1).
@@ -19,8 +19,8 @@ import numpy as np
 
 LOG = logging.getLogger("align_moe")
 
-VIEW_KEYS = ("fingerprints", "f3", "f4", "f5")
-OUT_NAMES = ("F1", "F3", "F4", "F5")
+VIEW_KEYS = ("fingerprints", "f3", "f4", "f5", "f9_300", "f9_600", "f9_900")
+OUT_NAMES = ("F1", "F3", "F4", "F5", "F9_300", "F9_600", "F9_900")
 
 
 def _feature_type_match(a: str, b: str) -> bool:

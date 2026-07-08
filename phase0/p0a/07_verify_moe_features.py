@@ -19,6 +19,7 @@ LOG = logging.getLogger("verify_moe")
 
 REQUIRED_ALWAYS = ("F1", "F2")
 REQUIRED_EXTENDED = ("F3", "F4", "F5", "F7")
+OPTIONAL_WINDOWED = ("F9_300", "F9_600", "F9_900", "F9")
 DEFAULT_MIN_FINITE_FRAC = 0.85
 
 
@@ -89,10 +90,10 @@ def main(argv: list[str] | None = None) -> int:
         errors.append("cannot determine n_rows (no manifest or F1.npy)")
 
     report_lines = ["# MoE feature verification", ""]
-    for name in REQUIRED_ALWAYS + (REQUIRED_EXTENDED if args.require_extended else ()):
+    for name in REQUIRED_ALWAYS + (REQUIRED_EXTENDED if args.require_extended else ()) + OPTIONAL_WINDOWED:
         path = args.features_dir / f"{name}.npy"
         if not path.is_file():
-            if name in REQUIRED_ALWAYS or args.require_extended:
+            if name in REQUIRED_ALWAYS or (args.require_extended and name in REQUIRED_EXTENDED):
                 errors.append(f"missing {path}")
             else:
                 LOG.warning("optional missing: %s", path)

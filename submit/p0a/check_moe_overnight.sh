@@ -37,11 +37,15 @@ for f in \
     submit/p0a/run_moe_merge_features.sh \
     submit/p0a/run_moe_eval_native.sh \
     submit/p0a/run_moe_eval_hard_identity.sh \
+    submit/p0a/run_moe_eval_f9_native.sh \
+    submit/p0a/run_moe_eval_f9_hard_identity.sh \
+    submit/p0a/run_moe_eval_hybrid_sweeps.sh \
     submit/p0a/run_annotate_moe.sh \
     submit/p0a/backup_p0a_bundle.sh \
     phase0/p0a/07_merge_routing_shards.py \
     phase0/p0a/07_align_moe_views.py \
     phase0/p0a/07_compute_f7.py \
+    phase0/p0a/07_compute_f9.py \
     phase0/p0a/07_verify_moe_features.py \
     phase0/p0a/08_retrieval.py \
     phase0/p0a/12_annotate_queries.py \
@@ -96,10 +100,11 @@ while IFS= read -r fna; do
 done < <(find "${REPO_DIR}/phase0/genomes/fasta" -name '*.fna' | sort)
 
 echo ""
-echo "=== Extended F3/F4/F5 export in eval script ==="
+echo "=== Extended F3/F4/F5/F9 export in eval script ==="
 if grep -q 'f3=f3_arr' "${REPO_DIR}/eval/eval_routing_fingerprint.py" \
+        && grep -q 'f9_300=' "${REPO_DIR}/eval/eval_routing_fingerprint.py" \
         && grep -q 'atomic_savez_compressed' "${REPO_DIR}/eval/eval_routing_fingerprint.py"; then
-    ok "eval_routing_fingerprint.py exports f3/f4/f5 with atomic NPZ write"
+    ok "eval_routing_fingerprint.py exports f3/f4/f5/f9_* with atomic NPZ write"
 else
     miss "eval_routing_fingerprint.py missing extended export or atomic save"
 fi

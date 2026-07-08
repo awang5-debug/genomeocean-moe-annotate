@@ -35,6 +35,7 @@ VECTORS="${REPO_DIR}/phase0/cds/cds_vectors.npz"
 FEATURES="${REPO_DIR}/phase0/features"
 F2="${FEATURES}/F2.npy"
 OUT="${REPO_DIR}/phase0/retrieval/moe_hard_identity_metrics.tsv"
+PER_Q="${REPO_DIR}/phase0/retrieval/moe_hard_identity_per_query.tsv"
 
 for f in "${METADATA}" "${VECTORS}" "${F2}"; do
     [ -f "${f}" ] || { echo "ERROR: missing ${f}" >&2; exit 1; }
@@ -75,7 +76,9 @@ run_block() {
         --label-field broad \
         --identity hard \
         --identity very_hard \
+        --ks 1,5,10 \
         --views "${VIEWS}" \
+        --per-query-output "${PER_Q}" \
         --output "${OUT}" \
         "${extra[@]}"
 }

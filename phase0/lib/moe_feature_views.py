@@ -20,6 +20,9 @@ F4_DIM = N_LAYERS * (N_EXPERTS * (N_EXPERTS - 1) // 2)  # 336
 F5_TRANSITION_DIM = (N_LAYERS - 1) * N_EXPERTS * N_EXPERTS  # 704
 F5_DISAGREE_DIM = N_LAYERS
 F5_DIM = F5_TRANSITION_DIM + F5_DISAGREE_DIM  # 716
+F9_WINDOW_BP = (300, 600, 900)
+F9_WINDOW_DIM = F1_DIM
+F9_DIM = len(F9_WINDOW_BP) * F9_WINDOW_DIM  # 288
 
 
 def pair_index(a: int, b: int, n_experts: int = N_EXPERTS) -> int:
@@ -103,6 +106,24 @@ def views_from_token_block(
     return f1, f3, f4, f5
 
 
+def f1_from_token_block(
+    token_probs: np.ndarray,
+    n_layers: int = N_LAYERS,
+    n_experts: int = N_EXPERTS,
+) -> np.ndarray:
+    """Compute F1-only vector from one gene token routing block."""
+    if token_probs.ndim != 3:
+        raise ValueError(f"expected 3-D token_probs, got shape {token_probs.shape}")
+    L, T, E = token_probs.shape
+    if L != n_layers or E != n_experts:
+        raise ValueError(
+            f"shape mismatch: got ({L},{T},{E}), expected layers={n_layers} experts={n_experts}",
+        )
+    if T == 0:
+        return np.zeros(n_layers * n_experts, dtype=np.float32)
+    return token_probs.astype(np.float64).mean(axis=1).reshape(-1).astype(np.float32)
+
+
 def standardize_fit_transform_rows(
     mat: np.ndarray,
     atlas_row_indices: np.ndarray | list[int],
@@ -143,4 +164,32 @@ def compute_f7(
     out = np.full((f2.shape[0], f2.shape[1] + f5.shape[1]), np.nan, dtype=np.float32)
     ok = np.isfinite(f2s).all(axis=1) & np.isfinite(f5s).all(axis=1)
     out[ok] = np.concatenate([f2s[ok], f5s[ok]], axis=1)
+    return out
+
+
+def compute_f9_concat(
+    f9_300: np.ndarray,
+    f9_600: np.ndarray,
+    f9_900: np.ndarray,
+    atlas_row_indices: np.ndarray | list[int] | None = None,
+) -> np.ndarray:
+    """F9 = standardized concat(F9_300, F9_600, F9_900)."""
+    for name, arr in (("F9_300", f9_300), ("F9_600", f9_600), ("F9_900", f9_900)):
+        if arr.ndim != 2 or arr.shape[1] != F9_WINDOW_DIM:
+            raise ValueError(f"{name} shape {arr.shape} != (n_rows, {F9_WINDOW_DIM})")
+    n_rows = f9_300.shape[0]
+    if f9_600.shape[0] != n_rows or f9_900.shape[0] != n_rows:
+        raise ValueError("F9_* row counts mismatch")
+
+    mats = [f9_300.astype(np.float32), f9_600.astype(np.float32), f9_900.astype(np.float32)]
+    if atlas_row_indices is not None:
+        mats = [standardize_fit_transform_rows(m, atlas_row_indices) for m in mats]
+
+    out = np.full((n_rows, F9_DIM), np.nan, dtype=np.float32)
+    ok = (
+        np.isfinite(mats[0]).all(axis=1)
+        & np.isfinite(mats[1]).all(axis=1)
+        & np.isfinite(mats[2]).all(axis=1)
+    )
+    out[ok] = np.concatenate([mats[0][ok], mats[1][ok], mats[2][ok]], axis=1)
     return out

@@ -1,4 +1,4 @@
-"""Load aligned MoE feature matrices (F1–F7) for retrieval and annotation."""
+"""Load aligned MoE feature matrices (F1–F9) for retrieval and annotation."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-MOE_VIEW_NAMES = ("F1", "F2", "F3", "F4", "F5", "F7")
+MOE_VIEW_NAMES = ("F1", "F2", "F3", "F4", "F5", "F7", "F9", "F9_300", "F9_600", "F9_900")
 
 
 @dataclass
@@ -20,6 +20,10 @@ class MoEFeatures:
     f4: np.ndarray | None = None
     f5: np.ndarray | None = None
     f7: np.ndarray | None = None
+    f9: np.ndarray | None = None
+    f9_300: np.ndarray | None = None
+    f9_600: np.ndarray | None = None
+    f9_900: np.ndarray | None = None
 
     @classmethod
     def load(
@@ -52,6 +56,10 @@ class MoEFeatures:
             f4=_load("F4"),
             f5=_load("F5"),
             f7=_load("F7"),
+            f9=_load("F9"),
+            f9_300=_load("F9_300"),
+            f9_600=_load("F9_600"),
+            f9_900=_load("F9_900"),
         )
 
     def matrix(self, name: str) -> np.ndarray:
@@ -78,6 +86,22 @@ class MoEFeatures:
             if self.f7 is None:
                 raise ValueError("F7 not loaded")
             return self.f7
+        if key == "F9":
+            if self.f9 is None:
+                raise ValueError("F9 not loaded")
+            return self.f9
+        if key == "F9_300":
+            if self.f9_300 is None:
+                raise ValueError("F9_300 not loaded")
+            return self.f9_300
+        if key == "F9_600":
+            if self.f9_600 is None:
+                raise ValueError("F9_600 not loaded")
+            return self.f9_600
+        if key == "F9_900":
+            if self.f9_900 is None:
+                raise ValueError("F9_900 not loaded")
+            return self.f9_900
         raise ValueError(name)
 
     def has_view(self, name: str) -> bool:
@@ -96,7 +120,7 @@ class MoEFeatures:
 
     def primary_view(self) -> str:
         """Plan default: F7 if available, else best available MoE view."""
-        for v in ("F7", "F2", "F1", "F5", "F3", "F4"):
+        for v in ("F9", "F7", "F2", "F1", "F5", "F3", "F4"):
             if v in self.available_moe_views():
                 return v
         return "F2"

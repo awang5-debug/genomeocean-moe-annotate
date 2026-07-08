@@ -27,6 +27,10 @@ VIEW_META = {
     "F4": "Top-2 expert-pair histogram per layer",
     "F5": "Expert-path transitions (11×64) + per-layer top-1 entropy (12)",
     "F7": "Standardized concat(F2, F5) — plan PRIMARY_VIEW candidate",
+    "F9_300": "Window-level MoE F1 over centered 300 bp window in each CDS",
+    "F9_600": "Window-level MoE F1 over centered 600 bp window in each CDS",
+    "F9_900": "Window-level MoE F1 over centered 900 bp window in each CDS",
+    "F9": "Standardized concat(F9_300, F9_600, F9_900)",
 }
 
 
@@ -63,7 +67,9 @@ def main(argv: list[str] | None = None) -> int:
         "row_alignment": "matches cds_metadata.tsv row order exactly",
         "code_commit": git_head_sha(_HERE.parents[1]) or "",
         "views": views,
-        "primary_view_candidate": "F7" if "F7" in views else ("F2" if "F2" in views else None),
+        "primary_view_candidate": (
+            "F9" if "F9" in views else ("F7" if "F7" in views else ("F2" if "F2" in views else None))
+        ),
     }
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
