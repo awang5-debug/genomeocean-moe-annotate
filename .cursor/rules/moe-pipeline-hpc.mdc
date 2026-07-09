@@ -1,0 +1,33 @@
+---
+description: MoE Phase 0 HPC submit scripts and feature pipeline conventions
+globs: submit/p0a/**,phase0/p0a/**,eval/**
+alwaysApply: false
+---
+
+# MoE pipeline / HPC
+
+## Submit scripts (`submit/p0a/`)
+
+- GPU extract: `run_moe_extract_genome.sh` (array 0–19, es0, Apptainer + `nemo_25.09.sif`).
+- Merge: `run_moe_merge_features.sh` — F9 overnight needs ≥4h / 32G; use `REQUIRE_F9=1` when F9 must exist.
+- Chains: `run_moe_overnight.sh` (F1–F7), `run_moe_overnight_f9.sh` (GPU + F9 eval).
+- Eval must soft-degrade if `F9.npy` absent unless task explicitly requires F9.
+- Record job IDs in `phase0/logs/moe_overnight_*_jobs.txt`.
+
+## Feature layout (`phase0/features/`)
+
+- Shards: `routing_shards/<genome>/`
+- Merged: `routing_merged/moe_f1_merged_fingerprints.npz`
+- Aligned: `F1.npy` … `F7.npy`, `F9_300/600/900.npy`, `F9.npy`
+- Verify: `07_verify_moe_features.py` + `feature_verify_report.md`
+
+## LRC paths
+
+- Repo: `/global/scratch/users/awang5/genomeocean-moe-j`
+- Do not commit large `.npy` or `*_per_query.tsv` to GitHub; keep on scratch / `phase0/archive/`.
+
+## Before push / overnight
+
+1. `python phase0/tests/test_moe_pipeline_integration.py`
+2. `bash submit/p0a/check_moe_overnight.sh` (on LRC)
+3. Run `/reviewer` on branch or uncommitted diff (and on report drafts before external share)

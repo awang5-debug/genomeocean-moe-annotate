@@ -1,0 +1,41 @@
+---
+description: Scientific rigor for MoE retrieval eval and reporting (hypothesis, controls, conservative claims)
+alwaysApply: true
+---
+
+# Scientific rigor (GenomeOcean-MoE)
+
+Apply **fully** for eval, metrics, reports, and pipeline design. For mechanical fixes (paths, SLURM limits, logging), apply only the **During** and **After** implementation bullets.
+
+## Before implementation
+
+1. Restate the scientific or computational claim being tested.
+2. State null hypothesis and plausible alternative explanations.
+3. Define what would support, weaken, or falsify the claim.
+4. Name controls: BC3_aa (required for composition comparisons), hard/very_hard identity, leave_genus split.
+5. List confounders: length, GC, codon usage, taxonomy leakage, redundancy, class imbalance.
+6. Define metrics, tables, plots, and decision rules before coding.
+7. Specify inputs, formats, and validation checks.
+
+## During implementation
+
+- Treat raw CDS/metadata as read-only; write new outputs to explicit paths.
+- Prefer CLI args / config over hard-coded thresholds and paths.
+- Log major steps; record git commit in metric/manifest outputs when applicable.
+- Fail fast with clear errors; report filter counts (N in / N out).
+- Keep steps modular and CLI-rerunnable (`python phase0/p0a/NN_*.py --help`).
+- Add or run `phase0/tests/test_moe_pipeline_integration.py` for merge→F9→eval path changes.
+
+## After implementation
+
+- Check leakage, splits, coordinates, duplicate IDs, misleading pooled metrics.
+- Summarize conservatively: what data show vs suggest vs do not prove.
+- Do not overclaim MoE wins without beating BC3_aa on pre-registered hard/leave_genus endpoints.
+- F9 window results are separate from F7 whole-CDS results.
+
+## Project anchors
+
+- Dori: edit, git, small tests. LRC: GPU extract, `sbatch`, long eval.
+- Primary MoE product for annotator: F7; F9 is experimental windows.
+- Preflight before overnight: `bash submit/p0a/check_moe_overnight.sh`
+- Run `/reviewer` on branch or uncommitted diff before push; on `phase0/reports/*.md` before team claims
