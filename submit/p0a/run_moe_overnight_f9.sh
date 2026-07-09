@@ -13,7 +13,8 @@
 #   4. F9-native     — MoE matrix incl. F9
 #   5. F9 hard-id    — F9/F7 vs BC3_aa
 #   6. Hybrid sweeps — F9+BC3_aa and F7+BC3_aa
-#   7. Gold backup   — with shards
+#   7. Post-rigorous — diagnostics, stratified, sign-off
+#   8. Gold backup   — with shards
 #
 # Wall clock: GPU overnight + ~3–8 hr CPU eval (safe overnight/day).
 
@@ -36,12 +37,12 @@ bash "${REPO_DIR}/submit/p0a/check_moe_overnight.sh"
 mkdir -p phase0/logs phase0/features/routing_shards
 
 ARRAY=$(sbatch --parsable --partition=es0 submit/p0a/run_moe_extract_genome.sh)
-echo "1/7 GPU extract array:  ${ARRAY}"
+echo "1/8 GPU extract array:  ${ARRAY}"
 
 MERGE=$(sbatch --parsable --dependency=afterok:${ARRAY} \
     --export=ALL,REQUIRE_F9=1 \
     submit/p0a/run_moe_merge_features.sh)
-echo "2/7 CPU merge+F9:       ${MERGE}"
+echo "2/8 CPU merge+F9:       ${MERGE}"
 
 FEAT_BAK=$(sbatch --parsable --dependency=afterok:${MERGE} \
     --job-name=p0a_f9_feat_bak \
@@ -54,18 +55,21 @@ FEAT_BAK=$(sbatch --parsable --dependency=afterok:${MERGE} \
     --output=phase0/logs/p0a_f9_feat_bak_%j.out \
     --error=phase0/logs/p0a_f9_feat_bak_%j.err \
     --wrap="cd ${REPO_DIR} && bash submit/p0a/backup_p0a_bundle.sh")
-echo "3/7 Features backup:    ${FEAT_BAK}"
+echo "3/8 Features backup:    ${FEAT_BAK}"
 
 EVAL=$(sbatch --parsable --dependency=afterok:${MERGE} submit/p0a/run_moe_eval_f9_native.sh)
-echo "4/7 F9-native eval:     ${EVAL}"
+echo "4/8 F9-native eval:     ${EVAL}"
 
 HARD=$(sbatch --parsable --dependency=afterok:${EVAL} submit/p0a/run_moe_eval_f9_hard_identity.sh)
-echo "5/7 F9 hard-id:         ${HARD}"
+echo "5/8 F9 hard-id:         ${HARD}"
 
 HYB=$(sbatch --parsable --dependency=afterok:${HARD} submit/p0a/run_moe_eval_hybrid_sweeps.sh)
-echo "6/7 Hybrid sweeps:      ${HYB}"
+echo "6/8 Hybrid sweeps:      ${HYB}"
 
-BACKUP=$(sbatch --parsable --dependency=afterok:${HYB} \
+POST=$(sbatch --parsable --dependency=afterok:${HYB} submit/p0a/run_moe_post_rigorous.sh)
+echo "7/8 Post-rigorous:      ${POST}"
+
+BACKUP=$(sbatch --parsable --dependency=afterok:${POST} \
     --job-name=p0a_f9_backup \
     --account=pc_jgiga \
     --partition=lr7 \
@@ -76,7 +80,7 @@ BACKUP=$(sbatch --parsable --dependency=afterok:${HYB} \
     --output=phase0/logs/p0a_f9_backup_%j.out \
     --error=phase0/logs/p0a_f9_backup_%j.err \
     --wrap="cd ${REPO_DIR} && bash submit/p0a/backup_p0a_bundle.sh --with-shards")
-echo "7/7 Gold backup:        ${BACKUP}"
+echo "8/8 Gold backup:        ${BACKUP}  (with shards)"
 
 cat > phase0/logs/moe_overnight_f9_jobs.txt <<EOF
 submitted_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -86,6 +90,7 @@ features_backup=${FEAT_BAK}
 eval_f9_native=${EVAL}
 eval_f9_hard=${HARD}
 hybrid=${HYB}
+post_rigorous=${POST}
 backup=${BACKUP}
 EOF
 
@@ -93,5 +98,5 @@ echo ""
 echo "F9 overnight chain submitted → phase0/logs/moe_overnight_f9_jobs.txt"
 echo "Morning:"
 echo "  ls -lh phase0/features/F9*.npy"
-echo "  cat phase0/reports/f9_hard_reviewer_diagnostics.md"
+echo "  cat phase0/reports/phase0_milestone_signoff.md"
 echo "  sacct -j ${BACKUP} --format=JobID,State,ExitCode,Elapsed"

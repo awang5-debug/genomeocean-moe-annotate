@@ -41,7 +41,9 @@ for f in \
     submit/p0a/run_moe_eval_f9_native.sh \
     submit/p0a/run_moe_eval_f9_hard_identity.sh \
     submit/p0a/run_moe_eval_hybrid_sweeps.sh \
-    submit/p0a/run_moe_eval_rigorous_f1f7.sh \
+    submit/p0a/run_moe_post_rigorous.sh \
+    submit/p0a/run_phase0_closeout.sh \
+    submit/p0a/run_validation_phase0.sh \
     submit/p0a/run_annotate_moe.sh \
     submit/p0a/backup_p0a_bundle.sh \
     phase0/p0a/07_merge_routing_shards.py \
@@ -49,6 +51,10 @@ for f in \
     phase0/p0a/07_compute_f7.py \
     phase0/p0a/07_compute_f9.py \
     phase0/p0a/07_verify_moe_features.py \
+    phase0/p0a/20_f9_reviewer_diagnostics.py \
+    phase0/p0a/21_f1f7_rigorous_summary.py \
+    phase0/p0a/22_stratified_broad_retrieval.py \
+    phase0/p0a/24_phase0_milestone_signoff.py \
     phase0/p0a/08_retrieval.py \
     phase0/p0a/12_annotate_queries.py \
     phase0/p0a/18_moe_native_summary.py \
@@ -156,6 +162,7 @@ if [ "${fail}" -eq 0 ]; then
     echo "Preflight PASSED"
     echo "  F1–F7 overnight:  bash submit/p0a/run_moe_overnight.sh"
     echo "  F9 overnight:     bash submit/p0a/run_moe_overnight_f9.sh  (GPU re-extract required)"
+    echo "  Phase 0 closeout: bash submit/p0a/run_phase0_closeout.sh  (CPU; hybrid+reports)"
 else
     echo "Preflight FAILED — fix issues above before submitting."
     exit 1

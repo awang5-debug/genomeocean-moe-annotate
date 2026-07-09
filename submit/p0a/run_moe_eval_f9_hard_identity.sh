@@ -94,7 +94,7 @@ if [ -f "${OUT}" ]; then
         --focus-view "$([ -f "${FEATURES}/F9.npy" ] && echo F9 || echo F7)" \
         --control-view BC3_aa \
         --title "F9 Hard-Identity Diagnostics" \
-        --output "${REPO_DIR}/phase0/reports/f9_hard_reviewer_diagnostics.md" || true
+        --output "${REPO_DIR}/phase0/reports/f9_hard_reviewer_diagnostics.md"
 fi
 
 echo "Done: ${OUT}"

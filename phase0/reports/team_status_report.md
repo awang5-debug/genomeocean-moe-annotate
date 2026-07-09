@@ -1,17 +1,20 @@
 # MoE Retrieval Annotator — Team Status Report
 
-**Date:** 2026-07-06 (final results, Pacific)  
+**Date:** 2026-07-09 (F9 + rigorous diagnostics update)  
 **Branch:** `retrieval-based-pipeline-awang`  
-**Commits:** `c82efa9` (F3–F7 pipeline) · `3fe6e72` (NPZ save fix) · `2e48c2d` (team report)  
 **LRC path:** `/global/scratch/users/awang5/genomeocean-moe-j`
 
 ---
 
 ## Executive summary (30 seconds)
 
-We built a **MoE-derived retrieval annotator** end-to-end on **20 model-organism genomes** (18 bacteria + 2 archaea): GPU extraction of routing features **F1–F7**, merge/verify, retrieval evaluation, and an **F7 prototype annotator**. **All jobs completed successfully** (jobs `23747202`–`23747205`, Jul 6).
+We built a **MoE-derived retrieval annotator** end-to-end on **20 model-organism genomes** (18 bacteria + 2 archaea): GPU extraction of routing features **F1–F9**, merge/verify, retrieval evaluation, and an **F7 prototype annotator**.
 
-**Main finding:** **F7** is the best MoE view but beats **F2** by only **+0.0005** on broad@10. **BC3_aa** (amino-acid composition control) still wins by **~9–11 percentage points** across all identity settings tested. This is a **valid negative result** for whole-CDS MoE routing on this panel — the pipeline works; composition remains stronger for broad functional retrieval. Next hypothesis to test: **F9 window-level** features (not yet built).
+**Main finding (whole-CDS routing):** **F7** is the best MoE view but beats **F2** by only **+0.0005** on easy `random|medium` broad@10. **BC3_aa** (amino-acid composition) wins by **~9–11 percentage points** on **`leave_genus` + hard/very_hard** — paired bootstrap CIs entirely below zero.
+
+**F9 window experiment (Jul 8–9):** **Negative.** F9@10 = **0.745** vs F7 **0.761** vs BC3_aa **0.853** on `leave_genus|broad|hard` (n≈5,063). Window sizes 300/600/900 bp do not beat whole-CDS F7.
+
+**Verdict:** Valid **negative result** for pooled MoE routing vs composition on this 20-genome panel. **Do not** claim MoE beats BC3_aa. **Remaining decisive check:** F7+BC3_aa hybrid on `leave_genus|hard` (run `bash submit/p0a/run_phase0_closeout.sh` on LRC).
 
 ---
 
@@ -55,8 +58,9 @@ Each view is a **per-CDS** vector aggregated over tokens in that gene's sequence
 | **F4** | 336 | Per-layer histogram of **top-2 expert pairs** |
 | **F5** | 716 | Layer-to-layer top-1 expert transitions + routing entropy |
 | **F7** | 812 | Standardized concat(**F2**, **F5**) — **PRIMARY_VIEW** |
+| **F9** | 96×3 | Window-level routing (300/600/900 bp) + concat — **tested Jul 8–9, negative** |
 
-**Not implemented yet:** **F6/F8** (hidden-state views), **F9** (300/600/900 bp windows), **F10** (likelihood/OOD).
+**Not implemented:** **F6/F8** (hidden-state views), **F10** (likelihood/OOD).
 
 ---
 

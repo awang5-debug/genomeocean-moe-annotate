@@ -17,6 +17,12 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
+_HERE = Path(__file__).resolve().parent
+import sys
+
+sys.path.insert(0, str(_HERE.parent))
+from lib.provenance import file_sha256, git_head_sha, utc_now  # noqa: E402
+
 
 def _rows(path: Path) -> list[dict[str, str]]:
     with open(path) as f:
@@ -67,15 +73,29 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--metrics", type=Path, default=Path("phase0/retrieval/f9_hard_identity_metrics.tsv"))
     p.add_argument("--per-query", type=Path, default=Path("phase0/retrieval/f9_hard_identity_per_query.tsv"))
+    p.add_argument(
+        "--control-per-query", type=Path, default=None,
+        help="Optional separate per-query TSV for control view (e.g. BC3_aa from hard-id eval "
+             "when focus view is hybrid-only).",
+    )
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
     p.add_argument("--output", type=Path, default=Path("phase0/reports/f9_reviewer_diagnostics.md"))
     p.add_argument("--focus-view", default="F9")
     p.add_argument("--control-view", default="BC3_aa")
+    p.add_argument("--secondary-view", default="",
+                   help="Optional second focus view for paired comparison (e.g. F2 vs focus-view).")
     p.add_argument("--title", default="F9 Reviewer Diagnostics")
+    p.add_argument("--fail-on-empty", action="store_true",
+                   help="Exit 1 if no paired comparison rows are produced.")
     args = p.parse_args(argv)
 
     metrics = _rows(args.metrics) if args.metrics.is_file() else []
     pq = _rows(args.per_query) if args.per_query.is_file() else []
+    control_pq = (
+        _rows(args.control_per_query)
+        if args.control_per_query is not None and args.control_per_query.is_file()
+        else []
+    )
     md = _rows(args.metadata)
     cds_len = {
         r["cds_id"]: max(1, int(r.get("end", "0")) - int(r.get("start", "0")) + 1)
@@ -94,42 +114,74 @@ def main(argv: list[str] | None = None) -> int:
         view = r.get("feature_view") or r.get("baseline_name", "")
         agg.append((r["split_policy"], r["identity_setting"], view, float(r["value"]), int(r.get("n_scored", "0"))))
 
-    # Paired diagnostics on per-query hit@10
-    by_key: dict[tuple[str, str, str], list[dict[str, str]]] = defaultdict(list)
-    for r in pq:
-        key = (r.get("split_policy", ""), r.get("identity_setting", ""), r.get("feature_view", ""))
-        by_key[key].append(r)
+    def _view_name(row: dict[str, str]) -> str:
+        return row.get("feature_view") or row.get("baseline_name", "")
 
-    def hit_list(split: str, identity: str, view: str) -> list[int]:
-        rows = by_key.get((split, identity, view), [])
-        rows.sort(key=lambda x: x.get("query_cds_id", ""))
-        return [int(r.get("hit_at_10", "0")) for r in rows]
+    def _index(rows: list[dict[str, str]]) -> dict[tuple[str, str, str], list[dict[str, str]]]:
+        by_key: dict[tuple[str, str, str], list[dict[str, str]]] = defaultdict(list)
+        for r in rows:
+            key = (
+                r.get("split_policy", ""),
+                r.get("identity_setting", ""),
+                _view_name(r),
+            )
+            by_key[key].append(r)
+        return by_key
 
-    paired_lines = []
-    for split in ("random", "leave_genus"):
-        for identity in ("hard", "very_hard"):
-            f9 = hit_list(split, identity, args.focus_view)
-            bc3 = hit_list(split, identity, args.control_view)
-            if not f9 or not bc3:
+    by_key = _index(pq)
+    control_by_key = _index(control_pq) if control_pq else by_key
+
+    def hit_map(
+        split: str, identity: str, view: str, *, source: dict | None = None,
+    ) -> dict[str, int]:
+        """Map query_cds_id -> hit@10; last row wins (dedupe append blocks)."""
+        src = source if source is not None else by_key
+        rows = src.get((split, identity, view), [])
+        out: dict[str, int] = {}
+        for r in rows:
+            qid = r.get("query_cds_id", "")
+            if not qid:
                 continue
-            n = min(len(f9), len(bc3))
-            f9 = f9[:n]
-            bc3 = bc3[:n]
-            delta, lo, hi = bootstrap_delta(f9, bc3)
-            w, l, t, p = sign_test(f9, bc3)
-            paired_lines.append((split, identity, n, delta, lo, hi, w, l, t, p))
+            out[qid] = int(r.get("hit_at_10", "0"))
+        return out
+
+    def paired_block(focus: str, control: str) -> list[tuple]:
+        out = []
+        for split in ("random", "leave_genus"):
+            for identity in ("hard", "very_hard"):
+                a_map = hit_map(split, identity, focus)
+                b_map = hit_map(
+                    split, identity, control,
+                    source=control_by_key if control_pq else by_key,
+                )
+                qids = sorted(set(a_map) & set(b_map))
+                if not qids:
+                    continue
+                a = [a_map[q] for q in qids]
+                b = [b_map[q] for q in qids]
+                n = len(qids)
+                delta, lo, hi = bootstrap_delta(a, b)
+                w, l, t, p = sign_test(a, b)
+                out.append((focus, control, split, identity, n, delta, lo, hi, w, l, t, p))
+        return out
+
+    paired_lines = paired_block(args.focus_view, args.control_view)
+    secondary_lines = []
+    if args.secondary_view.strip():
+        secondary_lines = paired_block(args.focus_view, args.secondary_view.strip())
 
     # Length-bin sensitivity
     length_bins = [(0, 300), (301, 900), (901, 100000)]
     length_rows = []
     for split in ("random", "leave_genus"):
         for identity in ("hard", "very_hard"):
-            f9_rows = by_key.get((split, identity, args.focus_view), [])
-            bc_rows = by_key.get((split, identity, args.control_view), [])
-            if not f9_rows or not bc_rows:
+            f9_map = hit_map(split, identity, args.focus_view)
+            bc_map = hit_map(
+                split, identity, args.control_view,
+                source=control_by_key if control_pq else by_key,
+            )
+            if not f9_map or not bc_map:
                 continue
-            f9_map = {r["query_cds_id"]: int(r.get("hit_at_10", "0")) for r in f9_rows}
-            bc_map = {r["query_cds_id"]: int(r.get("hit_at_10", "0")) for r in bc_rows}
             qids = sorted(set(f9_map) & set(bc_map))
             for lo, hi in length_bins:
                 q = [qid for qid in qids if lo <= cds_len.get(qid, 0) <= hi]
@@ -161,10 +213,24 @@ def main(argv: list[str] | None = None) -> int:
         f"| split | identity | n | delta({args.focus_view}-{args.control_view}) | 95% CI | wins/losses/ties | p(sign) |",
         "|------|----------|--:|---------------:|--------|------------------:|--------:|",
     ])
-    for s, i, n, d, lo, hi, w, l, t, pval in paired_lines:
+    for _, _, s, i, n, d, lo, hi, w, l, t, pval in paired_lines:
         lines.append(
             f"| {s} | {i} | {n} | {d:.4f} | [{lo:.4f}, {hi:.4f}] | {w}/{l}/{t} | {pval:.4g} |",
         )
+
+    if secondary_lines:
+        sec_focus, sec_ctrl = args.focus_view, args.secondary_view.strip()
+        lines.extend([
+            "",
+            f"## 2b) Paired {sec_focus} vs {sec_ctrl} (query-level hit@10)",
+            "",
+            f"| split | identity | n | delta({sec_focus}-{sec_ctrl}) | 95% CI | wins/losses/ties | p(sign) |",
+            "|------|----------|--:|---------------:|--------|------------------:|--------:|",
+        ])
+        for _, _, s, i, n, d, lo, hi, w, l, t, pval in secondary_lines:
+            lines.append(
+                f"| {s} | {i} | {n} | {d:.4f} | [{lo:.4f}, {hi:.4f}] | {w}/{l}/{t} | {pval:.4g} |",
+            )
 
     lines.extend([
         "",
@@ -194,7 +260,18 @@ def main(argv: list[str] | None = None) -> int:
         "- Taxonomy leakage: compare broad vs genus runs and `leave_genus` behavior.",
         "- Near-duplicate leakage: emphasize hard/very_hard deltas and CIs.",
         "- Coverage bias: tracked via `n_scored` and class-frequency table.",
+        "",
+        "## 6) Provenance",
+        "",
+        f"- computed_utc: {utc_now()}",
+        f"- code_commit: `{git_head_sha(_HERE.parents[1]) or ''}`",
+        f"- metrics: `{args.metrics}` (sha256 `{file_sha256(args.metrics) if args.metrics.is_file() else 'n/a'}`)",
+        f"- per_query: `{args.per_query}` (sha256 `{file_sha256(args.per_query) if args.per_query.is_file() else 'n/a'}`)",
     ])
+
+    if args.fail_on_empty and not paired_lines:
+        print("ERROR: no paired rows produced", file=sys.stderr)
+        return 1
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text("\n".join(lines) + "\n")

@@ -31,6 +31,7 @@ VECTORS="${REPO_DIR}/phase0/cds/cds_vectors.npz"
 FEATURES="${REPO_DIR}/phase0/features"
 F2="${FEATURES}/F2.npy"
 OUT="${REPO_DIR}/phase0/retrieval/hybrid_sweeps_metrics.tsv"
+PER_Q="${REPO_DIR}/phase0/retrieval/hybrid_sweeps_per_query.tsv"
 
 for f in "${METADATA}" "${VECTORS}" "${F2}"; do
     [ -f "${f}" ] || { echo "ERROR: missing ${f}" >&2; exit 1; }
@@ -74,6 +75,7 @@ run_hybrid() {
         --ks 1,5,10 \
         --skip-single-views \
         --fuse-views "${fuse_views}" \
+        --per-query-output "${PER_Q}" \
         --output "${OUT}" \
         "${extra[@]}"
 }
@@ -91,3 +93,6 @@ for split in random leave_genus; do
 done
 
 echo "Done: ${OUT}"
+if [ -f "${PER_Q}" ]; then
+    echo "Per-query: ${PER_Q} ($(wc -l < "${PER_Q}") lines)"
+fi

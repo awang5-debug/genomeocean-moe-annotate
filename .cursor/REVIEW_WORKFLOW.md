@@ -57,6 +57,13 @@ cursor agent
 /reviewer Review whether our F7 and F9 conclusions are scientifically defensible. Check code design, metrics, diagnostics, and overclaiming. Read only.
 ```
 
+**After LRC closeout (reports on scratch):**
+
+```bash
+bash submit/p0a/run_phase0_closeout.sh   # LRC login node
+# Then sync small .md reports to Dori for git review (not .npy)
+```
+
 ### Gate
 
 - Fix all **Blocking Issues** in Terminal A.
