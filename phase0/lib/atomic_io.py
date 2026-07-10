@@ -57,7 +57,7 @@ def atomic_write_json(final_path: str | Path, data: Any, *, indent: int = 2) -> 
     """Write JSON atomically via a sibling ``.tmp`` file."""
     final = Path(final_path)
     final.parent.mkdir(parents=True, exist_ok=True)
-    tmp = final.with_name(final.name + ".tmp")
+    tmp = final.with_name(final.name + f".{os.getpid()}.tmp")
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=indent)
@@ -67,4 +67,20 @@ def atomic_write_json(final_path: str | Path, data: Any, *, indent: int = 2) -> 
         raise
     if not final.is_file():
         raise FileNotFoundError(f"atomic json write failed: {final}")
+    return final
+
+
+def atomic_write_text(final_path: str | Path, text: str, *, encoding: str = "utf-8") -> Path:
+    """Write text atomically; use a pid-unique tmp to avoid concurrent-job races."""
+    final = Path(final_path)
+    final.parent.mkdir(parents=True, exist_ok=True)
+    tmp = final.with_name(final.name + f".{os.getpid()}.tmp")
+    try:
+        tmp.write_text(text, encoding=encoding)
+        os.replace(tmp, final)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    if not final.is_file():
+        raise FileNotFoundError(f"atomic text write failed: {final}")
     return final

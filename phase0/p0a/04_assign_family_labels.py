@@ -19,8 +19,9 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
+from lib.atomic_io import atomic_write_text  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
-from lib.schema_columns import CDS_METADATA_COLUMNS, format_row, header_line  # noqa: E402
+from lib.schema_columns import format_row, header_line  # noqa: E402
 
 LOG = logging.getLogger("family_labels")
 
@@ -143,22 +144,28 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--coverage-md", type=Path,
                    default=Path("phase0/reports/family_label_coverage.md"))
     p.add_argument("--min-atlas", type=int, default=5)
-    p.add_argument("--patch-metadata", action="store_true", default=True)
+    p.add_argument(
+        "--no-patch-metadata",
+        action="store_true",
+        help="Write family_labels.tsv only; do not rewrite cds_metadata.tsv "
+             "(avoids races when multiple jobs assign labels).",
+    )
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    if not args.metadata.is_file():
+        LOG.error("missing metadata: %s", args.metadata)
+        return 1
     with open(args.metadata) as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
     records = [assign_family_row(r) for r in rows]
     write_family_labels(args.output, records)
-    if args.patch_metadata:
+    if not args.no_patch_metadata:
         patch_metadata(rows, records)
-        tmp = args.metadata.with_suffix(args.metadata.suffix + ".tmp")
-        with open(tmp, "w", newline="") as f:
-            f.write(header_line() + "\n")
-            for row in rows:
-                f.write("\t".join(format_row(row)) + "\n")
-        tmp.replace(args.metadata)
+        body = header_line() + "\n" + "\n".join(
+            "\t".join(format_row(row)) for row in rows
+        ) + "\n"
+        atomic_write_text(args.metadata, body)
     write_coverage_report(args.coverage_md, records, min_atlas=args.min_atlas)
     n_labeled = sum(1 for r in records if r["primary_family_label"])
     LOG.info("wrote %s (%d/%d Pfam-labeled)", args.output, n_labeled, len(records))

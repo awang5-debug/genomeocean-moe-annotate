@@ -42,9 +42,10 @@ if [ ! -f "${ATLAS_MEMBERS}" ]; then
     exit 1
 fi
 
-echo ">>> family labels (GFF Pfam tier-1)"
+echo ">>> family labels (GFF Pfam tier-1; no metadata patch — avoids race with fam job)"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/04_assign_family_labels.py" \
-    --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv"
+    --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
+    --no-patch-metadata
 
 if [ ! -f "${REPO_DIR}/phase0/features/F10.npy" ]; then
     echo ">>> F10 from F1/F3"

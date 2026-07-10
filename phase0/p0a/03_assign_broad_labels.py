@@ -20,6 +20,7 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
+from lib.atomic_io import atomic_write_text  # noqa: E402
 from lib.broad_rules import assign_broad_label, load_rules  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 from lib.schema_columns import CDS_METADATA_COLUMNS, format_row, header_line  # noqa: E402
@@ -49,12 +50,10 @@ def load_metadata(path: Path) -> list[dict[str, str]]:
 
 
 def write_metadata(path: Path, rows: list[dict[str, str]]) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with open(tmp, "w", newline="") as f:
-        f.write(header_line() + "\n")
-        for row in rows:
-            f.write("\t".join(format_row(row)) + "\n")
-    tmp.replace(path)
+    body = header_line() + "\n" + "\n".join(
+        "\t".join(format_row(row)) for row in rows
+    ) + "\n"
+    atomic_write_text(path, body)
 
 
 def write_broad_labels(path: Path, results: list[tuple[str, object]]) -> None:

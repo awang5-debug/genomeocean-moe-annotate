@@ -22,6 +22,7 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
+from lib.atomic_io import atomic_write_text  # noqa: E402
 from lib.multidomain_labels import (  # noqa: E402
     MULTIDOMAIN_LABEL_COLUMNS,
     architecture_row_from_gff_pfams,
@@ -30,7 +31,7 @@ from lib.multidomain_labels import (  # noqa: E402
     parse_pfam_ids,
 )
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
-from lib.schema_columns import CDS_METADATA_COLUMNS, format_row, header_line  # noqa: E402
+from lib.schema_columns import format_row, header_line  # noqa: E402
 
 LOG = logging.getLogger("multidomain_labels")
 
@@ -56,12 +57,10 @@ def write_multidomain_labels(path: Path, records: list[dict[str, str]]) -> None:
 
 
 def write_metadata(path: Path, rows: list[dict[str, str]]) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with open(tmp, "w", newline="") as f:
-        f.write(header_line() + "\n")
-        for row in rows:
-            f.write("\t".join(format_row(row)) + "\n")
-    tmp.replace(path)
+    body = header_line() + "\n" + "\n".join(
+        "\t".join(format_row(row)) for row in rows
+    ) + "\n"
+    atomic_write_text(path, body)
 
 
 def write_coverage_report(
