@@ -73,12 +73,14 @@ Secondary: each variant vs baseline `F7` (paired, same endpoint).
 - Primary family rule: **longest Pfam span** when multiple; tie-break lexicographic accession
 - Eval eligibility: non-empty `primary_family_label`, atlas count ≥ **5** per family
 - Matching: exact `primary_family_label` equality
+- **Note (2026-07-10):** this 20-genome panel has **0** GFF Pfam Dbxrefs — Tier 1 is unusable here.
 
-### Tier 2 — HMMER Pfam (confirmatory holdout)
+### Tier 2 — HMMER Pfam (primary on this panel; confirmatory when GFF exists)
 
-- Source: `02_traditional_labels.py` hmmscan on query-split CDS
-- File: `family_labels_hmmer.tsv` (separate from GFF)
-- **Confirmatory rule:** pooling winner chosen on GFF + calibration split is tested **once** on HMMER holdout at `leave_genus|hard` — no re-tuning on HMMER labels
+- Source: `02_traditional_labels.py` hmmscan on **eligible** CDS (atlas+query)
+- File: `family_labels_hmmer.tsv`
+- Family retrieval joins `--family-labels` (not metadata `pfam_ids`)
+- When GFF Tier 1 is empty, HMMER is the **primary** family endpoint at `leave_genus|hard`
 
 ### Optional intermediate
 

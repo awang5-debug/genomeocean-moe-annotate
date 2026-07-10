@@ -90,9 +90,18 @@ def label_for_row(
     label_field: str,
     family_map: dict[str, dict[str, str]],
 ) -> str:
+    """Resolve label from family_labels join (preferred) or metadata column."""
+    cid = row.get("cds_id", "")
     if label_field == "pfam_clan":
-        rec = family_map.get(row.get("cds_id", ""), {})
-        return rec.get("pfam_clan", "") or ""
+        rec = family_map.get(cid, {})
+        return rec.get("pfam_clan", "") or row.get("pfam_clan", "") or ""
+    if label_field == "family":
+        rec = family_map.get(cid, {})
+        return (
+            rec.get("primary_family_label", "")
+            or row.get("primary_family_label", "")
+            or ""
+        )
     meta_col, _ = LABEL_FIELD_CONFIG[label_field]
     return row.get(meta_col, "") or ""
 

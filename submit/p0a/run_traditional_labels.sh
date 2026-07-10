@@ -47,7 +47,7 @@ fi
     --pfam-hmm "${PFAM_HMM:-${REPO_DIR}/phase0/data/pfam/Pfam-A.hmm}" \
     --cpus "${PHASE0_THREADS:-8}" \
     --architecture-scope eligible \
-    --family-scope query \
+    --family-scope eligible \
     --architecture-output "${REPO_DIR}/phase0/labels/domain_architecture.tsv" \
     --output "${REPO_DIR}/phase0/labels/family_labels_hmmer.tsv"
 

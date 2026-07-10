@@ -185,10 +185,15 @@ def main(argv: list[str] | None = None) -> int:
         help="CDS scope for domain_architecture.tsv (default: all eligible = atlas+query).",
     )
     p.add_argument(
-        "--family-scope", choices=sorted(SCOPE_SPLITS), default="query",
-        help="CDS scope for family_labels_hmmer.tsv (default: query holdout).",
+        "--family-scope", choices=sorted(SCOPE_SPLITS), default="eligible",
+        help="CDS scope for family_labels_hmmer.tsv "
+             "(default: eligible = atlas+query; needed for family retrieval).",
     )
     p.add_argument("--cpus", type=int, default=4)
+    p.add_argument(
+        "--reuse-domtblout", type=Path, default=None,
+        help="Skip hmmscan; parse an existing domtblout (rewrite labels only).",
+    )
     p.add_argument("--dry-run", action="store_true",
                    help="Write empty templates if HMMER unavailable.")
     args = p.parse_args(argv)
@@ -208,20 +213,26 @@ def main(argv: list[str] | None = None) -> int:
     scan_rows = load_metadata_rows(args.metadata, "all")
     scan_rows = [r for r in scan_rows if r["cds_id"] in scan_ids]
 
-    if args.dry_run or not shutil.which("hmmscan"):
+    if args.reuse_domtblout is not None:
+        if not args.reuse_domtblout.is_file():
+            LOG.error("missing --reuse-domtblout: %s", args.reuse_domtblout)
+            return 1
+        LOG.info("reusing domtblout %s (no hmmscan)", args.reuse_domtblout)
+        hits = parse_domtblout(args.reuse_domtblout)
+    elif args.dry_run or not shutil.which("hmmscan"):
         LOG.warning("HMMER unavailable — writing empty templates")
         write_empty_outputs(args.output, args.architecture_output, arch_rows, family_rows)
         return 0
-
-    args.scratch_dir.mkdir(parents=True, exist_ok=True)
-    scan_faa = args.scratch_dir / "hmmer_proteins.faa"
-    domtbl = args.scratch_dir / "pfam.domtblout"
-    n_seq = write_fasta(scan_rows, args.protein_faa, scan_faa)
-    if n_seq == 0:
-        LOG.error("no proteins written from %s", args.protein_faa)
-        return 1
-    run_hmmscan(scan_faa, args.pfam_hmm, domtbl, cpus=args.cpus)
-    hits = parse_domtblout(domtbl)
+    else:
+        args.scratch_dir.mkdir(parents=True, exist_ok=True)
+        scan_faa = args.scratch_dir / "hmmer_proteins.faa"
+        domtbl = args.scratch_dir / "pfam.domtblout"
+        n_seq = write_fasta(scan_rows, args.protein_faa, scan_faa)
+        if n_seq == 0:
+            LOG.error("no proteins written from %s", args.protein_faa)
+            return 1
+        run_hmmscan(scan_faa, args.pfam_hmm, domtbl, cpus=args.cpus)
+        hits = parse_domtblout(domtbl)
 
     write_hmmer_family_labels(args.output, family_rows, hits)
     n_md = write_domain_architecture(args.architecture_output, arch_rows, hits)

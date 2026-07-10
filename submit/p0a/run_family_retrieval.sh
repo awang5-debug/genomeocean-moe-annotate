@@ -11,9 +11,12 @@
 #SBATCH --output=phase0/logs/p0a_family_retrieval_%j.out
 #SBATCH --error=phase0/logs/p0a_family_retrieval_%j.err
 
-# Family-level retrieval (GFF Pfam tier-1): F7 vs BC3_aa on leave_genus|hard.
+# Family-level retrieval: F7 vs BC3_aa on leave_genus|hard.
+#
+# Prefers HMMER Pfam labels (GFF Dbxref Pfam is often empty on this panel).
 #
 #   sbatch submit/p0a/run_family_retrieval.sh
+#   # after HMMER: FAMILY_LABELS=phase0/labels/family_labels_hmmer.tsv sbatch ...
 
 set -euo pipefail
 
@@ -31,13 +34,31 @@ if [ ! -f "${ATLAS}" ]; then
     exit 1
 fi
 
-"${PYTHON}" "${REPO_DIR}/phase0/p0a/04_assign_family_labels.py"
+HMMER_LABELS="${REPO_DIR}/phase0/labels/family_labels_hmmer.tsv"
+GFF_LABELS="${REPO_DIR}/phase0/labels/family_labels.tsv"
+FAMILY_LABELS="${FAMILY_LABELS:-}"
 
-# Fail fast if GFF has no Pfam (family eval would be empty).
-N_FAM=$("${PYTHON}" - <<'PY'
+if [ -z "${FAMILY_LABELS}" ]; then
+    if [ -f "${HMMER_LABELS}" ]; then
+        FAMILY_LABELS="${HMMER_LABELS}"
+    else
+        FAMILY_LABELS="${GFF_LABELS}"
+        echo ">>> assigning GFF Pfam family labels (fallback)"
+        "${PYTHON}" "${REPO_DIR}/phase0/p0a/04_assign_family_labels.py" \
+            --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv"
+    fi
+fi
+
+if [ ! -f "${FAMILY_LABELS}" ]; then
+    echo "ERROR: missing ${FAMILY_LABELS}" >&2
+    echo "  Wait for HMMER (02_traditional_labels) or set FAMILY_LABELS=..." >&2
+    exit 1
+fi
+
+N_FAM=$("${PYTHON}" - <<PY
 import csv
 from pathlib import Path
-p = Path("phase0/labels/family_labels.tsv")
+p = Path("${FAMILY_LABELS}")
 n = 0
 with open(p) as f:
     for r in csv.DictReader(f, delimiter="\t"):
@@ -47,10 +68,11 @@ print(n)
 PY
 )
 if [ "${N_FAM}" -lt 100 ]; then
-    echo "ERROR: only ${N_FAM} Pfam-labeled CDS in family_labels.tsv — check cds_metadata.pfam_ids" >&2
+    echo "ERROR: only ${N_FAM} Pfam-labeled CDS in ${FAMILY_LABELS}" >&2
+    echo "  GFF pfam_ids are empty on this panel — use HMMER family_labels_hmmer.tsv" >&2
     exit 1
 fi
-echo "family labels: ${N_FAM} Pfam-labeled CDS"
+echo "family labels: ${N_FAM} labeled CDS from ${FAMILY_LABELS}"
 
 METRICS="${REPO_DIR}/phase0/retrieval/family_identity_metrics.tsv"
 PQ="${REPO_DIR}/phase0/retrieval/family_identity_per_query.tsv"
@@ -64,6 +86,7 @@ PQ="${REPO_DIR}/phase0/retrieval/family_identity_per_query.tsv"
     --identity hard \
     --identity very_hard \
     --label-field family \
+    --family-labels "${FAMILY_LABELS}" \
     --min-family-atlas 5 \
     --output "${METRICS}" \
     --per-query-output "${PQ}"
