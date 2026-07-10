@@ -1,6 +1,6 @@
 # MoE Retrieval Annotator — Team Status Report
 
-**Date:** 2026-07-09 (F9 + rigorous diagnostics update)  
+**Date:** 2026-07-09 (Phase 0 closeout complete)  
 **Branch:** `retrieval-based-pipeline-awang`  
 **LRC path:** `/global/scratch/users/awang5/genomeocean-moe-j`
 
@@ -14,7 +14,9 @@ We built a **MoE-derived retrieval annotator** end-to-end on **20 model-organism
 
 **F9 window experiment (Jul 8–9):** **Negative.** F9@10 = **0.745** vs F7 **0.761** vs BC3_aa **0.853** on `leave_genus|broad|hard` (n≈5,063). Window sizes 300/600/900 bp do not beat whole-CDS F7.
 
-**Verdict:** Valid **negative result** for pooled MoE routing vs composition on this 20-genome panel. **Do not** claim MoE beats BC3_aa. **Remaining decisive check:** F7+BC3_aa hybrid on `leave_genus|hard` (run `bash submit/p0a/run_phase0_closeout.sh` on LRC).
+**Phase 0 closeout (Jul 9):** Hybrid F7+BC3_aa vs BC3_aa: aggregate **+0.26 pp** on `leave_genus|hard`, but **paired CI [−0.61, +1.09] pp, p = 0.56** — **inconclusive**. Do **not** ship hybrid as validated. Stratified F7 vs BC3_aa: **3/26** strata favor F7 (exploratory only).
+
+**Verdict:** Valid **negative result** for pooled MoE routing vs composition on this 20-genome panel. **Do not** claim MoE beats BC3_aa. **Phase 1** (see `phase0/reports/phase1_preregistration.md`): pooling ablations, family/Pfam labels, MoE annotator v2 with abstain — scale genomes only after pre-registered MoE signal.
 
 ---
 
@@ -180,13 +182,16 @@ For each query: retrieve top-10 atlas neighbors (after exclusions). **Hit = 1** 
 | F7 best MoE view (+0.0005 vs F2) | Ship F7 as prototype MoE view; gain from F3–F5 is negligible at whole-CDS scale |
 | BC3_aa leads by ~9–11 pp everywhere | Honest negative result for whole-CDS routing vs composition on this 20-genome panel |
 | F7 +1.3 pp over F2 on leave_genus/hard | Small cross-genus signal in extended views; not enough to beat BC3_aa |
+| Hybrid F7+BC3_aa inconclusive | Aggregate +0.26 pp but paired CI crosses zero — defer hybrid annotator |
 | Pipeline end-to-end works | Recovery from Jul 4 save bug succeeded; annotator delivered |
 
-**Recommended next experiments (not yet run):**
+**Phase 1 next (pre-registered):**
 
-1. **F9** — 300/600/900 bp window routing inside CDS (in original plan)
-2. **F7 + BC3_aa hybrid** — Jul 3 hybrid helped F2 but still below BC3_aa alone
-3. **Gold backup** — `bash submit/p0a/backup_p0a_bundle.sh --with-shards` on LRC if not done
+1. **Pooling ablations** — max / mean+max / tertile / sliding-window (one GPU re-extract)
+2. **GFF Pfam family labels** → `--label-field family` retrieval eval
+3. **MoE annotator v2** — broad + family output, calibration, abstain (F10 confidence)
+4. **HMMER Pfam confirmatory holdout** — independent family ground truth
+5. **Scale genomes** — only after MoE beats BC3_aa on leave_genus|hard with paired CI support
 
 ---
 

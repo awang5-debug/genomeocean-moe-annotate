@@ -46,6 +46,23 @@ def majority_vote(labels: list[str]) -> tuple[str, float]:
     return winner, n / len(labels)
 
 
+def load_calibration_threshold(path: Path) -> float:
+    if not path.is_file():
+        return 0.72
+    import json
+    data = json.loads(path.read_text())
+    l2 = data.get("level_2_broad", {})
+    return float(l2.get("chosen_threshold", 0.72))
+
+
+def routing_entropy_penalty(f10_row: np.ndarray) -> float:
+    if f10_row.shape[0] < 2 or not np.isfinite(f10_row[1]):
+        return 0.0
+    # High entropy → lower confidence (penalty up to 0.2)
+    ent = float(f10_row[1])
+    return min(0.2, max(0.0, (ent - 1.5) * 0.1))
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
@@ -62,6 +79,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--query-split", default="query")
     p.add_argument("--identity", default="medium")
     p.add_argument("--topk", type=int, default=10)
+    p.add_argument("--annotator-version", choices=("1", "2"), default="1")
+    p.add_argument("--calibration", type=Path,
+                   default=Path("phase0/calibration/calibration.json"))
+    p.add_argument("--family-labels", type=Path,
+                   default=Path("phase0/labels/family_labels.tsv"))
+    p.add_argument("--f10", type=Path, default=Path("phase0/features/F10.npy"))
     p.add_argument("--output", type=Path,
                    default=Path("phase0/annotations/query_broad_predictions.tsv"))
     args = p.parse_args(argv)
@@ -150,17 +173,32 @@ def main(argv: list[str] | None = None) -> int:
     atlas_rows = [rows[i] for i in atlas_idx]
     atlas_cds_ids = [r["cds_id"] for r in atlas_rows]
     atlas_broad = [r["broad_label"] for r in atlas_rows]
+    family_map = rev.load_family_label_map(args.family_labels)
+    atlas_family = [
+        rev.label_for_row(r, "family", family_map) for r in atlas_rows
+    ]
 
-    LOG.info("annotate view=%s atlas=%d queries=%d topk=%d identity=%s",
-             feature_view, len(atlas_idx), len(query_idx),
+    f10 = None
+    if args.annotator_version == "2" and args.f10.is_file():
+        f10 = np.load(args.f10)
+    purity_threshold = load_calibration_threshold(args.calibration)
+
+    LOG.info("annotate view=%s v%s atlas=%d queries=%d topk=%d identity=%s",
+             feature_view, args.annotator_version, len(atlas_idx), len(query_idx),
              args.topk, args.identity)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    out_cols = [
+    out_cols_v1 = [
         "cds_id", "true_broad_label", "predicted_broad_label", "vote_fraction",
         "n_neighbors", "top_neighbor_ids", "feature_view", "identity_setting",
         "topk", "split_policy", "query_split", "computed_utc", "code_commit",
     ]
+    out_cols_v2 = out_cols_v1 + [
+        "true_family_label", "predicted_family_label", "topk_broad_purity",
+        "topk_family_purity", "confidence_score", "abstain", "abstain_reason",
+        "n_cross_genus_neighbors",
+    ]
+    out_cols = out_cols_v2 if args.annotator_version == "2" else out_cols_v1
     now = utc_now()
     commit = git_head_sha(_HERE.parents[1]) or ""
     n_correct = 0
@@ -181,14 +219,19 @@ def main(argv: list[str] | None = None) -> int:
             if nn == 0:
                 continue
             neighbor_labels = [atlas_broad[j] for j in top_idx]
+            neighbor_families = [atlas_family[j] for j in top_idx]
             neighbor_ids = [atlas_cds_ids[j] for j in top_idx]
             pred, frac = majority_vote(neighbor_labels)
+            pred_fam, frac_fam = majority_vote(
+                [f for f in neighbor_families if f],
+            )
             true_lbl = q_row.get("broad_label", "")
-            if true_lbl and true_lbl not in NON_EVAL_LABELS:
-                n_labeled += 1
-                if pred == true_lbl:
-                    n_correct += 1
-            w.writerow({
+            true_fam = rev.label_for_row(q_row, "family", family_map)
+            n_cross_genus = sum(
+                1 for j in top_idx
+                if atlas_rows[j].get("genus", "") != q_row.get("genus", "")
+            )
+            row = {
                 "cds_id": q_row["cds_id"],
                 "true_broad_label": true_lbl,
                 "predicted_broad_label": pred,
@@ -202,7 +245,35 @@ def main(argv: list[str] | None = None) -> int:
                 "query_split": args.query_split,
                 "computed_utc": now,
                 "code_commit": commit,
-            })
+            }
+            if args.annotator_version == "2":
+                ent_pen = 0.0
+                if f10 is not None and q_row_idx < f10.shape[0]:
+                    ent_pen = routing_entropy_penalty(f10[q_row_idx])
+                conf = max(0.0, min(1.0, frac - ent_pen))
+                abstain = conf < purity_threshold or frac < purity_threshold
+                reason = ""
+                if abstain:
+                    reason = "low_topk_purity" if frac < purity_threshold else "high_routing_entropy"
+                row.update({
+                    "true_family_label": true_fam,
+                    "predicted_family_label": "" if abstain else pred_fam,
+                    "topk_broad_purity": f"{frac:.4f}",
+                    "topk_family_purity": f"{frac_fam:.4f}",
+                    "confidence_score": f"{conf:.4f}",
+                    "abstain": "True" if abstain else "False",
+                    "abstain_reason": reason,
+                    "n_cross_genus_neighbors": str(n_cross_genus),
+                })
+                if abstain:
+                    row["predicted_broad_label"] = ""
+            if true_lbl and true_lbl not in NON_EVAL_LABELS and not (
+                args.annotator_version == "2" and row.get("abstain") == "True"
+            ):
+                n_labeled += 1
+                if pred == true_lbl:
+                    n_correct += 1
+            w.writerow(row)
             n_written += 1
 
     if n_written == 0:

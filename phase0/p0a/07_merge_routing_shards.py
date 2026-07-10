@@ -20,6 +20,8 @@ import numpy as np
 
 LOG = logging.getLogger("merge_routing")
 
+POOLING_NPZ_KEYS = ("f1_max", "f1_meanmax", "f1_tertile", "f1_slide_max")
+
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -46,6 +48,7 @@ def main(argv: list[str] | None = None) -> int:
     f9_300_list: list[np.ndarray] = []
     f9_600_list: list[np.ndarray] = []
     f9_900_list: list[np.ndarray] = []
+    pooling_lists: dict[str, list[np.ndarray]] = {k: [] for k in POOLING_NPZ_KEYS}
     meta: list[dict] = []
     n_extended_shards = 0
     for shard in shard_dirs:
@@ -61,6 +64,9 @@ def main(argv: list[str] | None = None) -> int:
                 f9_300_list.append(z["f9_300"])
                 f9_600_list.append(z["f9_600"])
                 f9_900_list.append(z["f9_900"])
+                for pk in POOLING_NPZ_KEYS:
+                    if pk in z.files:
+                        pooling_lists[pk].append(z[pk])
             elif any(k in z.files for k in ("f3", "f4", "f5", "f9_300", "f9_600", "f9_900")):
                 LOG.error(
                     "%s: partial extended keys — re-run GPU extraction for this genome",
@@ -91,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
         f9_300 = np.concatenate(f9_300_list, axis=0)
         f9_600 = np.concatenate(f9_600_list, axis=0)
         f9_900 = np.concatenate(f9_900_list, axis=0)
+        save_pooling = {
+            k: np.concatenate(v, axis=0) for k, v in pooling_lists.items() if v
+        }
         np.savez_compressed(
             out_fp,
             fingerprints=fingerprints,
@@ -100,7 +109,10 @@ def main(argv: list[str] | None = None) -> int:
             f9_300=f9_300,
             f9_600=f9_600,
             f9_900=f9_900,
+            **save_pooling,
         )
+        if save_pooling:
+            LOG.info("merged pooling keys: %s", ", ".join(sorted(save_pooling)))
         LOG.info("merged extended views F1+F3+F4+F5+F9_*")
     else:
         np.savez_compressed(out_fp, fingerprints=fingerprints)

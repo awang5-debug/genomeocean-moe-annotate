@@ -148,6 +148,21 @@ def _confidence_from_evidence(matched: list[str]) -> str:
     return "none"
 
 
+def assign_broad_components(row: dict[str, str], ruleset: RuleSet) -> frozenset[str]:
+    """All distinct evaluable broad categories with evidence on this row.
+
+    Unlike ``assign_broad_label``, multi-category hits are preserved (not collapsed
+    to ``mixed-ambiguous``). Used for multi-domain composite labels.
+    """
+    cats: set[str] = set()
+    for rule in ruleset.sorted_rules():
+        if rule_matches(rule, row):
+            cat = rule["category"]
+            if cat not in NON_EVAL_LABELS:
+                cats.add(cat)
+    return frozenset(cats)
+
+
 def assign_broad_label(row: dict[str, str], ruleset: RuleSet) -> BroadLabelResult:
     hits: list[tuple[dict[str, Any], list[str]]] = []
     for rule in ruleset.sorted_rules():

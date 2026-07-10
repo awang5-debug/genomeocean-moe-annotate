@@ -35,7 +35,14 @@ import torch
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO_ROOT / "phase0"))
 from lib.atomic_io import atomic_savez_compressed, atomic_write_json  # noqa: E402
-from lib.moe_feature_views import F9_WINDOW_BP, f1_from_token_block, views_from_token_block  # noqa: E402
+from lib.moe_feature_views import (  # noqa: E402
+    F9_WINDOW_BP,
+    POOLING_MODES,
+    f1_from_token_block,
+    views_from_token_block,
+)
+
+POOLING_SAVE_KEYS = tuple(p for p in POOLING_MODES if p != "mean")
 
 from eval_expert_specialization import (
     build_token_coordinate_map,
@@ -306,9 +313,23 @@ def _aggregate_gene_views_from_probs(
     token_probs: np.ndarray,
     num_layers: int,
     num_experts: int,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    *,
+    tok_starts: np.ndarray | None = None,
+    tok_ends: np.ndarray | None = None,
+    gene_start: int | None = None,
+    gene_end: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, dict[str, np.ndarray]]:
     """F1/F3/F4/F5 for one gene token block (layers, n_tokens, experts)."""
-    return views_from_token_block(token_probs, num_layers, num_experts)
+    f1, f3, f4, f5 = views_from_token_block(token_probs, num_layers, num_experts)
+    extras = {
+        mode: f1_from_token_block(
+            token_probs, num_layers, num_experts, pooling=mode,
+            tok_starts=tok_starts, tok_ends=tok_ends,
+            gene_start=gene_start, gene_end=gene_end,
+        )
+        for mode in POOLING_SAVE_KEYS
+    }
+    return f1, f3, f4, f5, extras
 
 
 def _centered_window_token_indices(
@@ -348,7 +369,7 @@ def aggregate_gene_fingerprints(
     if not token_coords:
         empty = np.zeros((0, fp_dim), dtype=np.float32)
         f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-        return empty, empty, empty, np.zeros((0, 716), dtype=np.float32), f9, []
+        return empty, empty, empty, np.zeros((0, 716), dtype=np.float32), f9, {}, []
 
     tok_starts = np.array([c[0] for c in token_coords])
     tok_ends = np.array([c[1] for c in token_coords])
@@ -357,6 +378,7 @@ def aggregate_gene_fingerprints(
     f3_list: list[np.ndarray] = []
     f4_list: list[np.ndarray] = []
     f5_list: list[np.ndarray] = []
+    pooling_lists: dict[str, list[np.ndarray]] = {f"f1_{m}": [] for m in POOLING_SAVE_KEYS}
     f9_lists: dict[int, list[np.ndarray]] = {bp: [] for bp in F9_WINDOW_BP}
     kept_genes: list[dict] = []
 
@@ -369,13 +391,19 @@ def aggregate_gene_fingerprints(
             continue
 
         token_probs = full_probs[:, candidates, :]
-        f1, f3, f4, f5 = _aggregate_gene_views_from_probs(
+        f1, f3, f4, f5, extras = _aggregate_gene_views_from_probs(
             token_probs, num_layers, num_experts,
+            tok_starts=tok_starts[candidates],
+            tok_ends=tok_ends[candidates],
+            gene_start=g_start,
+            gene_end=g_end,
         )
         f1_list.append(f1)
         f3_list.append(f3)
         f4_list.append(f4)
         f5_list.append(f5)
+        for key, vec in extras.items():
+            pooling_lists[key].append(vec)
         for bp in F9_WINDOW_BP:
             w_candidates = _centered_window_token_indices(
                 tok_starts, tok_ends, g_start, g_end, bp, candidates,
@@ -386,21 +414,27 @@ def aggregate_gene_fingerprints(
 
     if f1_list:
         f9_out = {bp: np.stack(v).astype(np.float32) for bp, v in f9_lists.items()}
+        pooling_out = {
+            k: np.stack(v).astype(np.float32) for k, v in pooling_lists.items() if v
+        }
         return (
             np.stack(f1_list).astype(np.float32),
             np.stack(f3_list).astype(np.float32),
             np.stack(f4_list).astype(np.float32),
             np.stack(f5_list).astype(np.float32),
             f9_out,
+            pooling_out,
             kept_genes,
         )
     empty_f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
+    empty_pool = {f"f1_{m}": np.zeros((0, fp_dim), dtype=np.float32) for m in POOLING_SAVE_KEYS}
     return (
         np.zeros((0, fp_dim), dtype=np.float32),
         np.zeros((0, fp_dim), dtype=np.float32),
         np.zeros((0, num_layers * 28), dtype=np.float32),
         np.zeros((0, 716), dtype=np.float32),
         empty_f9,
+        empty_pool,
         [],
     )
 
@@ -433,7 +467,7 @@ def aggregate_gene_fingerprints_strand_corrected(
         empty_f5 = np.zeros((0, 716), dtype=np.float32)
         empty = np.zeros((0, fp_dim), dtype=np.float32)
         empty_f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-        return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, []
+        return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, {}, []
 
     fwd_starts = np.array([c[0] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
     fwd_ends = np.array([c[1] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
@@ -444,6 +478,7 @@ def aggregate_gene_fingerprints_strand_corrected(
     f3_list: list[np.ndarray] = []
     f4_list: list[np.ndarray] = []
     f5_list: list[np.ndarray] = []
+    pooling_lists: dict[str, list[np.ndarray]] = {f"f1_{m}": [] for m in POOLING_SAVE_KEYS}
     f9_lists: dict[int, list[np.ndarray]] = {bp: [] for bp in F9_WINDOW_BP}
     kept_genes: list[dict] = []
 
@@ -473,13 +508,19 @@ def aggregate_gene_fingerprints_strand_corrected(
             continue
 
         token_probs = probs[:, candidates, :]
-        f1, f3, f4, f5 = _aggregate_gene_views_from_probs(
+        f1, f3, f4, f5, extras = _aggregate_gene_views_from_probs(
             token_probs, num_layers, num_experts,
+            tok_starts=starts[candidates],
+            tok_ends=ends[candidates],
+            gene_start=win_start,
+            gene_end=win_end,
         )
         f1_list.append(f1)
         f3_list.append(f3)
         f4_list.append(f4)
         f5_list.append(f5)
+        for key, vec in extras.items():
+            pooling_lists[key].append(vec)
         for bp in F9_WINDOW_BP:
             w_candidates = _centered_window_token_indices(
                 starts, ends, win_start, win_end, bp, candidates,
@@ -490,18 +531,22 @@ def aggregate_gene_fingerprints_strand_corrected(
 
     if f1_list:
         f9_out = {bp: np.stack(v).astype(np.float32) for bp, v in f9_lists.items()}
+        pooling_out = {
+            k: np.stack(v).astype(np.float32) for k, v in pooling_lists.items() if v
+        }
         return (
             np.stack(f1_list).astype(np.float32),
             np.stack(f3_list).astype(np.float32),
             np.stack(f4_list).astype(np.float32),
             np.stack(f5_list).astype(np.float32),
             f9_out,
+            pooling_out,
             kept_genes,
         )
     empty_f5 = np.zeros((0, 716), dtype=np.float32)
     empty = np.zeros((0, fp_dim), dtype=np.float32)
     empty_f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-    return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, []
+    return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, {}, []
 
 
 # ---------------------------------------------------------------------------
@@ -583,6 +628,7 @@ def main():
     all_f4 = []
     all_f5 = []
     all_f9 = {bp: [] for bp in F9_WINDOW_BP}
+    all_pooling: dict[str, list] = {f"f1_{m}": [] for m in POOLING_SAVE_KEYS}
     all_metadata = []
 
     for fasta_path in fasta_files:
@@ -615,6 +661,7 @@ def main():
         genome_f4 = []
         genome_f5 = []
         genome_f9 = {bp: [] for bp in F9_WINDOW_BP}
+        genome_pooling = {f"f1_{m}": [] for m in POOLING_SAVE_KEYS}
         genome_meta = []
 
         for contig_name, sequence in contigs.items():
@@ -642,7 +689,7 @@ def main():
                 # Only aggregate minus-strand genes
                 minus_genes = [g for g in genes if g.get("strand") == "-"]
                 empty_fwd = ([], np.zeros((num_layers, 0, num_experts), dtype=np.float32))
-                fps, f3, f4, f5, f9_views, kept = aggregate_gene_fingerprints_strand_corrected(
+                fps, f3, f4, f5, f9_views, pool_views, kept = aggregate_gene_fingerprints_strand_corrected(
                     empty_fwd[0], empty_fwd[1],
                     rev_coords, rev_probs,
                     minus_genes, contig_name, len(sequence),
@@ -671,7 +718,7 @@ def main():
                     )
                     logging.info("    RC: %d tokens", len(rev_coords))
 
-                    fps, f3, f4, f5, f9_views, kept = aggregate_gene_fingerprints_strand_corrected(
+                    fps, f3, f4, f5, f9_views, pool_views, kept = aggregate_gene_fingerprints_strand_corrected(
                         token_coords, full_probs,
                         rev_coords, rev_probs,
                         genes, contig_name, len(sequence),
@@ -679,7 +726,7 @@ def main():
                     )
                     del rev_probs
                 else:
-                    fps, f3, f4, f5, f9_views, kept = aggregate_gene_fingerprints(
+                    fps, f3, f4, f5, f9_views, pool_views, kept = aggregate_gene_fingerprints(
                         token_coords, full_probs, genes, contig_name,
                         min_tokens=args.min_tokens,
                     )
@@ -693,6 +740,8 @@ def main():
                 genome_f5.append(f5)
                 for bp in F9_WINDOW_BP:
                     genome_f9[bp].append(f9_views[bp])
+                for key, arr in pool_views.items():
+                    genome_pooling[key].append(arr)
                 genome_meta.extend(kept)
 
             logging.info("    %d genes with fingerprints", len(kept))
@@ -708,6 +757,9 @@ def main():
             all_f5.append(np.concatenate(genome_f5, axis=0))
             for bp in F9_WINDOW_BP:
                 all_f9[bp].append(np.concatenate(genome_f9[bp], axis=0))
+            for key in all_pooling:
+                if genome_pooling[key]:
+                    all_pooling[key].append(np.concatenate(genome_pooling[key], axis=0))
             all_metadata.extend(genome_meta)
 
         logging.info("  Total genes for %s: %d", genome_name, len(genome_meta))
@@ -719,12 +771,16 @@ def main():
         f4_arr = np.concatenate(all_f4, axis=0)
         f5_arr = np.concatenate(all_f5, axis=0)
         f9_arr = {bp: np.concatenate(all_f9[bp], axis=0) for bp in F9_WINDOW_BP}
+        pooling_arr = {
+            k: np.concatenate(v, axis=0) for k, v in all_pooling.items() if v
+        }
     else:
         fingerprints = np.zeros((0, fp_dim), dtype=np.float32)
         f3_arr = np.zeros((0, fp_dim), dtype=np.float32)
         f4_arr = np.zeros((0, num_layers * 28), dtype=np.float32)
         f5_arr = np.zeros((0, 716), dtype=np.float32)
         f9_arr = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
+        pooling_arr = {}
 
     logging.info("=" * 60)
     logging.info(
@@ -746,10 +802,7 @@ def main():
         logging.info("  %s: %d genes", ft, count)
 
     # Save (use *.tmp.npz staging — numpy appends .npz to paths not ending in .npz)
-    fp_path = os.path.join(args.output_dir, f"{args.model_name}_fingerprints.npz")
-    atomic_savez_compressed(
-        fp_path,
-        required_keys=("fingerprints", "f3", "f4", "f5", "f9_300", "f9_600", "f9_900"),
+    save_kwargs = dict(
         fingerprints=fingerprints,
         f3=f3_arr,
         f4=f4_arr,
@@ -757,10 +810,18 @@ def main():
         f9_300=f9_arr[300],
         f9_600=f9_arr[600],
         f9_900=f9_arr[900],
+        **pooling_arr,
     )
-    logging.info(
-        "Fingerprints saved to %s (keys: fingerprints, f3, f4, f5, f9_300, f9_600, f9_900)",
+    fp_path = os.path.join(args.output_dir, f"{args.model_name}_fingerprints.npz")
+    atomic_savez_compressed(
         fp_path,
+        required_keys=("fingerprints", "f3", "f4", "f5", "f9_300", "f9_600", "f9_900"),
+        **save_kwargs,
+    )
+    pool_keys = ", ".join(sorted(pooling_arr)) if pooling_arr else "(none)"
+    logging.info(
+        "Fingerprints saved to %s (pooling keys: %s)",
+        fp_path, pool_keys,
     )
 
     n_genes = len(fingerprints)

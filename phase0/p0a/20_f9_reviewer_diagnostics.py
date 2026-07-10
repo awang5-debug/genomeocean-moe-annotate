@@ -12,8 +12,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import math
-import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -21,6 +19,7 @@ _HERE = Path(__file__).resolve().parent
 import sys
 
 sys.path.insert(0, str(_HERE.parent))
+from lib.paired_stats import bootstrap_delta, sign_test  # noqa: E402
 from lib.provenance import file_sha256, git_head_sha, utc_now  # noqa: E402
 
 
@@ -31,42 +30,6 @@ def _rows(path: Path) -> list[dict[str, str]]:
 
 def _pct(vals: list[int]) -> float:
     return sum(vals) / len(vals) if vals else float("nan")
-
-
-def bootstrap_delta(
-    a: list[int], b: list[int], n_boot: int = 2000, seed: int = 7,
-) -> tuple[float, float, float]:
-    rng = random.Random(seed)
-    n = min(len(a), len(b))
-    if n == 0:
-        return float("nan"), float("nan"), float("nan")
-    delta = _pct(a[:n]) - _pct(b[:n])
-    draws: list[float] = []
-    for _ in range(n_boot):
-        idx = [rng.randrange(n) for _ in range(n)]
-        draws.append(sum(a[i] for i in idx) / n - sum(b[i] for i in idx) / n)
-    draws.sort()
-    lo = draws[int(0.025 * len(draws))]
-    hi = draws[int(0.975 * len(draws))]
-    return delta, lo, hi
-
-
-def sign_test(a: list[int], b: list[int]) -> tuple[int, int, int, float]:
-    wins = losses = ties = 0
-    for x, y in zip(a, b):
-        if x > y:
-            wins += 1
-        elif x < y:
-            losses += 1
-        else:
-            ties += 1
-    n = wins + losses
-    if n == 0:
-        return wins, losses, ties, float("nan")
-    # two-sided normal approximation
-    z = (wins - n / 2.0) / math.sqrt(n / 4.0)
-    p = math.erfc(abs(z) / math.sqrt(2.0))
-    return wins, losses, ties, p
 
 
 def main(argv: list[str] | None = None) -> int:

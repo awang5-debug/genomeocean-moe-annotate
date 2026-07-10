@@ -16,6 +16,7 @@ from lib.moe_feature_views import (  # noqa: E402
     F9_WINDOW_DIM,
     compute_f9_concat,
     compute_f7,
+    f1_from_token_block,
     pair_index,
     views_from_token_block,
 )
@@ -42,6 +43,17 @@ def test_views_from_uniform_routing():
     assert f5.shape == (F5_DIM,)
     assert np.isfinite(f1).all()
     assert np.abs(f3.reshape(L, E).sum(axis=1) - 1.0).max() < 1e-5
+
+
+def test_f1_max_pooling_differs_from_mean():
+    rng = np.random.default_rng(1)
+    L, T, E = 12, 40, 8
+    probs = rng.dirichlet(np.ones(E), size=(L, T)).astype(np.float32)
+    f1_mean = f1_from_token_block(probs, L, E, pooling="mean")
+    f1_max = f1_from_token_block(probs, L, E, pooling="max")
+    assert f1_mean.shape == (96,)
+    assert f1_max.shape == (96,)
+    assert not np.allclose(f1_mean, f1_max)
 
 
 def test_f7_concat():

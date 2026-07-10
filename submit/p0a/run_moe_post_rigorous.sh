@@ -154,6 +154,9 @@ SIGNOFF_HARD="${MOE_HARD_M}"
     --hard-metrics "${SIGNOFF_HARD}" \
     --f9-hard-metrics "${F9_M}" \
     --hybrid-metrics "${HYB_M}" \
+    --hybrid-diag "${REPO_DIR}/phase0/reports/hybrid_f7_bc3_reviewer_diagnostics.md" \
+    --hybrid-per-query "${HYB_PQ}" \
+    --control-per-query "${MOE_HARD_PQ}" \
     --f1f7-diag "${REPO_DIR}/phase0/reports/f1f7_reviewer_diagnostics.md" \
     --f9-diag "${REPO_DIR}/phase0/reports/f9_hard_reviewer_diagnostics.md" \
     --stratified-md "${REPO_DIR}/phase0/reports/stratified_broad_retrieval.md" \

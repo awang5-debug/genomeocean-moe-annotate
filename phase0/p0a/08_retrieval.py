@@ -53,10 +53,21 @@ MOE_VIEWS: dict[str, str] = {
     "F4": "moe",
     "F5": "moe",
     "F7": "moe",
+    "F7_max": "moe",
+    "F7_meanmax": "moe",
+    "F7_tertile": "moe",
+    "F7_slide_max": "moe",
     "F9": "moe",
     "F9_300": "moe",
     "F9_600": "moe",
     "F9_900": "moe",
+}
+
+LABEL_FIELD_CONFIG: dict[str, tuple[str, frozenset[str]]] = {
+    "genus": ("genus", frozenset()),
+    "broad": ("broad_label", NON_EVAL_LABELS),
+    "family": ("primary_family_label", frozenset()),
+    "pfam_clan": ("pfam_clan", frozenset()),
 }
 
 ALL_VIEW_NAMES = frozenset(list(MOE_VIEWS) + list(BASELINE_VIEWS))
@@ -64,6 +75,46 @@ ALL_VIEW_NAMES = frozenset(list(MOE_VIEWS) + list(BASELINE_VIEWS))
 def load_rows(path: Path) -> list[dict[str, str]]:
     with open(path) as f:
         return list(csv.DictReader(f, delimiter="\t"))
+
+
+def load_family_label_map(path: Path) -> dict[str, dict[str, str]]:
+    if not path.is_file():
+        return {}
+    with open(path) as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    return {r["cds_id"]: r for r in rows if r.get("cds_id")}
+
+
+def label_for_row(
+    row: dict[str, str],
+    label_field: str,
+    family_map: dict[str, dict[str, str]],
+) -> str:
+    if label_field == "pfam_clan":
+        rec = family_map.get(row.get("cds_id", ""), {})
+        return rec.get("pfam_clan", "") or ""
+    meta_col, _ = LABEL_FIELD_CONFIG[label_field]
+    return row.get(meta_col, "") or ""
+
+
+def filter_atlas_by_label_count(
+    atlas_idx: list[int],
+    rows: list[dict[str, str]],
+    label_field: str,
+    family_map: dict[str, dict[str, str]],
+    min_count: int,
+) -> list[int]:
+    if label_field not in ("family", "pfam_clan"):
+        return atlas_idx
+    counts: dict[str, int] = {}
+    for i in atlas_idx:
+        lbl = label_for_row(rows[i], label_field, family_map)
+        if lbl:
+            counts[lbl] = counts.get(lbl, 0) + 1
+    return [
+        i for i in atlas_idx
+        if counts.get(label_for_row(rows[i], label_field, family_map), 0) >= min_count
+    ]
 
 
 def load_member_ids(path: Path) -> list[str]:
@@ -246,7 +297,8 @@ def evaluate_view(
     atlas_rows: list[dict[str, str]],
     atlas_cds_ids: list[str],
     atlas_labels: list[str],
-    meta_col: str,
+    label_field: str,
+    family_map: dict[str, dict[str, str]],
     score_label: str,
     identity: str,
     ks: list[int],
@@ -274,7 +326,7 @@ def evaluate_view(
         for bi in range(end - start):
             qi = query_idx[start + bi]
             q_row = rows[qi]
-            q_label = q_row.get(meta_col, "")
+            q_label = label_for_row(q_row, label_field, family_map)
             if not q_label:
                 continue
             excluded = atlas_exclusion_mask(
@@ -344,9 +396,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--topk", type=int, default=10)
     p.add_argument("--ks", default="1,5,10",
                    help="Comma-separated retrieval@k values to emit (default: 1,5,10)")
-    p.add_argument("--label-field", choices=("genus", "broad"), default="broad",
-                   help="Metadata column for same-label retrieval@k "
-                        "(broad uses broad_label).")
+    p.add_argument("--label-field", choices=tuple(LABEL_FIELD_CONFIG), default="broad",
+                   help="Metadata column for same-label retrieval@k.")
+    p.add_argument("--family-labels", type=Path,
+                   default=Path("phase0/labels/family_labels.tsv"),
+                   help="Join pfam_clan when --label-field pfam_clan.")
+    p.add_argument("--min-family-atlas", type=int, default=5,
+                   help="Min atlas members per family label (family/pfam_clan only).")
     p.add_argument("--query-chunk", type=int, default=512)
     p.add_argument("--fuse-views", default="",
                    help="Comma-separated views for hybrid retrieval "
@@ -379,8 +435,9 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     split_col = SPLIT_COLUMNS[args.split_policy]
-    meta_col = "broad_label" if args.label_field == "broad" else "genus"
+    meta_col, skip_labels = LABEL_FIELD_CONFIG[args.label_field]
     rows = load_rows(args.metadata)
+    family_map = load_family_label_map(args.family_labels)
     cds_to_row = {r["cds_id"]: i for i, r in enumerate(rows)}
 
     member_ids = load_member_ids(args.atlas_members)
@@ -391,6 +448,14 @@ def main(argv: list[str] | None = None) -> int:
             if rows[i].get("broad_label", "")
             and rows[i]["broad_label"] not in NON_EVAL_LABELS
         ]
+    elif args.label_field in ("family", "pfam_clan"):
+        atlas_idx = [
+            i for i in atlas_idx
+            if label_for_row(rows[i], args.label_field, family_map)
+        ]
+        atlas_idx = filter_atlas_by_label_count(
+            atlas_idx, rows, args.label_field, family_map, args.min_family_atlas,
+        )
     if len(atlas_idx) != len(member_ids):
         if args.label_field == "broad":
             LOG.info(
@@ -443,10 +508,10 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if not np.isfinite(f2[i]).all():
             continue
-        lbl = row.get(meta_col, "")
+        lbl = label_for_row(row, args.label_field, family_map)
         if not lbl:
             continue
-        if args.label_field == "broad" and lbl in NON_EVAL_LABELS:
+        if lbl in skip_labels:
             continue
         query_idx.append(i)
 
@@ -456,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
 
     atlas_rows = [rows[i] for i in atlas_idx]
     atlas_cds_ids = [r["cds_id"] for r in atlas_rows]
-    atlas_labels = [r.get(meta_col, "") for r in atlas_rows]
+    atlas_labels = [label_for_row(r, args.label_field, family_map) for r in atlas_rows]
 
     LOG.info("atlas=%d queries=%d topk=%d label=%s identities=%s",
              len(atlas_idx), len(query_idx), args.topk,
@@ -491,7 +556,9 @@ def main(argv: list[str] | None = None) -> int:
                     view_query_idx = finite_indices(feats, query_idx)
                     view_atlas_rows = [rows[i] for i in view_atlas_idx]
                     view_atlas_cds = [r["cds_id"] for r in view_atlas_rows]
-                    view_atlas_labels = [r.get(meta_col, "") for r in view_atlas_rows]
+                    view_atlas_labels = [
+                        label_for_row(r, args.label_field, family_map) for r in view_atlas_rows
+                    ]
                 else:
                     view_atlas_idx = atlas_idx
                     view_query_idx = query_idx
@@ -511,7 +578,7 @@ def main(argv: list[str] | None = None) -> int:
                     stats, per_q = evaluate_view(
                         feats, rows, view_atlas_idx, view_query_idx,
                         view_atlas_rows, view_atlas_cds, view_atlas_labels,
-                        meta_col, args.label_field,
+                        args.label_field, family_map, args.label_field,
                         identity, ks, args.query_chunk,
                     )
                     for r in per_q:
@@ -575,7 +642,9 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     fuse_atlas_rows = [rows[i] for i in fuse_atlas_idx]
                     fuse_atlas_cds = [r["cds_id"] for r in fuse_atlas_rows]
-                    fuse_atlas_labels = [r.get(meta_col, "") for r in fuse_atlas_rows]
+                    fuse_atlas_labels = [
+                        label_for_row(r, args.label_field, family_map) for r in fuse_atlas_rows
+                    ]
                     max_k = max(ks)
                     for identity in args.identity:
                         hits = {k: 0 for k in ks}
@@ -586,7 +655,7 @@ def main(argv: list[str] | None = None) -> int:
                         rank_count = 0
                         for qi, q_row_idx in enumerate(fuse_query_idx):
                             q_row = rows[q_row_idx]
-                            q_label = q_row.get(meta_col, "")
+                            q_label = label_for_row(q_row, args.label_field, family_map)
                             if not q_label:
                                 continue
                             excluded = atlas_exclusion_mask(

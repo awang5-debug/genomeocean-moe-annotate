@@ -21,6 +21,8 @@ LOG = logging.getLogger("align_moe")
 
 VIEW_KEYS = ("fingerprints", "f3", "f4", "f5", "f9_300", "f9_600", "f9_900")
 OUT_NAMES = ("F1", "F3", "F4", "F5", "F9_300", "F9_600", "F9_900")
+POOLING_VIEW_KEYS = ("f1_max", "f1_meanmax", "f1_tertile", "f1_slide_max")
+POOLING_OUT_NAMES = ("F1_max", "F1_meanmax", "F1_tertile", "F1_slide_max")
 
 
 def _feature_type_match(a: str, b: str) -> bool:
@@ -93,6 +95,9 @@ def main(argv: list[str] | None = None) -> int:
 
     with np.load(fp_path) as z:
         arrays = {k: z[k] for k in VIEW_KEYS if k in z.files}
+        for pk in POOLING_VIEW_KEYS:
+            if pk in z.files:
+                arrays[pk] = z[pk]
     if "fingerprints" not in arrays:
         LOG.error("NPZ missing fingerprints key: %s", fp_path)
         return 1
@@ -116,6 +121,13 @@ def main(argv: list[str] | None = None) -> int:
         aligned = align_view(route_meta, arrays[key], cds_rows)
         out_path = args.output_dir / f"{out_name}.npy"
         np.save(out_path, aligned)
+
+    for key, out_name in zip(POOLING_VIEW_KEYS, POOLING_OUT_NAMES):
+        if key not in arrays:
+            continue
+        LOG.info("align %s", out_name)
+        aligned = align_view(route_meta, arrays[key], cds_rows)
+        np.save(args.output_dir / f"{out_name}.npy", aligned)
 
     if "f3" not in arrays:
         LOG.warning(

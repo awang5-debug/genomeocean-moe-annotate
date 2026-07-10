@@ -81,6 +81,10 @@ for f in \
     phase0/features/F4.npy \
     phase0/features/F5.npy \
     phase0/features/F7.npy \
+    phase0/features/F9.npy \
+    phase0/features/F9_300.npy \
+    phase0/features/F9_600.npy \
+    phase0/features/F9_900.npy \
     phase0/features/feature_manifest.json \
     phase0/features/f1_alignment.tsv
 do
@@ -142,7 +146,17 @@ for f in \
     phase0/features/feature_verify_report.md \
     phase0/retrieval/moe_hard_identity_metrics.tsv \
     phase0/retrieval/retrieval_topk_moe_F7.tsv \
-    phase0/retrieval/retrieval_topk_moe_F2.tsv
+    phase0/retrieval/retrieval_topk_moe_F2.tsv \
+    phase0/retrieval/f9_native_metrics.tsv \
+    phase0/retrieval/f9_native_per_query.tsv \
+    phase0/retrieval/f9_hard_identity_metrics.tsv \
+    phase0/retrieval/f9_hard_identity_per_query.tsv \
+    phase0/retrieval/hybrid_sweeps_metrics.tsv \
+    phase0/reports/f9_hard_reviewer_diagnostics.md \
+    phase0/reports/f9_experiment_report.md \
+    phase0/reports/f9_reviewer_diagnostics.md \
+    phase0/reports/f1f7_rigorous_summary.md \
+    phase0/reports/f1f7_reviewer_diagnostics.md
 do
     copy_if_exists "${f}"
 done

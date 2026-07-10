@@ -5,9 +5,9 @@
 #SBATCH --qos=lr_normal
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=16G
-#SBATCH --time=1:00:00
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
+#SBATCH --time=4:00:00
 #SBATCH --output=phase0/logs/p0a_moe_merge_%j.out
 #SBATCH --error=phase0/logs/p0a_moe_merge_%j.err
 
@@ -94,6 +94,21 @@ if [ -f "${FEATURES}/F5.npy" ]; then
 else
     echo "ERROR: F5.npy missing after merge — GPU re-extract incomplete" >&2
     exit 1
+fi
+
+if ls "${FEATURES}"/F1_*.npy >/dev/null 2>&1; then
+    echo ">>> F7 pooling variants (F7_max, F7_meanmax, ...)"
+    "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_compute_pooling_f7.py" \
+        --features-dir "${FEATURES}" \
+        --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv"
+fi
+
+if [ -f "${FEATURES}/F3.npy" ]; then
+    echo ">>> F10 routing confidence from F1/F3"
+    "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_compute_f10.py" \
+        --f1 "${FEATURES}/F1.npy" \
+        --f3 "${FEATURES}/F3.npy" \
+        --output "${FEATURES}/F10.npy"
 fi
 
 echo ">>> feature manifest"

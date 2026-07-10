@@ -255,9 +255,9 @@ Scripts: `16_validate_results.py`, `17_per_category_hybrid.py`.
 
 ## What's not yet implemented
 
-- `02_traditional_labels.py` — DIAMOND/HMMER/eggNOG (needs LRC tools/containers)
-- `primary_family_label` — family-level labels from traditional annotation
-- **F9** window-level routing (300/600/900 bp) and **F10** likelihood/OOD hooks
+- `02_traditional_labels.py` — **implemented**; HMMER + Pfam-A on LRC (`submit/p0a/run_traditional_labels.sh`); writes `domain_architecture.tsv`
+- **Phase 1** pooling ablations, family labels, annotator v2 — see `phase0/reports/phase1_preregistration.md`
+- **Multi-domain** labels + retrieval eval — `04b_assign_multidomain_labels.py`, `09_multidomain_retrieval.py`, `submit/p0a/run_multidomain_*.sh`
 - Decision gates (`phase0_gates.tsv`) and full `metrics_dashboard.tsv` (§23)
 
 ## Provenance

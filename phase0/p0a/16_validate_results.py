@@ -451,6 +451,84 @@ def formulate_conclusions(
     return lines
 
 
+    return lines
+
+
+def phase1_validation_section(
+    *,
+    annotations_v2: Path,
+    family_labels: Path,
+    hmmer_labels: Path,
+    pooling_metrics: Path,
+) -> list[str]:
+    lines = [
+        "# Phase 1 validation report",
+        "",
+        f"Generated: {utc_now()}",
+        "",
+        "## MoE annotator v2",
+        "",
+    ]
+    if annotations_v2.is_file():
+        rows = load_tsv(annotations_v2)
+        n = len(rows)
+        n_abstain = sum(1 for r in rows if r.get("abstain") == "True")
+        n_called = n - n_abstain
+        correct = sum(
+            1 for r in rows
+            if r.get("abstain") != "True"
+            and r.get("predicted_broad_label") == r.get("true_broad_label")
+            and r.get("true_broad_label", "") not in {"", "mixed-ambiguous", "hypothetical-uncharacterized"}
+        )
+        prec = correct / n_called if n_called else float("nan")
+        lines.extend([
+            f"- File: `{annotations_v2}` ({n} rows)",
+            f"- Abstain rate: {n_abstain / n:.3f}" if n else "- Abstain rate: n/a",
+            f"- Broad precision (non-abstain): {prec:.3f}" if n_called else "- Broad precision: n/a",
+            "",
+        ])
+    else:
+        lines.append(f"- _Missing_ `{annotations_v2}` — run `submit/p0a/run_annotate_moe_v2.sh`")
+        lines.append("")
+
+    lines.extend(["## Family labels (tier-1 GFF Pfam)", ""])
+    if family_labels.is_file():
+        fam_rows = load_tsv(family_labels)
+        n_lab = sum(1 for r in fam_rows if r.get("primary_family_label"))
+        lines.append(f"- `{family_labels}`: {n_lab}/{len(fam_rows)} Pfam-labeled")
+    else:
+        lines.append("- Run `04_assign_family_labels.py`")
+    lines.append("")
+
+    lines.extend(["## HMMER confirmatory (tier-2)", ""])
+    if hmmer_labels.is_file():
+        hrows = load_tsv(hmmer_labels)
+        n_h = sum(1 for r in hrows if r.get("primary_family_label"))
+        lines.append(f"- `{hmmer_labels}`: {n_h}/{len(hrows)} with HMMER Pfam hits")
+    else:
+        lines.append("- Run `submit/p0a/run_traditional_labels.sh` on LRC when HMMER ready")
+    lines.append("")
+
+    lines.extend(["## Pooling ablation", ""])
+    if pooling_metrics.is_file():
+        pm = load_tsv(pooling_metrics)
+        lines.append(f"- Metrics: `{pooling_metrics}` ({len(pm)} rows)")
+        lines.append("- See `phase0/reports/pooling_ablation_summary.md`")
+    else:
+        lines.append("- Run `submit/p0a/run_pooling_ablation.sh` after GPU re-extract")
+    lines.append("")
+
+    lines.extend([
+        "## Niche regimes (planned)",
+        "",
+        "- `remote_family`: family retrieval under hard identity",
+        "- `multi_domain`: window/architecture regime (G-PART-07)",
+        "- Compare MoE vs HMMER on query holdout where HMMER fails",
+        "",
+    ])
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
@@ -466,7 +544,29 @@ def main(argv: list[str] | None = None) -> int:
                    default=Path("phase0/retrieval/broad_per_category_hybrid.tsv"))
     p.add_argument("--output", type=Path,
                    default=Path("phase0/reports/validation_report.md"))
+    p.add_argument("--phase1", action="store_true",
+                   help="Write Phase 1 validation report (annotator v2, family, pooling).")
+    p.add_argument("--annotations-v2", type=Path,
+                   default=Path("phase0/annotations/query_moe_v2_F7.tsv"))
+    p.add_argument("--family-labels", type=Path,
+                   default=Path("phase0/labels/family_labels.tsv"))
+    p.add_argument("--hmmer-labels", type=Path,
+                   default=Path("phase0/labels/family_labels_hmmer.tsv"))
+    p.add_argument("--pooling-metrics", type=Path,
+                   default=Path("phase0/retrieval/pooling_ablation_metrics.tsv"))
     args = p.parse_args(argv)
+
+    if args.phase1:
+        lines = phase1_validation_section(
+            annotations_v2=args.annotations_v2,
+            family_labels=args.family_labels,
+            hmmer_labels=args.hmmer_labels,
+            pooling_metrics=args.pooling_metrics,
+        )
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text("\n".join(lines) + "\n")
+        print(f"Wrote {args.output}")
+        return 0
 
     sweep_path = args.sweep_metrics if args.sweep_metrics.is_file() else args.single_metrics
     if not sweep_path.is_file():

@@ -11,6 +11,12 @@
 #SBATCH --output=phase0/logs/p0a_f1f7_rig_%j.out
 #SBATCH --error=phase0/logs/p0a_f1f7_rig_%j.err
 
+# Full re-eval + diagnostics (expensive). Prefer post-processing only:
+#   bash submit/p0a/run_moe_post_rigorous.sh
+#   # or: sbatch submit/p0a/run_moe_post_rigorous.sh
+#
+# This script re-runs native + hard eval then diagnostics — use only if metrics are stale.
+
 set -euo pipefail
 
 if [ -n "${SLURM_SUBMIT_DIR:-}" ] && [ -d "${SLURM_SUBMIT_DIR}/phase0" ]; then

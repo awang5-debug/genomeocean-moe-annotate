@@ -1,13 +1,17 @@
-"""Load aligned MoE feature matrices (F1–F9) for retrieval and annotation."""
+"""Load aligned MoE feature matrices (F1–F9, pooling variants) for retrieval."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
-MOE_VIEW_NAMES = ("F1", "F2", "F3", "F4", "F5", "F7", "F9", "F9_300", "F9_600", "F9_900")
+MOE_VIEW_NAMES = (
+    "F1", "F2", "F3", "F4", "F5", "F7", "F9",
+    "F9_300", "F9_600", "F9_900",
+    "F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max",
+)
 
 
 @dataclass
@@ -24,6 +28,8 @@ class MoEFeatures:
     f9_300: np.ndarray | None = None
     f9_600: np.ndarray | None = None
     f9_900: np.ndarray | None = None
+    f10: np.ndarray | None = None
+    extra: dict[str, np.ndarray] = field(default_factory=dict)
 
     @classmethod
     def load(
@@ -49,6 +55,12 @@ class MoEFeatures:
                 raise ValueError(f"{name} rows {arr.shape[0]} != metadata {n_rows}")
             return arr
 
+        extra: dict[str, np.ndarray] = {}
+        for v in ("F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max"):
+            arr = _load(v)
+            if arr is not None:
+                extra[v] = arr
+
         return cls(
             f2=f2 if f2 is not None else np.full((n_rows or 0, 96), np.nan, dtype=np.float32),
             f1=_load("F1"),
@@ -60,10 +72,14 @@ class MoEFeatures:
             f9_300=_load("F9_300"),
             f9_600=_load("F9_600"),
             f9_900=_load("F9_900"),
+            f10=_load("F10"),
+            extra=extra,
         )
 
     def matrix(self, name: str) -> np.ndarray:
         key = name.upper()
+        if key in self.extra:
+            return self.extra[key]
         if key == "F1":
             if self.f1 is None:
                 raise ValueError("F1 not loaded")
@@ -102,6 +118,10 @@ class MoEFeatures:
             if self.f9_900 is None:
                 raise ValueError("F9_900 not loaded")
             return self.f9_900
+        if key == "F10":
+            if self.f10 is None:
+                raise ValueError("F10 not loaded")
+            return self.f10
         raise ValueError(name)
 
     def has_view(self, name: str) -> bool:
@@ -119,8 +139,7 @@ class MoEFeatures:
         return out
 
     def primary_view(self) -> str:
-        """Plan default: F7 if available, else best available MoE view."""
-        for v in ("F9", "F7", "F2", "F1", "F5", "F3", "F4"):
+        for v in ("F7", "F7_meanmax", "F7_max", "F9", "F2", "F1", "F5", "F3", "F4"):
             if v in self.available_moe_views():
                 return v
         return "F2"
