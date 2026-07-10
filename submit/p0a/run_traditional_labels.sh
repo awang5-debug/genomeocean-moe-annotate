@@ -7,7 +7,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=16G
-#SBATCH --time=04:00:00
+#SBATCH --time=24:00:00
 #SBATCH --output=phase0/logs/p0a_traditional_labels_%j.out
 #SBATCH --error=phase0/logs/p0a_traditional_labels_%j.err
 

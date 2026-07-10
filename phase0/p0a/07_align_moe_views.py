@@ -13,9 +13,13 @@ import argparse
 import csv
 import json
 import logging
+import sys
 from pathlib import Path
 
 import numpy as np
+
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE.parent))
 
 from lib.moe_feature_views import POOLING_F1_NPZ_KEYS  # noqa: E402
 

@@ -80,10 +80,14 @@ def run_hmmscan(
     if not pfam_hmm.is_file():
         raise FileNotFoundError(f"Pfam database missing: {pfam_hmm}")
     domtblout.parent.mkdir(parents=True, exist_ok=True)
+    # --noali: skip per-domain alignments in stdout (huge I/O; we only need domtblout).
+    # --notextw: avoid wrapping; keeps logs small if any text leaks through.
     cmd = [
         hmmscan,
         "--domtblout", str(domtblout),
         "--cpu", str(cpus),
+        "--noali",
+        "--notextw",
         "-E", "1e-5",
         str(pfam_hmm),
         str(query_faa),
