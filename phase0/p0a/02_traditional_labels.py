@@ -93,7 +93,8 @@ def run_hmmscan(
         str(query_faa),
     ]
     LOG.info("running: %s", " ".join(cmd))
-    subprocess.run(cmd, check=True)
+    # Alignments go to --domtblout only; suppress text stdout (was multi-GB / walltime killer).
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
 
 
 def lookup_hits(cds_id: str, hits: dict[str, list]) -> list:

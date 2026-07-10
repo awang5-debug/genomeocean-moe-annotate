@@ -7,7 +7,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
-#SBATCH --time=01:00:00
+#SBATCH --time=02:00:00
 #SBATCH --output=phase0/logs/p0a_family_retrieval_%j.out
 #SBATCH --error=phase0/logs/p0a_family_retrieval_%j.err
 
@@ -25,6 +25,12 @@ fi
 cd "${REPO_DIR}"
 source "${REPO_DIR}/phase0/p0a/env.sh"
 
+ATLAS="${REPO_DIR}/phase0/atlas/atlas_A1_leave_genus_members.tsv"
+if [ ! -f "${ATLAS}" ]; then
+    echo "ERROR: missing ${ATLAS} — rebuild leave_genus atlas first" >&2
+    exit 1
+fi
+
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/04_assign_family_labels.py"
 
 METRICS="${REPO_DIR}/phase0/retrieval/family_identity_metrics.tsv"
@@ -33,6 +39,7 @@ PQ="${REPO_DIR}/phase0/retrieval/family_identity_per_query.tsv"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/08_retrieval.py" \
     --fresh \
     --views "F7,BC3_aa" \
+    --atlas-members "${ATLAS}" \
     --split-policy leave_genus \
     --query-split query \
     --identity hard \

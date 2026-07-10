@@ -27,6 +27,12 @@ fi
 cd "${REPO_DIR}"
 source "${REPO_DIR}/phase0/p0a/env.sh"
 
+ATLAS="${REPO_DIR}/phase0/atlas/atlas_A1_leave_genus_members.tsv"
+if [ ! -f "${ATLAS}" ]; then
+    echo "ERROR: missing ${ATLAS} — rebuild leave_genus atlas first" >&2
+    exit 1
+fi
+
 METRICS="${REPO_DIR}/phase0/retrieval/pooling_ablation_metrics.tsv"
 PER_QUERY="${REPO_DIR}/phase0/retrieval/pooling_ablation_per_query.tsv"
 VIEWS="F7,F7_max,F7_meanmax,F7_tertile,F7_slide_max,BC3_aa"
@@ -41,8 +47,8 @@ done
 echo ">>> retrieval eval (leave_genus, hard+very_hard)"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/08_retrieval.py" \
     --fresh \
-    --moe-only \
     --views "${VIEWS}" \
+    --atlas-members "${ATLAS}" \
     --split-policy leave_genus \
     --query-split query \
     --identity hard \

@@ -34,13 +34,24 @@ if [ ! -f "${REPO_DIR}/phase0/labels/multidomain_labels.tsv" ]; then
     echo "ERROR: run run_multidomain_labels.sh (TIER=hmmer) first" >&2
     exit 1
 fi
+ATLAS="${REPO_DIR}/phase0/atlas/atlas_A1_leave_genus_members.tsv"
+if [ ! -f "${ATLAS}" ]; then
+    echo "ERROR: missing ${ATLAS}" >&2
+    exit 1
+fi
+for f in F1.npy F2.npy F7.npy; do
+    if [ ! -f "${REPO_DIR}/phase0/features/${f}" ]; then
+        echo "ERROR: missing phase0/features/${f} — run merge_features first" >&2
+        exit 1
+    fi
+done
 
 VIEWS="${VIEWS:-F7,F7_tertile,F7_slide_max,BC3_aa}"
 
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/09_multidomain_retrieval.py" \
     --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
     --multidomain-labels "${REPO_DIR}/phase0/labels/multidomain_labels.tsv" \
-    --atlas-members "${REPO_DIR}/phase0/atlas/atlas_A1_leave_genus_members.tsv" \
+    --atlas-members "${ATLAS}" \
     --vectors "${REPO_DIR}/phase0/cds/cds_vectors.npz" \
     --f1 "${REPO_DIR}/phase0/features/F1.npy" \
     --f2 "${REPO_DIR}/phase0/features/F2.npy" \

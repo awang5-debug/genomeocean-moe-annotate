@@ -30,6 +30,18 @@ SPLIT="${SPLIT_POLICY:-leave_genus}"
 IDENTITY="${IDENTITY:-hard}"
 QUERY_SPLIT="${QUERY_SPLIT:-query}"
 
+if [ "${SPLIT}" = "leave_genus" ]; then
+    ATLAS_MEMBERS="${REPO_DIR}/phase0/atlas/atlas_A1_leave_genus_members.tsv"
+elif [ "${SPLIT}" = "leave_genome" ]; then
+    ATLAS_MEMBERS="${REPO_DIR}/phase0/atlas/atlas_A1_leave_genome_members.tsv"
+else
+    ATLAS_MEMBERS="${REPO_DIR}/phase0/atlas/atlas_A1_members.tsv"
+fi
+if [ ! -f "${ATLAS_MEMBERS}" ]; then
+    echo "ERROR: missing atlas members: ${ATLAS_MEMBERS}" >&2
+    exit 1
+fi
+
 echo ">>> family labels (GFF Pfam tier-1)"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/04_assign_family_labels.py" \
     --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv"
@@ -46,6 +58,7 @@ echo ">>> calibration-split annotator (fit thresholds)"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/12_annotate_queries.py" \
     --feature-view "${MOE_VIEW}" \
     --annotator-version 2 \
+    --atlas-members "${REPO_DIR}/phase0/atlas/atlas_A1_members.tsv" \
     --split-policy random \
     --query-split calibration \
     --identity medium \
@@ -60,6 +73,7 @@ echo ">>> query-split annotator v2"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/12_annotate_queries.py" \
     --feature-view "${MOE_VIEW}" \
     --annotator-version 2 \
+    --atlas-members "${ATLAS_MEMBERS}" \
     --split-policy "${SPLIT}" \
     --query-split "${QUERY_SPLIT}" \
     --identity "${IDENTITY}" \

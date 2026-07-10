@@ -179,7 +179,13 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("empty atlas (%d) or multidomain queries (%d)", len(atlas_idx), len(query_idx))
         return 1
 
-    moe = MoEFeatures(args.f1, args.f2, features_dir=args.features_dir)
+    moe = MoEFeatures.load(args.features_dir, n_rows=len(rows))
+    f2 = np.load(args.f2)
+    if moe.f2.shape[0] != len(rows) or f2.shape[0] != len(rows):
+        LOG.error("feature/metadata row mismatch: F2=%s moe.f2=%s n_meta=%d",
+                  f2.shape, moe.f2.shape, len(rows))
+        return 1
+    moe.f2 = f2
     vectors = np.load(args.vectors, allow_pickle=False)
     view_names = [v.strip() for v in args.views.split(",") if v.strip()]
 
