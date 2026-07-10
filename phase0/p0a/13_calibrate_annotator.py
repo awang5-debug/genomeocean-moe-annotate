@@ -85,13 +85,23 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.annotations) as f:
             for r in csv.DictReader(f, delimiter="\t"):
                 try:
-                    purities.append(float(r.get("topk_broad_purity", r.get("vote_fraction", "0"))))
+                    pur = float(r.get("topk_broad_purity", r.get("vote_fraction", "0")))
                 except ValueError:
                     continue
                 tb = r.get("true_broad_label", "")
                 pb = r.get("predicted_broad_label", "")
-                if tb and pb and tb not in {"mixed-ambiguous", "hypothetical-uncharacterized"}:
-                    correct.append(pb == tb)
+                # Keep purity/correct paired; skip rows without evaluable ground truth.
+                if not tb or tb in {"mixed-ambiguous", "hypothetical-uncharacterized"}:
+                    continue
+                if not pb:
+                    continue
+                purities.append(pur)
+                correct.append(pb == tb)
+
+    if len(purities) != len(correct):
+        LOG.error("internal: purity/correct length mismatch %d vs %d",
+                  len(purities), len(correct))
+        return 1
 
     threshold, prec, cov = choose_threshold(
         purities, correct,

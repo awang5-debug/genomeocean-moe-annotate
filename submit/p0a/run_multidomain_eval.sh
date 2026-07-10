@@ -45,6 +45,22 @@ for f in F1.npy F2.npy F7.npy; do
         exit 1
     fi
 done
+# Soft-require pooling views listed in VIEWS (fail if requested but missing).
+IFS=',' read -r -a VIEW_ARR <<< "${VIEWS:-F7,F7_tertile,F7_slide_max,BC3_aa}"
+for v in "${VIEW_ARR[@]}"; do
+    v="${v// /}"
+    if [ "${v}" = "BC3_aa" ]; then
+        continue
+    fi
+    if [ ! -f "${REPO_DIR}/phase0/features/${v}.npy" ]; then
+        echo "ERROR: missing phase0/features/${v}.npy (requested in VIEWS)" >&2
+        exit 1
+    fi
+done
+if [ ! -f "${REPO_DIR}/phase0/cds/cds_vectors.npz" ]; then
+    echo "ERROR: missing cds_vectors.npz (needed for BC3_aa)" >&2
+    exit 1
+fi
 
 VIEWS="${VIEWS:-F7,F7_tertile,F7_slide_max,BC3_aa}"
 

@@ -77,9 +77,14 @@ class MoEFeatures:
         )
 
     def matrix(self, name: str) -> np.ndarray:
+        # Pooling views live in ``extra`` with mixed-case ids (F7_tertile).
+        # Match case-insensitively so callers can pass any casing.
+        if name in self.extra:
+            return self.extra[name]
         key = name.upper()
-        if key in self.extra:
-            return self.extra[key]
+        for ek, arr in self.extra.items():
+            if ek.upper() == key:
+                return arr
         if key == "F1":
             if self.f1 is None:
                 raise ValueError("F1 not loaded")

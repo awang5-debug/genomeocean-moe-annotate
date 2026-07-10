@@ -28,6 +28,19 @@ fi
 cd "${REPO_DIR}"
 source "${REPO_DIR}/phase0/p0a/env.sh"
 
+if [ ! -f "${REPO_DIR}/phase0/cds/protein_sequences.faa" ]; then
+    echo "ERROR: missing phase0/cds/protein_sequences.faa" >&2
+    exit 1
+fi
+if [ ! -f "${PFAM_HMM:-${REPO_DIR}/phase0/data/pfam/Pfam-A.hmm}" ]; then
+    echo "ERROR: missing Pfam-A.hmm — set PFAM_HMM or install under phase0/data/pfam/" >&2
+    exit 1
+fi
+if ! command -v hmmscan >/dev/null 2>&1; then
+    echo "ERROR: hmmscan not in PATH (expected ~/bin after HMMER install)" >&2
+    exit 1
+fi
+
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/02_traditional_labels.py" \
     --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
     --protein-faa "${REPO_DIR}/phase0/cds/protein_sequences.faa" \

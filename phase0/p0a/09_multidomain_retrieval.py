@@ -211,9 +211,9 @@ def main(argv: list[str] | None = None) -> int:
     for view in view_names:
         try:
             feats = ret.build_feature_matrix(view, moe, vectors)
-        except ValueError as exc:
-            LOG.warning("skip view %s: %s", view, exc)
-            continue
+        except (ValueError, KeyError, FileNotFoundError) as exc:
+            LOG.error("cannot build view %s: %s", view, exc)
+            return 1
 
         view_atlas = ret.finite_indices(feats, atlas_idx)
         view_query = ret.finite_indices(feats, query_idx)

@@ -38,11 +38,20 @@ PER_QUERY="${REPO_DIR}/phase0/retrieval/pooling_ablation_per_query.tsv"
 VIEWS="F7,F7_max,F7_meanmax,F7_tertile,F7_slide_max,BC3_aa"
 
 POOLING_VIEWS=(F7_max F7_meanmax F7_tertile F7_slide_max)
-for v in "${POOLING_VIEWS[@]}"; do
+MISSING=0
+for v in F7 "${POOLING_VIEWS[@]}" ; do
     if [ ! -f "${REPO_DIR}/phase0/features/${v}.npy" ]; then
-        echo "WARN: missing ${v}.npy — run GPU re-extract + merge first" >&2
+        echo "ERROR: missing ${REPO_DIR}/phase0/features/${v}.npy — run merge_features first" >&2
+        MISSING=1
     fi
 done
+if [ ! -f "${REPO_DIR}/phase0/cds/cds_vectors.npz" ]; then
+    echo "ERROR: missing cds_vectors.npz (needed for BC3_aa)" >&2
+    MISSING=1
+fi
+if [ "${MISSING}" -ne 0 ]; then
+    exit 1
+fi
 
 echo ">>> retrieval eval (leave_genus, hard+very_hard)"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/08_retrieval.py" \

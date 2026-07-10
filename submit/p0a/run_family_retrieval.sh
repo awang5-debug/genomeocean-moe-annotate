@@ -33,6 +33,25 @@ fi
 
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/04_assign_family_labels.py"
 
+# Fail fast if GFF has no Pfam (family eval would be empty).
+N_FAM=$("${PYTHON}" - <<'PY'
+import csv
+from pathlib import Path
+p = Path("phase0/labels/family_labels.tsv")
+n = 0
+with open(p) as f:
+    for r in csv.DictReader(f, delimiter="\t"):
+        if r.get("primary_family_label"):
+            n += 1
+print(n)
+PY
+)
+if [ "${N_FAM}" -lt 100 ]; then
+    echo "ERROR: only ${N_FAM} Pfam-labeled CDS in family_labels.tsv — check cds_metadata.pfam_ids" >&2
+    exit 1
+fi
+echo "family labels: ${N_FAM} Pfam-labeled CDS"
+
 METRICS="${REPO_DIR}/phase0/retrieval/family_identity_metrics.tsv"
 PQ="${REPO_DIR}/phase0/retrieval/family_identity_per_query.tsv"
 

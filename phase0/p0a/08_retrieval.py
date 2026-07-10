@@ -494,6 +494,14 @@ def main(argv: list[str] | None = None) -> int:
         subset = {v.strip() for v in args.views.split(",") if v.strip()}
         available_before = dict(feature_views)
         feature_views = {k: v for k, v in feature_views.items() if k in subset}
+        missing = sorted(subset - set(feature_views))
+        if missing:
+            LOG.error(
+                "requested --views unavailable: %s (available: %s)",
+                ", ".join(missing),
+                ", ".join(sorted(available_before)) or "(none)",
+            )
+            return 1
         if not feature_views:
             LOG.error("no views match --views %r (available: %s)",
                       args.views, ", ".join(sorted(available_before)))
