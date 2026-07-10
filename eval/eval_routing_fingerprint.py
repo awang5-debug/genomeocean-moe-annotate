@@ -322,7 +322,7 @@ def _aggregate_gene_views_from_probs(
     """F1/F3/F4/F5 for one gene token block (layers, n_tokens, experts)."""
     f1, f3, f4, f5 = views_from_token_block(token_probs, num_layers, num_experts)
     extras = {
-        mode: f1_from_token_block(
+        f"f1_{mode}": f1_from_token_block(
             token_probs, num_layers, num_experts, pooling=mode,
             tok_starts=tok_starts, tok_ends=tok_ends,
             gene_start=gene_start, gene_end=gene_end,
@@ -369,7 +369,8 @@ def aggregate_gene_fingerprints(
     if not token_coords:
         empty = np.zeros((0, fp_dim), dtype=np.float32)
         f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-        return empty, empty, empty, np.zeros((0, 716), dtype=np.float32), f9, {}, []
+        empty_pool = {f"f1_{m}": np.zeros((0, fp_dim), dtype=np.float32) for m in POOLING_SAVE_KEYS}
+        return empty, empty, empty, np.zeros((0, 716), dtype=np.float32), f9, empty_pool, []
 
     tok_starts = np.array([c[0] for c in token_coords])
     tok_ends = np.array([c[1] for c in token_coords])
@@ -467,7 +468,8 @@ def aggregate_gene_fingerprints_strand_corrected(
         empty_f5 = np.zeros((0, 716), dtype=np.float32)
         empty = np.zeros((0, fp_dim), dtype=np.float32)
         empty_f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-        return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, {}, []
+        empty_pool = {f"f1_{m}": np.zeros((0, fp_dim), dtype=np.float32) for m in POOLING_SAVE_KEYS}
+        return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, empty_pool, []
 
     fwd_starts = np.array([c[0] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
     fwd_ends = np.array([c[1] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
@@ -546,7 +548,8 @@ def aggregate_gene_fingerprints_strand_corrected(
     empty_f5 = np.zeros((0, 716), dtype=np.float32)
     empty = np.zeros((0, fp_dim), dtype=np.float32)
     empty_f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-    return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, {}, []
+    empty_pool = {f"f1_{m}": np.zeros((0, fp_dim), dtype=np.float32) for m in POOLING_SAVE_KEYS}
+    return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, empty_pool, []
 
 
 # ---------------------------------------------------------------------------
