@@ -37,12 +37,13 @@ sys.path.insert(0, str(_REPO_ROOT / "phase0"))
 from lib.atomic_io import atomic_savez_compressed, atomic_write_json  # noqa: E402
 from lib.moe_feature_views import (  # noqa: E402
     F9_WINDOW_BP,
-    POOLING_MODES,
+    POOLING_F1_NPZ_KEYS,
+    POOLING_MODES_NON_MEAN,
     f1_from_token_block,
     views_from_token_block,
 )
 
-POOLING_SAVE_KEYS = tuple(p for p in POOLING_MODES if p != "mean")
+POOLING_SAVE_KEYS = POOLING_MODES_NON_MEAN
 
 from eval_expert_specialization import (
     build_token_coordinate_map,
@@ -322,12 +323,12 @@ def _aggregate_gene_views_from_probs(
     """F1/F3/F4/F5 for one gene token block (layers, n_tokens, experts)."""
     f1, f3, f4, f5 = views_from_token_block(token_probs, num_layers, num_experts)
     extras = {
-        f"f1_{mode}": f1_from_token_block(
+        npz_key: f1_from_token_block(
             token_probs, num_layers, num_experts, pooling=mode,
             tok_starts=tok_starts, tok_ends=tok_ends,
             gene_start=gene_start, gene_end=gene_end,
         )
-        for mode in POOLING_SAVE_KEYS
+        for mode, npz_key in zip(POOLING_SAVE_KEYS, POOLING_F1_NPZ_KEYS)
     }
     return f1, f3, f4, f5, extras
 
@@ -369,7 +370,7 @@ def aggregate_gene_fingerprints(
     if not token_coords:
         empty = np.zeros((0, fp_dim), dtype=np.float32)
         f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-        empty_pool = {f"f1_{m}": np.zeros((0, fp_dim), dtype=np.float32) for m in POOLING_SAVE_KEYS}
+        empty_pool = {k: np.zeros((0, fp_dim), dtype=np.float32) for k in POOLING_F1_NPZ_KEYS}
         return empty, empty, empty, np.zeros((0, 716), dtype=np.float32), f9, empty_pool, []
 
     tok_starts = np.array([c[0] for c in token_coords])
@@ -379,7 +380,7 @@ def aggregate_gene_fingerprints(
     f3_list: list[np.ndarray] = []
     f4_list: list[np.ndarray] = []
     f5_list: list[np.ndarray] = []
-    pooling_lists: dict[str, list[np.ndarray]] = {f"f1_{m}": [] for m in POOLING_SAVE_KEYS}
+    pooling_lists: dict[str, list[np.ndarray]] = {k: [] for k in POOLING_F1_NPZ_KEYS}
     f9_lists: dict[int, list[np.ndarray]] = {bp: [] for bp in F9_WINDOW_BP}
     kept_genes: list[dict] = []
 
@@ -428,7 +429,7 @@ def aggregate_gene_fingerprints(
             kept_genes,
         )
     empty_f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-    empty_pool = {f"f1_{m}": np.zeros((0, fp_dim), dtype=np.float32) for m in POOLING_SAVE_KEYS}
+    empty_pool = {k: np.zeros((0, fp_dim), dtype=np.float32) for k in POOLING_F1_NPZ_KEYS}
     return (
         np.zeros((0, fp_dim), dtype=np.float32),
         np.zeros((0, fp_dim), dtype=np.float32),
@@ -468,7 +469,7 @@ def aggregate_gene_fingerprints_strand_corrected(
         empty_f5 = np.zeros((0, 716), dtype=np.float32)
         empty = np.zeros((0, fp_dim), dtype=np.float32)
         empty_f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-        empty_pool = {f"f1_{m}": np.zeros((0, fp_dim), dtype=np.float32) for m in POOLING_SAVE_KEYS}
+        empty_pool = {k: np.zeros((0, fp_dim), dtype=np.float32) for k in POOLING_F1_NPZ_KEYS}
         return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, empty_pool, []
 
     fwd_starts = np.array([c[0] for c in fwd_token_coords]) if fwd_token_coords else np.array([])
@@ -480,7 +481,7 @@ def aggregate_gene_fingerprints_strand_corrected(
     f3_list: list[np.ndarray] = []
     f4_list: list[np.ndarray] = []
     f5_list: list[np.ndarray] = []
-    pooling_lists: dict[str, list[np.ndarray]] = {f"f1_{m}": [] for m in POOLING_SAVE_KEYS}
+    pooling_lists: dict[str, list[np.ndarray]] = {k: [] for k in POOLING_F1_NPZ_KEYS}
     f9_lists: dict[int, list[np.ndarray]] = {bp: [] for bp in F9_WINDOW_BP}
     kept_genes: list[dict] = []
 
@@ -548,7 +549,7 @@ def aggregate_gene_fingerprints_strand_corrected(
     empty_f5 = np.zeros((0, 716), dtype=np.float32)
     empty = np.zeros((0, fp_dim), dtype=np.float32)
     empty_f9 = {bp: np.zeros((0, fp_dim), dtype=np.float32) for bp in F9_WINDOW_BP}
-    empty_pool = {f"f1_{m}": np.zeros((0, fp_dim), dtype=np.float32) for m in POOLING_SAVE_KEYS}
+    empty_pool = {k: np.zeros((0, fp_dim), dtype=np.float32) for k in POOLING_F1_NPZ_KEYS}
     return empty, empty, np.zeros((0, num_layers * 28), dtype=np.float32), empty_f5, empty_f9, empty_pool, []
 
 
@@ -631,7 +632,7 @@ def main():
     all_f4 = []
     all_f5 = []
     all_f9 = {bp: [] for bp in F9_WINDOW_BP}
-    all_pooling: dict[str, list] = {f"f1_{m}": [] for m in POOLING_SAVE_KEYS}
+    all_pooling: dict[str, list] = {k: [] for k in POOLING_F1_NPZ_KEYS}
     all_metadata = []
 
     for fasta_path in fasta_files:
@@ -664,7 +665,7 @@ def main():
         genome_f4 = []
         genome_f5 = []
         genome_f9 = {bp: [] for bp in F9_WINDOW_BP}
-        genome_pooling = {f"f1_{m}": [] for m in POOLING_SAVE_KEYS}
+        genome_pooling = {k: [] for k in POOLING_F1_NPZ_KEYS}
         genome_meta = []
 
         for contig_name, sequence in contigs.items():
@@ -777,6 +778,12 @@ def main():
         pooling_arr = {
             k: np.concatenate(v, axis=0) for k, v in all_pooling.items() if v
         }
+        missing_pool = [k for k in POOLING_F1_NPZ_KEYS if k not in pooling_arr]
+        if missing_pool:
+            raise ValueError(
+                f"pooling extraction incomplete — missing NPZ keys: {missing_pool}. "
+                "This usually indicates a key mismatch in aggregate_gene_fingerprints."
+            )
     else:
         fingerprints = np.zeros((0, fp_dim), dtype=np.float32)
         f3_arr = np.zeros((0, fp_dim), dtype=np.float32)
@@ -818,7 +825,10 @@ def main():
     fp_path = os.path.join(args.output_dir, f"{args.model_name}_fingerprints.npz")
     atomic_savez_compressed(
         fp_path,
-        required_keys=("fingerprints", "f3", "f4", "f5", "f9_300", "f9_600", "f9_900"),
+        required_keys=(
+            "fingerprints", "f3", "f4", "f5", "f9_300", "f9_600", "f9_900",
+            *POOLING_F1_NPZ_KEYS,
+        ),
         **save_kwargs,
     )
     pool_keys = ", ".join(sorted(pooling_arr)) if pooling_arr else "(none)"

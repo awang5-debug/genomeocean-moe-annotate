@@ -17,12 +17,14 @@ from pathlib import Path
 
 import numpy as np
 
+from lib.moe_feature_views import POOLING_F1_NPZ_KEYS  # noqa: E402
+
 LOG = logging.getLogger("align_moe")
 
 VIEW_KEYS = ("fingerprints", "f3", "f4", "f5", "f9_300", "f9_600", "f9_900")
 OUT_NAMES = ("F1", "F3", "F4", "F5", "F9_300", "F9_600", "F9_900")
-POOLING_VIEW_KEYS = ("f1_max", "f1_meanmax", "f1_tertile", "f1_slide_max")
-POOLING_OUT_NAMES = ("F1_max", "F1_meanmax", "F1_tertile", "F1_slide_max")
+POOLING_VIEW_KEYS = POOLING_F1_NPZ_KEYS
+POOLING_OUT_NAMES = tuple(k.replace("f1_", "F1_", 1) for k in POOLING_F1_NPZ_KEYS)
 
 
 def _feature_type_match(a: str, b: str) -> bool:

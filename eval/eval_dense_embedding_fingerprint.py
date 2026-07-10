@@ -30,9 +30,11 @@ from eval_expert_specialization import (
     chunk_genome,
     load_fasta,
 )
+from eval_dense_gene_aggregate import (
+    aggregate_gene_dense_embeddings,
+    aggregate_gene_dense_embeddings_strand_corrected,
+)
 from eval_routing_fingerprint import (
-    aggregate_gene_fingerprints,
-    aggregate_gene_fingerprints_strand_corrected,
     parse_gff3_genes,
     reverse_complement,
 )
@@ -158,7 +160,7 @@ def main():
                     model, rc_seq, tokenizer, device, args.seq_length, hidden_dim,
                 )
                 logging.info("    rc:  %d tokens", len(rev_coords))
-                fps, kept = aggregate_gene_fingerprints_strand_corrected(
+                fps, kept = aggregate_gene_dense_embeddings_strand_corrected(
                     fwd_coords, fwd_emb,
                     rev_coords, rev_emb,
                     genes, contig_name, len(sequence),
@@ -166,7 +168,7 @@ def main():
                 )
                 del rev_emb
             else:
-                fps, kept = aggregate_gene_fingerprints(
+                fps, kept = aggregate_gene_dense_embeddings(
                     fwd_coords, fwd_emb, genes, contig_name,
                     min_tokens=args.min_tokens,
                 )

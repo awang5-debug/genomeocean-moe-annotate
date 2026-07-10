@@ -15,6 +15,9 @@
 #
 #   sbatch submit/p0a/run_traditional_labels.sh
 
+# Ensure HMMER is on PATH for batch jobs (user install under ~/bin).
+export PATH="${HOME}/bin:${PATH}"
+
 set -euo pipefail
 
 if [ -n "${SLURM_SUBMIT_DIR:-}" ] && [ -d "${SLURM_SUBMIT_DIR}/phase0" ]; then

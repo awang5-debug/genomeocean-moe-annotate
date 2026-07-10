@@ -18,9 +18,14 @@ from pathlib import Path
 
 import numpy as np
 
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE.parent))
+
+from lib.moe_feature_views import POOLING_F1_NPZ_KEYS  # noqa: E402
+
 LOG = logging.getLogger("merge_routing")
 
-POOLING_NPZ_KEYS = ("f1_max", "f1_meanmax", "f1_tertile", "f1_slide_max")
+POOLING_NPZ_KEYS = POOLING_F1_NPZ_KEYS
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -100,6 +105,14 @@ def main(argv: list[str] | None = None) -> int:
         save_pooling = {
             k: np.concatenate(v, axis=0) for k, v in pooling_lists.items() if v
         }
+        missing_pool = [k for k in POOLING_NPZ_KEYS if k not in save_pooling]
+        if missing_pool:
+            LOG.error(
+                "extended shards missing pooling keys %s — re-run GPU extraction "
+                "with eval_routing_fingerprint.py at commit ab909ae+",
+                missing_pool,
+            )
+            return 1
         np.savez_compressed(
             out_fp,
             fingerprints=fingerprints,

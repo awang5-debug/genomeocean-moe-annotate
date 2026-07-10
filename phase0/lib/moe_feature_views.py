@@ -32,6 +32,9 @@ SLIDE_WINDOW_BP = 300
 
 PoolingMode = Literal["mean", "max", "meanmax", "tertile", "slide_max"]
 POOLING_MODES: tuple[str, ...] = ("mean", "max", "meanmax", "tertile", "slide_max")
+POOLING_MODES_NON_MEAN: tuple[str, ...] = tuple(p for p in POOLING_MODES if p != "mean")
+# NPZ / feature-matrix keys written by GPU extract and read by merge/align (f1_max, …).
+POOLING_F1_NPZ_KEYS: tuple[str, ...] = tuple(f"f1_{p}" for p in POOLING_MODES_NON_MEAN)
 
 # F1 output dimension per pooling mode (before F2 CLR expansion for meanmax/tertile)
 F1_DIM_BY_POOLING: dict[str, int] = {
