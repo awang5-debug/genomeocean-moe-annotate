@@ -70,6 +70,21 @@ def _parse_pipe_ids(raw: str) -> set[str]:
     return {x.strip() for x in raw.split("|") if x.strip()}
 
 
+def _strip_pfam_version(acc: str) -> str:
+    """Normalize ``PF00005.28`` → ``PF00005`` for rule matching."""
+    if acc.startswith("PF") and "." in acc:
+        base, _, rest = acc.partition(".")
+        if rest[:1].isdigit():
+            return base
+    return acc
+
+
+def _normalize_id_set(ids: set[str], *, pfam: bool) -> set[str]:
+    if not pfam:
+        return ids
+    return {_strip_pfam_version(x) for x in ids}
+
+
 def _row_has_evidence(row: dict[str, str]) -> bool:
     for col in _EVIDENCE_COLS.values():
         if row.get(col, ""):
@@ -89,12 +104,14 @@ def _match_id_list(
     have = _parse_pipe_ids(row.get(col, ""))
     if not have or not required:
         return []
-    req = set(required)
+    pfam = key_prefix == "pfam"
+    have_n = _normalize_id_set(have, pfam=pfam)
+    req = _normalize_id_set(set(required), pfam=pfam)
     if mode.endswith("_all"):
-        if req <= have:
+        if req <= have_n:
             return [f"{key_prefix}:{x}" for x in sorted(req)]
         return []
-    hits = sorted(req & have)
+    hits = sorted(req & have_n)
     return [f"{key_prefix}:{x}" for x in hits]
 
 
