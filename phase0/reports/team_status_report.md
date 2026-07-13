@@ -1,210 +1,206 @@
 # MoE Retrieval Annotator — Team Status Report
 
-**Date:** 2026-07-09 (Phase 0 closeout complete)  
-**Branch:** `retrieval-based-pipeline-awang`  
-**LRC path:** `/global/scratch/users/awang5/genomeocean-moe-j`
+**Date:** 2026-07-13 (Phase 1 closeout)  
+**Branch:** `retrieval-based-pipeline-awang` · tip `b7d89e2`  
+**LRC path:** `/global/scratch/users/awang5/genomeocean-moe-j`  
+**Compared to:** Team report of **2026-07-09** (Phase 0 closeout)
 
 ---
 
 ## Executive summary (30 seconds)
 
-We built a **MoE-derived retrieval annotator** end-to-end on **20 model-organism genomes** (18 bacteria + 2 archaea): GPU extraction of routing features **F1–F9**, merge/verify, retrieval evaluation, and an **F7 prototype annotator**.
+We completed the **pre-registered Phase 1** program on the same **20-genome panel** (~70k CDS): localization-aware **pooling**, **HMMER Pfam family** retrieval, **MoE annotator v2**, and **multidomain Pfam-component** retrieval.
 
-**Main finding (whole-CDS routing):** **F7** is the best MoE view but beats **F2** by only **+0.0005** on easy `random|medium` broad@10. **BC3_aa** (amino-acid composition) wins by **~9–11 percentage points** on **`leave_genus` + hard/very_hard** — paired bootstrap CIs entirely below zero.
+**Result:** MoE routing still loses to the amino-acid composition control **BC3_aa** on every primary endpoint.
 
-**F9 window experiment (Jul 8–9):** **Negative.** F9@10 = **0.745** vs F7 **0.761** vs BC3_aa **0.853** on `leave_genus|broad|hard` (n≈5,063). Window sizes 300/600/900 bp do not beat whole-CDS F7.
+| Endpoint | Setting | MoE vs BC3_aa |
+|----------|---------|---------------|
+| Broad (best pooling = `F7_tertile`) | leave_genus · hard | **−8.4 pp** |
+| Family (HMMER Pfam) | leave_genus · hard | **−21.4 pp** |
+| Multidomain (full Pfam-component hit@10) | leave_genus · hard | **−20.4 pp** |
 
-**Phase 0 closeout (Jul 9):** Hybrid F7+BC3_aa vs BC3_aa: aggregate **+0.26 pp** on `leave_genus|hard`, but **paired CI [−0.61, +1.09] pp, p = 0.56** — **inconclusive**. Do **not** ship hybrid as validated. Stratified F7 vs BC3_aa: **3/26** strata favor F7 (exploratory only).
-
-**Verdict:** Valid **negative result** for pooled MoE routing vs composition on this 20-genome panel. **Do not** claim MoE beats BC3_aa. **Phase 1** (see `phase0/reports/phase1_preregistration.md`): pooling ablations, family/Pfam labels, MoE annotator v2 with abstain — scale genomes only after pre-registered MoE signal.
+**Verdict:** Supported **negative** for this frozen MoE as a replacement for composition on functional retrieval. **Do not expand to P0-B genomes.** Next work should change the scientific bet (new representation, new regime, or honest product reframing)—not more pooling on the same labels.
 
 ---
 
-## 1. Project goal
+## How this report progresses from last Monday (Jul 9)
 
-| What we build | What we do *not* ship as the prototype |
+| Topic | Jul 9 (Phase 0) | Jul 13 (Phase 1) |
+|-------|-----------------|------------------|
+| Primary claim tested | Mean-pooled F7 vs BC3 on **broad** | Same + **pooling**, **family**, **multidomain** |
+| Best MoE vs BC3 (broad, leave_genus·hard) | F7 **−9.2 pp** | Best pooling **−8.4 pp** (tertile) |
+| Window / localization | F9 windows **negative** | Tertile / slide_max: **under +1 pp** vs mean F7 |
+| Family labels | Not evaluated (GFF Pfam empty) | HMMER Pfam: MoE **−21.4 pp** |
+| Multidomain | Schema / planned only | 20,667 eval-eligible; MoE **−20.4 pp** |
+| Hybrid F7+BC3 | Inconclusive (CI crosses 0) | Still out of product path |
+| Go / no-go to scale | Deferred to Phase 1 signal | **No-go** under preregistration |
+
+![Progression vs Phase 0](figures/fig9_phase_progress.png)
+
+*Figure. Paired Δ (MoE − BC3_aa) in percentage points. All bars remain strongly negative after Phase 1.*
+
+---
+
+## 1. Project goal (unchanged)
+
+| What we build | What we do *not* ship as the MoE product |
 |---------------|----------------------------------------|
-| kNN annotator using **MoE routing views** (F1–F7) | AA-composition baseline **BC3_aa** as the default feature |
-| Retrieval@10 + majority-vote **broad** labels | Taxonomic (genus) classification as the product |
-| Honest comparison vs composition controls | Claiming MoE wins without evidence |
+| kNN annotator from **MoE routing / pooling views** | BC3_aa as the default “MoE” feature |
+| Calibrated selective prediction (abstain when unsure) | Claiming MoE beats composition without paired evidence |
+| Honest controls on leave_genus · hard identity | Scaling genomes before a pre-registered win |
 
-**BC3_aa** = 20-dim amino-acid composition vector (traditional sequence statistic). It is a **control**, not the MoE story.
+**BC3_aa** remains a **20-dimensional amino-acid composition control**, not part of the MoE product story.
 
 ---
 
-## 2. Data corpus (verified)
+## 2. Data corpus (unchanged panel)
 
-| Metric | Value | Source |
-|--------|------:|--------|
-| Genomes | 20 | `phase0/data/genomes_manifest.tsv` |
-| Annotated CDS (manifest) | **70,201** | sum of `n_cds_annotated` |
-| CDS metadata rows | **70,120** | `phase0/cds/cds_metadata.tsv` |
-| Finite MoE feature rows | **70,081 (99.9%)** | merge job `23747202` |
-| CDS per genome | **1,529 – 8,199** (mean **~3,510**) | manifest |
+| Metric | Value |
+|--------|------:|
+| Genomes | **20** (18 bacteria + 2 archaea) |
+| CDS metadata rows | **70,120** |
+| HMMER multidomain (`multi_distinct`) | **20,667** eval-eligible |
+| Family eval queries (leave_genus·hard) | **9,891** |
+| Multidomain scored queries | **3,368** |
 
 ![CDS per genome](figures/fig5_cds_per_genome.png)
 
-**Atlas / query sizes (random split):** ~**44,580** atlas CDS · ~**13,725** query CDS · **6,392** scored queries per broad@10 metric.
+*Figure. Annotated CDS counts per genome in the fixed Phase 0/1 evaluation panel.*
 
 ---
 
-## 3. MoE feature views (completed Jul 6)
+## 3. Phase 0 reminder (context for Phase 1)
 
-Each view is a **per-CDS** vector aggregated over tokens in that gene's sequence (not global expert statistics).
+Last Monday we reported that whole-CDS **mean F7** loses to BC3_aa by about **9 pp** on cross-genus hard retrieval, F9 windows do not help, and hybrid F7+BC3 is inconclusive.
 
-| View | Dim | Definition |
-|------|----:|------------|
-| **F1** | 96 | Mean MoE router softmax per layer (12×8 experts) |
-| **F2** | 96 | CLR transform of F1 (compositional reparameterization) |
-| **F3** | 96 | Per-layer histogram: fraction of tokens where each expert is **top-1** |
-| **F4** | 336 | Per-layer histogram of **top-2 expert pairs** |
-| **F5** | 716 | Layer-to-layer top-1 expert transitions + routing entropy |
-| **F7** | 812 | Standardized concat(**F2**, **F5**) — **PRIMARY_VIEW** |
-| **F9** | 96×3 | Window-level routing (300/600/900 bp) + concat — **tested Jul 8–9, negative** |
+![Phase 0 MoE vs BC3](figures/fig3_moe_vs_bc3_final.png)
 
-**Not implemented:** **F6/F8** (hidden-state views), **F10** (likelihood/OOD).
+*Figure. Phase 0 baseline on leave_genus: F7 remains ~8–9 pp below BC3_aa under hard and very_hard identity masking.*
+
+Phase 1 asked whether **better pooling** or **finer / multi-domain labels** would reverse that comparison.
 
 ---
 
-## 4. Final results — MoE view ranking (job `23747203`)
+## 4. Phase 1A — Pooling ablations (broad labels)
 
-**Setting:** random split · **broad** label · medium identity · retrieval@10 · **n = 6,392**
+**Hypothesis:** Mean pooling washes out localized routing signal. Test max, mean+max, tertile (5′/mid/3′), and sliding-window max over 300 bp windows.
 
-![MoE view ranking](figures/fig2_moe_views_broad_final.png)
+**Setting:** leave_genus · hard · broad@10 (same primary axis as Phase 0).
 
-| Rank | View | broad@10 | Δ vs F2 |
-|-----:|------|----------:|--------:|
-| 1 | **F7** | **0.7696** | +0.0005 |
-| 2 | F2 | 0.7691 | — |
-| 3 | F5 | 0.7636 | −0.0055 |
-| 4 | F4 | 0.7620 | −0.0071 |
-| 5 | F3 | 0.7588 | −0.0103 |
-| 6 | F1 | 0.7538 | −0.0153 |
+![Pooling ablation](figures/fig6_pooling_ablation.png)
 
-**F7 identity ladder** (random | broad): medium **0.7696** → hard **0.7672** → very_hard **0.7653** (small drop as paralog masking tightens).
+*Figure. All MoE pooling views remain below BC3_aa. Best MoE view is F7_tertile (0.769), only +0.8 pp over mean F7 and still −8.4 pp vs BC3_aa.*
 
-**Interpretation:** Extended routing views (F3–F5) and their concat (**F7**) do **not** materially beat **F2**. F2 score is unchanged from the Jul 3 head-to-head (0.7691).
+| View | broad@10 | Δ vs mean F7 | Δ vs BC3_aa |
+|------|----------:|-------------:|------------:|
+| BC3_aa | 0.8532 | +9.20 pp | — |
+| **F7_tertile** | **0.7691** | **+0.79 pp** | **−8.41 pp** |
+| F7_max | 0.7669 | +0.57 pp | −8.63 pp |
+| F7_meanmax | 0.7648 | +0.36 pp | −8.85 pp |
+| F7_slide_max | 0.7632 | +0.20 pp | −9.01 pp |
+| F7 (mean) | 0.7612 | — | −9.20 pp |
 
----
-
-## 5. Final results — MoE vs composition (job `23747204`)
-
-**Setting:** broad@10 · **n = 6,392** · compares **F7** (best MoE) and **F2** vs **BC3_aa**
-
-![MoE vs BC3_aa](figures/fig3_moe_vs_bc3_final.png)
-
-### random split
-
-| Identity | F7 (MoE) | F2 (MoE) | BC3_aa | Gap (BC3 − F7) |
-|----------|----------:|---------:|-------:|---------------:|
-| medium | 0.7696 | 0.7691 | 0.8766* | 0.1070 |
-| hard | 0.7672 | 0.7681 | 0.8728 | 0.1056 |
-| very_hard | 0.7653 | 0.7677 | 0.8634 | 0.0981 |
-
-\*BC3_aa medium from Jul 3 head-to-head (`23586124`); hard/very_hard from job `23747204`.
-
-### leave_genus split (cross-genus functional retrieval)
-
-| Identity | F7 (MoE) | F2 (MoE) | BC3_aa | Gap (BC3 − F7) |
-|----------|----------:|---------:|-------:|---------------:|
-| hard | 0.7612 | 0.7482 | 0.8532 | 0.0920 |
-| very_hard | 0.7586 | 0.7472 | 0.8428 | 0.0842 |
-
-**Interpretation:** BC3_aa wins at every setting. F7 improves over F2 on leave_genus (+1.3 pp at hard) but remains ~9 pp below BC3_aa. Stricter identity masking does **not** help MoE catch up.
+**Interpretation:** Localization-aware pooling is real but small. It does **not** clear the composition baseline.
 
 ---
 
-## 6. Prior baseline — Jul 3 head-to-head (job `23586124`)
+## 5. Phase 1B — Family labels (HMMER Pfam)
 
-F2-era comparison before F3–F7 existed. Same random | broad | medium setting.
+GFF Dbxref Pfam coverage on this panel is **zero**, so family evaluation used **HMMER Pfam** labels on eligible CDS (atlas + query).
 
-![Head-to-head prior](figures/fig1_head_to_head_prior.png)
+**Setting:** leave_genus · hard · exact primary Pfam retrieval@10 · n = 9,891.
 
-| View | random \| broad @10 | leave_genus \| broad @10 |
-|------|--------------------:|-------------------------:|
-| **BC3_aa** | **0.8766** | **0.8538** |
-| F2 + BC3_aa hybrid | 0.8586 | 0.8418 |
-| **F2** (MoE) | 0.7691 | 0.7484 |
+| View | Approximate family@10 | Paired Δ vs BC3_aa |
+|------|----------------------:|-------------------:|
+| F7 (mean) | ~0.043 | **−0.2137** |
+| BC3_aa | ~0.257 | — |
 
-Jul 6 F7 (0.7696 random, 0.7612 leave_genus/hard) is a marginal MoE improvement over F2 only.
+Paired 95% CI **[−0.2225, −0.2047]**; sign test p ≈ 0.
 
----
+![Family and multidomain](figures/fig7_family_and_multidomain.png)
 
-## 7. Pipeline completion (Jul 6)
+*Figure. Left: family/Pfam retrieval. Right: multidomain full-component hit. Both show large MoE deficits vs BC3_aa with paired CIs excluding zero.*
 
-| Job | Step | Wall time | Status |
-|-----|------|----------:|--------|
-| `23747202` | Merge F1–F7 + verify | **27 min** | COMPLETED |
-| `23747203` | MoE-native eval (F1–F7) | **1 hr 25 min** | COMPLETED |
-| `23747204` | Hard-id: F7/F2 vs BC3_aa | **9 min** | COMPLETED |
-| `23747205` | MoE annotator (F7) + top-k | **~1 min** | COMPLETED |
-
-![Pipeline timeline](figures/fig4_pipeline_complete.png)
-
-### Deliverables on LRC
-
-| File | Status |
-|------|--------|
-| `phase0/features/F1.npy` – `F7.npy` | Written, verified |
-| `phase0/reports/moe_native_summary.md` | Written |
-| `phase0/reports/moe_hard_identity_summary.md` | Written |
-| `phase0/annotations/query_broad_moe_F7.tsv` | **9.3 MB** — prototype predictions |
+**Interpretation:** Moving to finer labels did **not** favor MoE. Absolute accuracy falls for both methods, but composition retains a larger advantage.
 
 ---
 
-## 8. How evaluation works (for team questions)
+## 6. Phase 1 — Multidomain Pfam-component retrieval
 
-### Three independent knobs
+**Design (after label fix):** score `multi_distinct` proteins with ≥2 distinct HMMER Pfam accessions. Primary metric = Pfam **component recall@10**; paired win metric = **full component hit@10**.
 
-1. **Split** — who can appear as atlas neighbors  
-   - `random`: mixed train/test  
-   - `leave_genus`: query genus **absent** from atlas (harder generalization)
+| View | component_recall@10 | full_component_hit@10 |
+|------|--------------------:|----------------------:|
+| **BC3_aa** | **0.2868** | **0.2375** |
+| F7 | 0.0551 | 0.0338 |
+| F7_slide_max | 0.0546 | 0.0336 |
+| F7_tertile | 0.0526 | 0.0327 |
 
-2. **Label** — what makes a neighbor "correct"  
-   - **`broad`**: same coarse functional category (**annotation target**)  
-   - `genus`: same taxonomy (**QA only**)
+Paired F7 − BC3_aa on full hit: **−0.2037**, 95% CI **[−0.2188, −0.1888]**, p ≈ 0 (n = 3,368).
 
-3. **Identity** — atlas CDS removed **before** kNN (MMseqs2 aa clusters)  
-   - `medium`: drop same **cluster_90** (≥90% aa identity)  
-   - `hard`: drop **cluster_70**  
-   - `very_hard`: drop **cluster_50**
+![Multidomain recall](figures/fig8_multidomain_component_recall.png)
 
-### retrieval@10
+*Figure. Composition recovers a much larger share of query Pfam domains from top-10 neighbors than any MoE pooling view.*
 
-For each query: retrieve top-10 atlas neighbors (after exclusions). **Hit = 1** if **any** of the 10 shares the query label. Score = fraction of queries with a hit.
+**Interpretation:** The “multi-domain localization” product bet also fails under pre-registered paired testing. Tertile and slide_max do not help on this regime either.
 
 ---
 
-## 9. Conclusions and next steps
+## 7. Annotator and pipeline status
+
+| Deliverable | Status |
+|-------------|--------|
+| Pooling views `F7_max` / `meanmax` / `tertile` / `slide_max` | Extracted and evaluated |
+| Annotator v2 (`query_moe_v2_F7.tsv`) | Produced |
+| HMMER `domain_architecture.tsv` + `family_labels_hmmer.tsv` | Complete (~11.5 h wall) |
+| Family retrieval diagnostics | Complete (negative) |
+| Multidomain summary | Complete (negative) |
+| Phase 1 validation report | Complete |
+
+---
+
+## 8. Weaknesses and limitations (say upfront)
+
+1. **Composition is a strong confounder on this label set.** Broad categories and many Pfam neighborhoods correlate with amino-acid usage; BC3_aa is nearly purpose-built for that geometry.
+2. **Routing may be the wrong inductive bias for functional homology.** Expert-choice fingerprints summarize how GenomeOcean processes DNA, not chemistry or domain identity directly.
+3. **Pooling was not the main failure mode.** Gains under +1 pp vs mean F7 cannot explain a 9–21 pp deficit.
+4. **Family and multidomain absolute rates are low for everyone.** That is expected for exact Pfam matching under hard cross-genus controls; the *relative* MoE gap still widens.
+5. **Panel scope is still 20 genomes.** Negatives are well-supported *here*; they do not prove impossibility on other taxa or tasks—but they block scaling under the preregistration.
+6. **GFF Pfam was unusable**; HMMER became the family/MD ground truth. That is scientifically finer, but computationally heavy (~11 h).
+7. **Broad-rule Pfam dictionaries are sparse** (~20 accessions). Multidomain therefore uses Pfam components, not multi-broad composites—documented in the preregistration amendment.
+8. **F6/F8 hidden states and representation repair were out of Phase 1 scope** by design (leakage / new training).
+
+---
+
+## 9. Conclusions
 
 | Finding | Implication |
 |---------|-------------|
-| F7 best MoE view (+0.0005 vs F2) | Ship F7 as prototype MoE view; gain from F3–F5 is negligible at whole-CDS scale |
-| BC3_aa leads by ~9–11 pp everywhere | Honest negative result for whole-CDS routing vs composition on this 20-genome panel |
-| F7 +1.3 pp over F2 on leave_genus/hard | Small cross-genus signal in extended views; not enough to beat BC3_aa |
-| Hybrid F7+BC3_aa inconclusive | Aggregate +0.26 pp but paired CI crosses zero — defer hybrid annotator |
-| Pipeline end-to-end works | Recovery from Jul 4 save bug succeeded; annotator delivered |
-
-**Phase 1 next (pre-registered):**
-
-1. **Pooling ablations** — max / mean+max / tertile / sliding-window (one GPU re-extract)
-2. **GFF Pfam family labels** → `--label-field family` retrieval eval
-3. **MoE annotator v2** — broad + family output, calibration, abstain (F10 confidence)
-4. **HMMER Pfam confirmatory holdout** — independent family ground truth
-5. **Scale genomes** — only after MoE beats BC3_aa on leave_genus|hard with paired CI support
+| Best pooling still loses ~8 pp on broad | Aggregation tweaks do not unlock MoE over composition |
+| Family retrieval loses ~21 pp | Finer labels do not reverse the comparison |
+| Multidomain loses ~20 pp | Localization product claim not supported |
+| Pipeline is trustworthy | Failures are scientific, not “engineering incompleteness” |
+| Go / no-go | **Stay on 20 genomes** |
 
 ---
 
-## 10. Known limitations (say upfront)
+## 10. Proposed next steps (pick one primary bet)
 
-- **20 genomes** — limited taxonomic breadth; 18 bacteria + 2 archaea  
-- **Whole-CDS aggregation** — may blur multi-domain genes; F9 not built  
-- **Broad labels** — coarse functional categories  
-- **Composition baseline is strong** on this benchmark — not a failure of engineering, but of the hypothesis at this feature scale  
+Recommended order for team discussion:
+
+1. **Write / share this closeout** as the Phase 1 record (HTML + PPTX).
+2. **Do not** run P0-B genome expansion or further pooling-primary campaigns.
+3. Choose **one** follow-up:
+   - **A. Product reframing** — MoE as coding / OOD / abstain channel; composition (or traditional tools) for labels. Lowest cost; matches evidence.
+   - **B. Regime where composition is weak** — short fragments, remote homology, or hypothetical-but-evidenced niches with head-to-head vs HMMER (Final Plan T-regimes). Medium cost; reuses pipeline.
+   - **C. One hidden-state probe (F6/F8)** — only with leakage audit and a pre-registered win criterion. Medium–high cost; last “same frozen MoE” shot.
+   - **D. Representation repair / MoE training** — Final Plan “fail → revise.” New project scope; not a Phase 1 patch.
+
+**Recommendation:** Close Phase 1 as a valid negative, then choose **A or B** unless stakeholders explicitly fund a controlled F6/F8 test (**C**).
 
 ---
 
-## 11. Regenerate report / figures
+## 11. Regenerate this report
 
 ```bash
 cd /path/to/genomeocean-moe-j
@@ -214,10 +210,10 @@ python phase0/reports/build_team_report.py
 
 | Output | Use |
 |--------|-----|
-| `phase0/reports/team_status_report.html` | Browser / email — figures embedded; Print → PDF |
-| `phase0/reports/team_status_report.pptx` | PowerPoint / Google Slides |
+| `phase0/reports/team_status_report.html` | Browser / email — figures embedded; Print → Save as PDF |
+| `phase0/reports/team_status_report.pptx` | PowerPoint / Google slides |
 | `phase0/reports/figures/*.png` | Individual charts |
 
 ---
 
-*Final results from LRC jobs 23747202–23747205, Jul 6 2026.*
+*Phase 0 jobs 23747202–23747205 (Jul 6). Phase 1 pooling / family / multidomain / validation through LRC jobs 23835430–23952110 (Jul 10–13). Code tip `b7d89e2`.*

@@ -15,12 +15,12 @@ html {
 
 body {
   font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  line-height: 1.55;
+  line-height: 1.6;
   color: var(--text);
   background: var(--bg);
   max-width: 920px;
   margin: 0 auto;
-  padding: 2rem 2.5rem 3rem;
+  padding: 2rem 2.5rem 3.5rem;
 }
 
 header.report-header {
@@ -43,26 +43,26 @@ header.report-header .meta {
 
 h1, h2, h3 {
   color: var(--accent);
-  margin-top: 2rem;
-  margin-bottom: 0.75rem;
+  margin-top: 2.25rem;
+  margin-bottom: 0.85rem;
 }
 
-h1 { font-size: 1.75rem; border-bottom: 2px solid var(--border); padding-bottom: 0.3rem; }
-h2 { font-size: 1.35rem; border-bottom: 1px solid var(--border); padding-bottom: 0.2rem; }
+h1 { font-size: 1.75rem; border-bottom: 2px solid var(--border); padding-bottom: 0.35rem; }
+h2 { font-size: 1.35rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
 h3 { font-size: 1.1rem; }
 
-p { margin: 0.6rem 0; }
+p { margin: 0.75rem 0; }
 
 table {
   border-collapse: collapse;
   width: 100%;
-  margin: 1rem 0 1.25rem;
+  margin: 1.15rem 0 1.5rem;
   font-size: 0.92rem;
 }
 
 th, td {
   border: 1px solid var(--border);
-  padding: 0.45rem 0.65rem;
+  padding: 0.5rem 0.7rem;
   text-align: left;
 }
 
@@ -84,10 +84,18 @@ img {
   display: block;
   max-width: 100%;
   height: auto;
-  margin: 1rem auto 1.25rem;
+  margin: 1.35rem auto 0.4rem;
   border: 1px solid var(--border);
   border-radius: 4px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+/* Figure captions (italic lines after images) */
+p:has(> em:only-child) {
+  margin-top: 0.2rem;
+  margin-bottom: 1.6rem;
+  color: var(--muted);
+  font-size: 0.94rem;
 }
 
 code {
@@ -102,23 +110,24 @@ pre {
   background: #f0f3f4;
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 0.75rem 1rem;
+  padding: 0.85rem 1.1rem;
   overflow-x: auto;
   font-size: 0.85rem;
+  margin: 1rem 0 1.4rem;
 }
 
 hr {
   border: none;
   border-top: 1px solid var(--border);
-  margin: 2rem 0;
+  margin: 2.2rem 0;
 }
 
 ul, ol {
-  margin: 0.5rem 0 1rem;
+  margin: 0.6rem 0 1.15rem;
   padding-left: 1.5rem;
 }
 
-li { margin: 0.25rem 0; }
+li { margin: 0.35rem 0; }
 
 blockquote, em.note {
   color: var(--muted);
@@ -130,7 +139,7 @@ blockquote, em.note {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 1rem 1.25rem;
-  margin: 1.5rem 0 2rem;
+  margin: 1.5rem 0 2.25rem;
 }
 
 #TOC ul { list-style: none; padding-left: 0; }
