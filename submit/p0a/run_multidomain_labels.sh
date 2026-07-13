@@ -28,10 +28,35 @@ source "${REPO_DIR}/phase0/p0a/env.sh"
 
 TIER="${TIER:-gff}"
 
+if [ "${TIER}" = "hmmer" ]; then
+    ARCH="${REPO_DIR}/phase0/labels/domain_architecture.tsv"
+    if [ ! -f "${ARCH}" ]; then
+        echo "ERROR: missing ${ARCH} — run run_traditional_labels.sh first" >&2
+        exit 1
+    fi
+fi
+
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/04b_assign_multidomain_labels.py" \
     --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
     --tier "${TIER}" \
     --output "${REPO_DIR}/phase0/labels/multidomain_labels.tsv" \
     --coverage-report "${REPO_DIR}/phase0/reports/multidomain_label_coverage.md"
+
+# Fail fast: Pfam-based eligibility must yield a usable query pool.
+N_ELIG=$("${PYTHON}" -c "
+import csv
+n=0
+with open('phase0/labels/multidomain_labels.tsv') as f:
+    for r in csv.DictReader(f, delimiter='\t'):
+        if r.get('evaluation_eligible')=='True':
+            n+=1
+print(n)
+")
+if [ "${N_ELIG}" -lt 100 ]; then
+    echo "ERROR: only ${N_ELIG} eval-eligible multidomain CDS (need >=100)" >&2
+    echo "  Check architecture_class=multi_distinct and >=2 distinct Pfams" >&2
+    exit 1
+fi
+echo "multidomain eval-eligible: ${N_ELIG}"
 
 echo "Done tier=${TIER}."

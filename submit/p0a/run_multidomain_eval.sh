@@ -34,6 +34,21 @@ if [ ! -f "${REPO_DIR}/phase0/labels/multidomain_labels.tsv" ]; then
     echo "ERROR: run run_multidomain_labels.sh (TIER=hmmer) first" >&2
     exit 1
 fi
+N_ELIG=$("${PYTHON}" -c "
+import csv
+n=0
+with open('${REPO_DIR}/phase0/labels/multidomain_labels.tsv') as f:
+    for r in csv.DictReader(f, delimiter='\t'):
+        if r.get('evaluation_eligible')=='True':
+            n+=1
+print(n)
+")
+if [ "${N_ELIG}" -lt 100 ]; then
+    echo "ERROR: multidomain_labels.tsv has only ${N_ELIG} eval-eligible rows" >&2
+    echo "  Re-run TIER=hmmer run_multidomain_labels.sh after pulling latest code" >&2
+    exit 1
+fi
+echo "preflight: ${N_ELIG} eval-eligible multidomain CDS"
 ATLAS="${REPO_DIR}/phase0/atlas/atlas_A1_leave_genus_members.tsv"
 if [ ! -f "${ATLAS}" ]; then
     echo "ERROR: missing ${ATLAS}" >&2

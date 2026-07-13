@@ -85,8 +85,8 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Project alignment",
         "",
-        "Tests whether MoE routing retrieval recovers **multiple broad functional "
-        "components** on proteins with HMMER-confirmed distinct domain architecture — "
+        "Tests whether MoE routing retrieval recovers **multiple Pfam domains** "
+        "on proteins with HMMER-confirmed distinct domain architecture — "
         "the differentiation needed for a retrieval-based annotator that flags "
         "multi-domain genes.",
         "",
