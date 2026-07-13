@@ -360,8 +360,10 @@ def fig_progress_board() -> Path:
     bars = ax.barh(y, deltas, color=colors, edgecolor="white", height=0.62)
     ax.set_yticks(y)
     ax.set_yticklabels(names, fontsize=FONT["tick"])
-    ax.set_xlabel("Paired Δ vs BC3_aa (percentage points)\nNegative = MoE loses to composition",
-                  fontsize=FONT["axis"])
+    ax.set_xlabel(
+        "Paired Δ vs BC3_aa (pp); negative = MoE loses",
+        fontsize=FONT["axis"],
+    )
     ax.set_xlim(-28, 2)
     ax.axvline(0, color="#222", lw=1.0)
     ax.set_title("Progression vs last Monday (Phase 0 → Phase 1)",
