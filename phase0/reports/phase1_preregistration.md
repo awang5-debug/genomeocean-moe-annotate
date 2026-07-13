@@ -137,9 +137,13 @@ their functional components from atlas neighbors?
 **Composite label format:** sorted broad components joined with `+`
 (e.g. `central-metabolism-enzyme-like+transporter-like`).
 
-**Eval-eligible queries:** `architecture_class=multi_distinct`, ≥2 distinct broad
-components, `label_source=hmmer`, metadata `eligible=True`, query split under
-`leave_genus`.
+**Eval-eligible queries:** `architecture_class=multi_distinct`, ≥2 **distinct
+Pfam accessions** (version-stripped), `label_source=hmmer`, metadata
+`eligible=True`, query split under `leave_genus`.
+
+Note (2026-07-13): ≥2 broad components was abandoned — `broad_label_rules.yaml`
+lists only ~20 Pfams, so nearly all multi_distinct proteins had 0 broad
+components. Primary metric uses Pfam components instead.
 
 **Atlas requirement:** HMMER architecture on **eligible** CDS (atlas + query) via
 `02_traditional_labels.py --architecture-scope eligible`.
@@ -148,9 +152,9 @@ components, `label_source=hmmer`, metadata `eligible=True`, query split under
 
 | Metric | Definition | Role |
 |--------|------------|------|
-| `component_recall@10` | Mean \|query components ∩ union(top-10 neighbor components)\| / \|query components\| | **Primary** |
+| `component_recall@10` | Mean \|query Pfams ∩ union(top-10 neighbor Pfams)\| / \|query Pfams\| | **Primary** |
 | `full_component_hit@10` | Fraction with recall = 1.0 | Paired binary vs BC3_aa |
-| `composite_hit@10` | Exact composite label in top-10 | Exploratory (sparse) |
+| `composite_hit@10` | Exact broad composite in top-10 | Exploratory (sparse; often empty) |
 
 **Win criterion (secondary):** best MoE view (incl. pooling variants) beats BC3_aa
 on `full_component_hit@10` with paired bootstrap CI lower > 0 and sign p < 0.05.

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Multi-domain retrieval evaluation (G-PART-07 / product differentiation).
 
-Scores query CDS with HMMER-confirmed ``multi_distinct`` architecture and ≥2 broad
-components against the atlas. Primary metric: **component recall@k** — fraction
-of true broad components recovered in the union of top-k neighbor labels.
+Scores query CDS with HMMER-confirmed ``multi_distinct`` architecture and ≥2
+distinct Pfam accessions against the atlas. Primary metric: **Pfam component
+recall@k** — fraction of true Pfam components recovered in the union of top-k
+neighbor architectures.
 
-Secondary: full component hit@k (recall=1), composite exact match@k.
+Secondary: full component hit@k (recall=1), broad composite exact match@k.
 
 Requires numpy. Compare MoE views vs BC3_aa on ``leave_genus|hard``.
 """
@@ -75,7 +76,10 @@ def eval_multidomain_query(
     k: int,
 ) -> dict[str, float | int | str]:
     ret = _load_retrieval_module()
-    q_components = parse_component_labels(query_rec.get("component_broad_labels", ""))
+    # Primary components = distinct Pfam accessions (broad YAML is too sparse).
+    q_components = parse_component_labels(query_rec.get("component_pfam", ""))
+    if not q_components:
+        q_components = parse_component_labels(query_rec.get("component_broad_labels", ""))
     q_composite = query_rec.get("composite_broad_label", "")
 
     idx, n_used = ret.topk_neighbor_indices(sim, excluded, k)
@@ -84,7 +88,10 @@ def eval_multidomain_query(
     n_md_neighbors = 0
     for j in idx:
         rec = atlas_label_rows[j]
-        neighbor_components |= parse_component_labels(rec.get("component_broad_labels", ""))
+        n_comps = parse_component_labels(rec.get("component_pfam", ""))
+        if not n_comps:
+            n_comps = parse_component_labels(rec.get("component_broad_labels", ""))
+        neighbor_components |= n_comps
         comp = rec.get("composite_broad_label", "")
         if comp:
             neighbor_composites.add(comp)
@@ -171,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             if rec.get("is_multidomain") != "True":
                 continue
-            if len(parse_component_labels(rec.get("component_broad_labels", ""))) < 2:
+            if len(parse_component_labels(rec.get("component_pfam", ""))) < 2:
                 continue
         query_idx.append(i)
 

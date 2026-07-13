@@ -51,10 +51,19 @@ MULTIDOMAIN_LABEL_COLUMNS = (
 )
 
 
+def strip_pfam_version(acc: str) -> str:
+    """Normalize ``PF00005.28`` → ``PF00005``."""
+    if acc.startswith("PF") and "." in acc:
+        base, _, rest = acc.partition(".")
+        if rest[:1].isdigit():
+            return base
+    return acc
+
+
 def parse_pfam_ids(raw: str) -> list[str]:
     if not raw:
         return []
-    return [p.strip() for p in raw.split("|") if p.strip()]
+    return [strip_pfam_version(p.strip()) for p in raw.split("|") if p.strip()]
 
 
 def parse_domtblout(path) -> dict[str, list[DomainHit]]:
@@ -70,7 +79,7 @@ def parse_domtblout(path) -> dict[str, list[DomainHit]]:
             if len(parts) < 22:
                 continue
             qid = parts[3]
-            pfam = parts[1]
+            pfam = strip_pfam_version(parts[1])
             try:
                 evalue = float(parts[11])
                 bitscore = float(parts[12])
@@ -173,7 +182,7 @@ def architecture_row_from_domains(
 ) -> dict[str, str]:
     resolved = resolve_overlaps(domains)
     n, is_md, arch_class = classify_architecture(resolved, has_coordinates=True)
-    pfams = [d.pfam for d in resolved]
+    pfams = [strip_pfam_version(d.pfam) for d in resolved]
     return {
         "cds_id": cds_id,
         "n_domains": str(n),
@@ -221,23 +230,28 @@ def assign_multidomain_label(
     ruleset: RuleSet,
     metadata_eligible: bool,
 ) -> dict[str, str]:
-    components = broad_components_for_pfams(pfams, ruleset)
+    # Version-strip + uniquify while preserving domain order for architecture string.
+    norm_pfams = [strip_pfam_version(p) for p in pfams if p]
+    distinct_pfams = sorted(set(norm_pfams))
+    components = broad_components_for_pfams(norm_pfams, ruleset)
     composite = composite_broad_label(components)
+    # Broad YAML has only ~20 Pfams — ≥2 broad components is almost never met.
+    # Primary MD eligibility: ≥2 distinct Pfam accessions (product claim).
     eval_eligible = (
         metadata_eligible
         and is_multidomain
         and architecture_class == "multi_distinct"
-        and len(components) >= 2
+        and len(distinct_pfams) >= 2
     )
     return {
         "cds_id": cds_id,
         "is_multidomain": "True" if is_multidomain else "False",
         "n_domains": str(n_domains),
         "architecture_class": architecture_class,
-        "architecture_pfam_acc": "|".join(pfams),
+        "architecture_pfam_acc": "|".join(norm_pfams),
         "component_broad_labels": "|".join(components),
         "composite_broad_label": composite,
-        "component_pfam": "|".join(pfams),
+        "component_pfam": "|".join(distinct_pfams),
         "label_source": label_source,
         "evaluation_eligible": "True" if eval_eligible else "False",
     }

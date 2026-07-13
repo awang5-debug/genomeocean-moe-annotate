@@ -59,7 +59,8 @@ def test_component_recall() -> None:
 
 def test_assign_multidomain_label_hmmer_multi_distinct() -> None:
     ruleset = load_rules(RULES)
-    pfams = ["PF00005", "PF00196"]
+    # Arbitrary distinct Pfams — eligibility no longer requires broad hits.
+    pfams = ["PF02878", "PF02880"]
     rec = assign_multidomain_label(
         "cds1",
         pfams,
@@ -70,14 +71,12 @@ def test_assign_multidomain_label_hmmer_multi_distinct() -> None:
         ruleset=ruleset,
         metadata_eligible=True,
     )
-    components = parse_component_labels(rec["component_broad_labels"])
-    assert len(components) >= 2
+    assert parse_component_labels(rec["component_pfam"]) == {"PF02878", "PF02880"}
     assert rec["evaluation_eligible"] == "True"
-    assert "+" in rec["composite_broad_label"]
 
 
 def test_assign_multidomain_versioned_pfam_accessions() -> None:
-    """HMMER domtblout uses PF00005.28; rules list PF00005 — must still match."""
+    """HMMER may emit PF00005.28 — strip versions for components + eligibility."""
     ruleset = load_rules(RULES)
     rec = assign_multidomain_label(
         "cds_ver",
@@ -89,8 +88,10 @@ def test_assign_multidomain_versioned_pfam_accessions() -> None:
         ruleset=ruleset,
         metadata_eligible=True,
     )
-    assert len(parse_component_labels(rec["component_broad_labels"])) >= 2
+    assert parse_component_labels(rec["component_pfam"]) == {"PF00005", "PF00196"}
     assert rec["evaluation_eligible"] == "True"
+    # Rules still map known Pfams to broad when present.
+    assert len(parse_component_labels(rec["component_broad_labels"])) >= 2
 
 
 def test_assign_multidomain_gff_unresolved_not_eval_eligible() -> None:

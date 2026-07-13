@@ -97,7 +97,7 @@ def write_coverage_report(
         "",
         f"- Total CDS: **{len(records)}**",
         f"- Multi-domain (`is_multidomain`): **{sum(1 for r in records if r['is_multidomain'] == 'True')}**",
-        f"- Eval-eligible (`multi_distinct` + ≥2 broad components): "
+        f"- Eval-eligible (`multi_distinct` + ≥2 distinct Pfams): "
         f"**{sum(1 for r in records if r['evaluation_eligible'] == 'True')}**",
         "",
         "### By random split (multidomain)",
@@ -129,8 +129,9 @@ def write_coverage_report(
         "",
         "## Eval design notes",
         "",
-        "- **Primary multidomain endpoint:** component recall@10 on `multi_distinct` "
-        "queries with ≥2 broad components (HMMER tier-2 confirmatory).",
+        "- **Primary multidomain endpoint:** Pfam component recall@10 on "
+        "`multi_distinct` queries with ≥2 distinct Pfam accessions "
+        "(HMMER tier-2). Broad YAML is too sparse for ≥2 broad components.",
         "- **GFF tier-1:** development only; architecture coordinates absent → "
         "`architecture_class=unresolved` → not eval-eligible.",
         "- Atlas must include HMMER architecture for same-label neighbor retrieval.",
