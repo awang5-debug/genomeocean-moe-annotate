@@ -76,6 +76,23 @@ def test_assign_multidomain_label_hmmer_multi_distinct() -> None:
     assert "+" in rec["composite_broad_label"]
 
 
+def test_assign_multidomain_versioned_pfam_accessions() -> None:
+    """HMMER domtblout uses PF00005.28; rules list PF00005 — must still match."""
+    ruleset = load_rules(RULES)
+    rec = assign_multidomain_label(
+        "cds_ver",
+        ["PF00005.28", "PF00196.22"],
+        architecture_class="multi_distinct",
+        is_multidomain=True,
+        n_domains=2,
+        label_source="hmmer",
+        ruleset=ruleset,
+        metadata_eligible=True,
+    )
+    assert len(parse_component_labels(rec["component_broad_labels"])) >= 2
+    assert rec["evaluation_eligible"] == "True"
+
+
 def test_assign_multidomain_gff_unresolved_not_eval_eligible() -> None:
     ruleset = load_rules(RULES)
     rec = assign_multidomain_label(
