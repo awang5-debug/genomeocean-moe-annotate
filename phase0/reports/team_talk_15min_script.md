@@ -7,11 +7,25 @@
 
 ## Slide 1 — Title
 
-Hey everyone — thanks for the time. I’m going to give a quick update on the MoE retrieval annotator work, about fifteen minutes, and I’m going to skip most of the background because you already know the setup. Same twenty-genome panel, same honest evaluation controls. What I want to walk through is what we asked scientifically, what the plots actually show, and then what I’m asking the team to decide next. Feel free to jump in anytime.
+Hey everyone — thanks for the time. I’m going to give a quick update on the MoE retrieval annotator work, about fifteen minutes. Same twenty-genome panel, same honest evaluation controls. I’ll start with one minute of “why this method,” including how it connects to Junho’s clustering results, then go through the research questions and the plots, and finish with interpretation and an ask. Feel free to jump in anytime.
 
 ---
 
-## Slide 2 — Research questions
+## Slide 2 — Why retrieval annotation? (background)
+
+Before the scores, why are we doing retrieval-based annotation at all, and how does that sit next to Junho’s work?
+
+Junho’s thread — left side of the figure — asks whether MoE **routing fingerprints** carry biology. He takes per-gene routing features, reduces them, runs UMAP and Leiden, and looks for clusters that line up with function-related structure. The hopeful reading is: genes that the model routes similarly tend to sit near each other, and those neighborhoods look biologically non-random.
+
+This project takes that same geometric intuition and turns it into a **product-style annotator**. Right side of the figure: we build a labeled **atlas** of CDS in feature space — MoE routing views, or composition as a control — then for a new unlabeled query we find its nearest atlas neighbors and **transfer labels by vote**. If neighbors share a broad category or a Pfam family, we propose that label for the query. That’s retrieval-based annotation: no new classifier training step, just “who are you close to, and what are they labeled?”
+
+Why that is attractive: it is label-efficient, it reuses whatever representation we already extract from GenomeOcean MoE, it gives an abstain path when neighborhoods are mixed, and it is the natural productization of “neighbors in embedding space share function.” If Junho’s clustering signal is real for annotation, nearest-neighbor transfer should work. If it fails against a strong composition control under honest splits, that tells us the clustering intuition does not automatically buy a functional annotator — which is exactly what the later slides test.
+
+You’ll also see an animated GIF of the same idea in the repo if you want it for slides elsewhere — query star, grow top-k red rings, then vote. The static two-panel figure is what I’m showing here.
+
+---
+
+## Slide 3 — Research questions
 
 So here’s the arc in five questions.
 
@@ -29,7 +43,7 @@ That’s the whole scientific through-line.
 
 ---
 
-## Slide 3 — Win rule
+## Slide 4 — Win rule
 
 Before the figures, I need thirty seconds on how we decide a win, because I’ll keep saying things like “delta of minus nine points.”
 
@@ -45,7 +59,7 @@ And just to say it clearly: BC3 is a twenty-dimensional amino-acid composition v
 
 ---
 
-## Slide 4 — RQ1 figure
+## Slide 5 — RQ1 figure
 
 Okay, Phase 0 baseline — this is where we were after the first closeout.
 
@@ -57,7 +71,7 @@ So research question one is a no. MoE routing does not beat composition on this 
 
 ---
 
-## Slide 5 — RQ2 figure
+## Slide 6 — RQ2 figure
 
 Next we asked whether mean pooling was the problem.
 
@@ -69,7 +83,7 @@ So pooling is real, but tiny. It does not clear the control. Research question t
 
 ---
 
-## Slide 6 — Family and multidomain overview
+## Slide 7 — Family and multidomain overview
 
 Now we go finer.
 
@@ -81,7 +95,7 @@ So going to finer labels does not favor MoE. If anything the gap gets worse. Tha
 
 ---
 
-## Slide 7 — RQ4 figure
+## Slide 8 — RQ4 figure
 
 This is the multidomain detail slide, and I want to linger on the metrics because they’re easy to mix up.
 
@@ -97,7 +111,7 @@ What you see is composition recovering a meaningful share — recall near point 
 
 ---
 
-## Slide 8 — All endpoints
+## Slide 9 — All endpoints
 
 One board for the whole Phase 0 to Phase 1 progression.
 
@@ -107,7 +121,7 @@ Broad moved a little with pooling, from about minus nine point two to minus eigh
 
 ---
 
-## Slide 9 — RQ5 figure
+## Slide 10 — RQ5 figure
 
 After that negative, we asked whether there was still a composition-weak niche — Phase 1B.
 
@@ -119,7 +133,7 @@ The footer is today’s hygiene QC. About twenty-two percent of the remote-famil
 
 ---
 
-## Slide 10 — Why MoE loses, and what that means
+## Slide 11 — Why MoE loses, and what that means
 
 So let me say the interpretation out loud, because “MoE loses to BC3” can sound like “throw the model away,” and that is not what I think the data say.
 
@@ -137,7 +151,7 @@ Does that mean MoE is useless? No. It means this particular use — MoE features
 
 ---
 
-## Slide 11 — Weaknesses and what would make this more robust
+## Slide 12 — Weaknesses and what would make this more robust
 
 I also want to be honest about where this project is still soft, and what would make the negative harder to dismiss — or, if we keep going, what would make a future positive more trustworthy.
 
@@ -149,7 +163,7 @@ Those are the knobs. None of them reopen “just pool better” as the main plan
 
 ---
 
-## Slide 12 — Ask
+## Slide 13 — Ask
 
 So here is the ask.
 

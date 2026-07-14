@@ -85,6 +85,7 @@ def build() -> Path:
     if not TEMPLATE.is_file():
         raise FileNotFoundError(TEMPLATE)
     missing = [
+        "talk_fig_background_retrieval.png",
         "talk_fig_rq1_phase0.png",
         "talk_fig_rq2_pooling.png",
         "talk_fig_rq3_family_md.png",
@@ -109,7 +110,22 @@ def build() -> Path:
     _set_ph_text(s, 0, "MoE routing vs AA composition")
     _set_ph_text(s, 1, "Anthony Wang  ·  Phase 0 → Phase 1  ·  ~15 min")
 
-    # 2. Research questions — sparse
+    # 2. Background — why retrieval + link to Junho (figure slide)
+    s = prs.slides.add_slide(L_CUSTOM)
+    _set_ph_text(s, 0, "Why retrieval annotation?")
+    for shape in s.placeholders:
+        if shape.placeholder_format.idx == 1:
+            shape.text_frame.clear()
+            shape.width = Inches(0.1)
+            shape.height = Inches(0.1)
+            shape.left = Inches(9.5)
+            shape.top = Inches(5.0)
+    _add_picture_fit(
+        s, FIG / "talk_fig_background_retrieval.png",
+        left=0.25, top=0.68, max_w=9.4, max_h=4.35,
+    )
+
+    # 3. Research questions — sparse
     s = prs.slides.add_slide(L_BODY)
     _set_ph_text(s, 0, "Research questions")
     _set_ph_text(s, 1, "What we asked")

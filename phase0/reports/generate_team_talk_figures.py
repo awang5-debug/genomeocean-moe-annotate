@@ -328,8 +328,80 @@ def fig_rq5_composition_weak() -> Path:
     return _save(fig, "talk_fig_rq5_composition_weak.png")
 
 
+def fig_background_retrieval() -> Path:
+    """Junho clustering intuition → labeled atlas + kNN annotation."""
+    rng = np.random.default_rng(7)
+    centers = np.array([[0.2, 0.25], [0.75, 0.3], [0.5, 0.75]])
+    colors = [C_MOE, C_MOE_BEST, "#8e44ad"]
+    labels = ["function A", "function B", "function C"]
+    pts, cols = [], []
+    for c, col in zip(centers, colors):
+        cloud = c + 0.07 * rng.standard_normal((28, 2))
+        pts.append(cloud)
+        cols.extend([col] * 28)
+    atlas = np.vstack(pts)
+    query = np.array([0.42, 0.38])
+    nn = np.argsort(np.linalg.norm(atlas - query, axis=1))[:8]
+
+    def _panel(ax, *, highlight: bool, title: str, caption: str) -> None:
+        ax.set_xlim(-0.05, 1.05)
+        ax.set_ylim(-0.05, 1.05)
+        ax.set_aspect("equal")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        for p, c in zip(atlas, cols):
+            ax.scatter(*p, s=36, c=c, alpha=0.55, edgecolors="none", zorder=2)
+        for col, lab in zip(colors, labels):
+            ax.scatter([], [], c=col, s=50, label=f"Atlas · {lab}")
+        ax.scatter(*query, s=140, c=C_ACCENT, marker="*", zorder=5,
+                   label="Query (unlabeled)")
+        if highlight:
+            for j in nn:
+                ax.plot([query[0], atlas[j, 0]], [query[1], atlas[j, 1]],
+                        color=C_ACCENT, alpha=0.35, lw=1.2, zorder=3)
+                ax.scatter(*atlas[j], s=70, facecolors="none", edgecolors=C_ACCENT,
+                           linewidths=1.6, zorder=4)
+            ax.text(
+                0.02, 0.98,
+                "Top-k atlas neighbors\nvote → predicted label",
+                transform=ax.transAxes, ha="left", va="top", fontsize=10,
+                color="#1a1a2e",
+                bbox=dict(boxstyle="round,pad=0.35", facecolor="#fdf2f0",
+                          edgecolor=C_ACCENT, alpha=0.95),
+            )
+        ax.set_title(title, fontsize=11, fontweight="bold", pad=8)
+        ax.legend(loc="lower right", fontsize=8, framealpha=0.95, markerscale=0.9)
+        ax.text(0.5, -0.02, caption, transform=ax.transAxes, ha="center",
+                va="top", fontsize=9, color="#555")
+
+    fig, axes = plt.subplots(1, 2, figsize=(10.6, 4.6))
+    fig.subplots_adjust(wspace=0.08, top=0.80, bottom=0.12, left=0.03, right=0.98)
+    fig.suptitle(
+        "From clustering signal → retrieval-based annotation\n"
+        "Shared idea: nearby points in MoE feature space share biology",
+        fontsize=13, fontweight="bold", y=0.98, linespacing=1.35,
+    )
+    _panel(
+        axes[0], highlight=False,
+        title="Junho: routing fingerprints → UMAP / Leiden",
+        caption="Does MoE routing geometry form function-related clusters?",
+    )
+    _panel(
+        axes[1], highlight=True,
+        title="This work: labeled atlas + knN → annotate query",
+        caption="If neighbors share labels, transfer those labels to a new CDS.",
+    )
+    # fix typo knN -> kNN
+    axes[1].set_title("This work: labeled atlas + kNN → annotate query",
+                      fontsize=11, fontweight="bold", pad=8)
+    return _save(fig, "talk_fig_background_retrieval.png")
+
+
 def main() -> None:
     for fn in (
+        fig_background_retrieval,
         fig_rq1_phase0,
         fig_rq2_pooling,
         fig_rq3_family_md,
