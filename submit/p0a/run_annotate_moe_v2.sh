@@ -42,10 +42,21 @@ if [ ! -f "${ATLAS_MEMBERS}" ]; then
     exit 1
 fi
 
-echo ">>> family labels (GFF Pfam tier-1; no metadata patch — avoids race with fam job)"
-"${PYTHON}" "${REPO_DIR}/phase0/p0a/04_assign_family_labels.py" \
-    --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
-    --no-patch-metadata
+echo ">>> family labels (prefer HMMER; GFF Pfam is empty on this panel)"
+HMMER_LABELS="${REPO_DIR}/phase0/labels/family_labels_hmmer.tsv"
+GFF_LABELS="${REPO_DIR}/phase0/labels/family_labels.tsv"
+FAMILY_LABELS="${FAMILY_LABELS:-}"
+if [ -z "${FAMILY_LABELS}" ]; then
+    if [ -f "${HMMER_LABELS}" ]; then
+        FAMILY_LABELS="${HMMER_LABELS}"
+    else
+        FAMILY_LABELS="${GFF_LABELS}"
+        "${PYTHON}" "${REPO_DIR}/phase0/p0a/04_assign_family_labels.py" \
+            --metadata "${REPO_DIR}/phase0/cds/cds_metadata.tsv" \
+            --no-patch-metadata
+    fi
+fi
+echo "family labels: ${FAMILY_LABELS}"
 
 if [ ! -f "${REPO_DIR}/phase0/features/F10.npy" ]; then
     echo ">>> F10 from F1/F3"
@@ -63,6 +74,7 @@ echo ">>> calibration-split annotator (fit thresholds)"
     --split-policy random \
     --query-split calibration \
     --identity medium \
+    --family-labels "${FAMILY_LABELS}" \
     --output "${CAL_OUT}"
 
 echo ">>> calibrate"
@@ -78,6 +90,7 @@ echo ">>> query-split annotator v2"
     --split-policy "${SPLIT}" \
     --query-split "${QUERY_SPLIT}" \
     --identity "${IDENTITY}" \
+    --family-labels "${FAMILY_LABELS}" \
     --output "${OUT}"
 
 echo "Done: ${OUT}"

@@ -46,14 +46,20 @@ def choose_threshold(
     *,
     target_precision: float,
     target_coverage: float,
-) -> tuple[float, float, float]:
-    """Grid-search purity threshold maximizing coverage at target precision."""
+) -> tuple[float | None, float, float, str]:
+    """Grid-search purity threshold maximizing coverage at target precision.
+
+    Returns (threshold_or_None, precision, coverage, fit_status).
+    ``fit_status`` is ``ok`` only if some threshold meets target_precision
+    **and** the best such operating point has coverage ≥ target_coverage.
+    """
     if not purities:
-        return 0.72, float("nan"), float("nan")
+        return None, float("nan"), float("nan"), "failed_no_data"
     pairs = sorted(zip(purities, labels_correct), key=lambda x: -x[0])
-    best_t = 0.5
-    best_cov = 0.0
+    best_t: float | None = None
+    best_cov = -1.0
     best_prec = 0.0
+    met_precision = False
     uniq = sorted(set(purities), reverse=True)
     for t in uniq:
         sel = [c for p, c in pairs if p >= t]
@@ -61,9 +67,15 @@ def choose_threshold(
             continue
         prec = sum(sel) / len(sel)
         cov = len(sel) / len(purities)
-        if prec >= target_precision and cov >= best_cov:
-            best_t, best_cov, best_prec = t, cov, prec
-    return best_t, best_prec, best_cov
+        if prec + 1e-12 >= target_precision:
+            met_precision = True
+            if cov >= best_cov:
+                best_t, best_cov, best_prec = t, cov, prec
+    if not met_precision or best_t is None:
+        return None, float("nan"), 0.0, "failed_target"
+    if best_cov + 1e-12 < target_coverage:
+        return best_t, best_prec, best_cov, "failed_coverage"
+    return best_t, best_prec, best_cov, "ok"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -103,31 +115,49 @@ def main(argv: list[str] | None = None) -> int:
                   len(purities), len(correct))
         return 1
 
-    threshold, prec, cov = choose_threshold(
+    threshold, prec, cov, fit_status = choose_threshold(
         purities, correct,
         target_precision=args.target_precision_l2,
         target_coverage=args.target_coverage_l2,
     )
 
+    # Deployable fallback when fit fails — annotator still needs a number, but
+    # JSON must not look like a successful calibration.
+    deploy_threshold = 0.72 if threshold is None else float(threshold)
+
     payload = {
-        "schema_version": "0.1",
+        "schema_version": "0.2",
         "generated_utc": utc_now(),
         "code_commit": git_head_sha(_HERE.parents[1]) or "",
         "calibration_split": "calibration",
         "primary_feature_view": args.feature_view,
+        "fit_status": fit_status,
         "level_2_broad": {
             "target_precision": args.target_precision_l2,
             "target_coverage": args.target_coverage_l2,
             "chosen_threshold": threshold,
-            "achieved_precision_on_calibration": prec,
-            "achieved_coverage_on_calibration": cov,
+            "deploy_threshold": deploy_threshold,
+            "achieved_precision_on_calibration": prec if prec == prec else None,
+            "achieved_coverage_on_calibration": cov if cov == cov else None,
+            "fit_status": fit_status,
+            "notes": (
+                "fit_status=ok only when precision and coverage targets both met. "
+                "failed_coverage still stores the best precision-meeting gate as "
+                "chosen_threshold and copies it to deploy_threshold (honest shortfall: "
+                "coverage < target); Phase 1C sweep is the real operating-point check. "
+                "failed_target / failed_no_data set chosen_threshold=null and "
+                "deploy_threshold=0.72 fallback for v2 runs only."
+                if fit_status != "ok" else
+                "chosen_threshold meets both precision and coverage targets on calibration."
+            ),
         },
         "level_3_family": {
             "target_precision": 0.90,
             "target_coverage_min": 0.05,
             "target_coverage_max": 0.10,
             "chosen_threshold": None,
-            "notes": "Fit after family-label eval on calibration split",
+            "fit_status": "not_fit",
+            "notes": "Fit after family-label eval on calibration split; requires HMMER family labels.",
         },
         "confidence_score_definition": {
             "components": [
@@ -144,8 +174,12 @@ def main(argv: list[str] | None = None) -> int:
     with open(args.output, "w") as f:
         json.dump(payload, f, indent=2)
         f.write("\n")
-    LOG.info("wrote %s (L2 threshold=%.3f prec=%.3f cov=%.3f)",
-             args.output, threshold, prec if prec == prec else -1, cov if cov == cov else -1)
+    LOG.info(
+        "wrote %s fit_status=%s deploy_threshold=%.3f prec=%s cov=%s",
+        args.output, fit_status, deploy_threshold,
+        f"{prec:.3f}" if prec == prec else "nan",
+        f"{cov:.3f}" if cov == cov else "nan",
+    )
     return 0
 
 

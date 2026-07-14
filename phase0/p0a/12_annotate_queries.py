@@ -52,7 +52,14 @@ def load_calibration_threshold(path: Path) -> float:
     import json
     data = json.loads(path.read_text())
     l2 = data.get("level_2_broad", {})
-    return float(l2.get("chosen_threshold", 0.72))
+    fit = data.get("fit_status") or l2.get("fit_status", "")
+    # Prefer explicit deploy_threshold; never treat a failed fit's leftover 0.5 as success.
+    if "deploy_threshold" in l2 and l2["deploy_threshold"] is not None:
+        return float(l2["deploy_threshold"])
+    chosen = l2.get("chosen_threshold")
+    if chosen is None or fit in {"failed_target", "failed_coverage", "failed_no_data"}:
+        return 0.72
+    return float(chosen)
 
 
 def routing_entropy_penalty(f10_row: np.ndarray) -> float:
@@ -83,7 +90,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--calibration", type=Path,
                    default=Path("phase0/calibration/calibration.json"))
     p.add_argument("--family-labels", type=Path,
-                   default=Path("phase0/labels/family_labels.tsv"))
+                   default=Path("phase0/labels/family_labels_hmmer.tsv"),
+                   help="Prefer HMMER labels; fall back to GFF family_labels.tsv if missing.")
     p.add_argument("--f10", type=Path, default=Path("phase0/features/F10.npy"))
     p.add_argument("--output", type=Path,
                    default=Path("phase0/annotations/query_broad_predictions.tsv"))
@@ -91,6 +99,15 @@ def main(argv: list[str] | None = None) -> int:
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     rev = _load_retrieval()
+
+    if not args.family_labels.is_file():
+        fallback = Path("phase0/labels/family_labels.tsv")
+        if fallback.is_file():
+            LOG.warning("family labels %s missing — falling back to %s",
+                        args.family_labels, fallback)
+            args.family_labels = fallback
+        else:
+            LOG.warning("no family label TSV found; family predictions will be empty")
 
     split_col = rev.SPLIT_COLUMNS[args.split_policy]
     rows = rev.load_rows(args.metadata)

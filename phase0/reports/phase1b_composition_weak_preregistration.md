@@ -38,12 +38,16 @@ Confirmatory **Pass** requires the win rule on the **pre-declared primary** (Reg
 - Secondary sensitivity (not win): thresholds 30 and 50
 - Artifacts: `phase0/reports/remote_family_query_slice.tsv`, `remote_family_eval_summary.md`
 
-### B — `short_fragment_{600,900}`
+### B — `short_fragment_{600,900}` (canonical; **no** `bp` suffix)
+
+Schema docs may say `short_fragment_900bp`; Phase 1B decision / `08 --regime` /
+`33` summary filenames **must** use `short_fragment_900` and `short_fragment_600`
+(`34_composition_weak_decision.py` aliases `*_bp` → canonical if needed).
 
 - Middle in-frame nt window; MoE features and BC3 recomputed **on the fragment only**; atlas stays full-length CDS
 - Primary label: `broad`; secondary: parent HMMER family
 - Sanity: full-length F7 vs BC3 on the same parent query set
-- Artifacts: `phase0/reports/short_fragment_eval_summary.md`
+- Artifacts: `phase0/reports/short_fragment_900_eval_summary.md`, `short_fragment_600_eval_summary.md`
 
 ### C — `hypothetical_but_evidenced`
 

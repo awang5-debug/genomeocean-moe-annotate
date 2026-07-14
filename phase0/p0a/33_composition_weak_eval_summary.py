@@ -2,6 +2,9 @@
 """Summarize a composition-weak regime eval (paired F7 vs BC3_aa).
 
 Consumes per-query TSV from ``08_retrieval.py`` (hit/precision/rr columns).
+
+For Regime B use ``--regime short_fragment_600`` or ``short_fragment_900``
+(no ``bp``); outputs ``{regime}_eval_summary.{md,json}`` for ``34``.
 """
 
 from __future__ import annotations
@@ -151,6 +154,22 @@ def main(argv: list[str] | None = None) -> int:
         f"- power floor (n≥500): **{'OK' if n_scored >= 500 else 'UNDERPOWERED / waiver needed'}**",
         "",
     ])
+
+    # Attach remote-slice QC when present (Regime A hygiene).
+    if args.regime == "remote_family":
+        qc_md = Path("phase0/reports/remote_family_slice_qc.md")
+        qc_json = Path("phase0/reports/remote_family_slice_qc.json")
+        if qc_json.is_file():
+            import json
+            q = json.loads(qc_json.read_text())
+            lines.extend([
+                "## Remote-slice QC (attached)",
+                "",
+                f"- frac_zero_id: **{q.get('frac_zero_id', 'n/a')}** "
+                f"(n_zero={q.get('n_zero_id')}, n_slice={q.get('n_slice')})",
+                f"- See `{qc_md}` for histogram / checklist.",
+                "",
+            ])
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text("\n".join(lines) + "\n")

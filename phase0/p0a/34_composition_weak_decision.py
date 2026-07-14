@@ -17,7 +17,14 @@ sys.path.insert(0, str(_HERE.parent))
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 PRIMARY = "remote_family"
+# Canonical Phase 1B names (no "bp" suffix). Schema docs may say short_fragment_900bp;
+# accept that alias so decision does not mark B missing after a *_bp summary write.
 ORDER = ["remote_family", "short_fragment_900", "short_fragment_600", "hypothetical_but_evidenced"]
+REGIME_ALIASES = {
+    "short_fragment_900bp": "short_fragment_900",
+    "short_fragment_600bp": "short_fragment_600",
+    "short_fragment_300bp": "short_fragment_300",  # not in ORDER; normalize if seen
+}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -50,6 +57,10 @@ def main(argv: list[str] | None = None) -> int:
             continue
         data = json.loads(path.read_text())
         data["_path"] = str(path)
+        reg = data.get("regime")
+        if reg in REGIME_ALIASES:
+            data["regime"] = REGIME_ALIASES[reg]
+            data["regime_alias_from"] = reg
         results.append(data)
 
     by_reg = {r.get("regime"): r for r in results if r.get("regime")}
@@ -97,6 +108,15 @@ def main(argv: list[str] | None = None) -> int:
         verdict = "Partial (supporting regime only — not confirmatory Pass)"
     elif not results:
         verdict = "Incomplete (no result JSON yet)"
+    elif "short_fragment_900" not in by_reg and "short_fragment_600" not in by_reg:
+        # A/C finished fail, B never run — path B incomplete but A closes confirmatory Fail
+        if PRIMARY in by_reg and not primary_win:
+            verdict = (
+                "Fail on finished arms (A±C); Regime B still **incomplete** "
+                "(not a fragment Fail)"
+            )
+        else:
+            verdict = "Incomplete (B missing; A not decisive)"
     else:
         verdict = "Fail (no regime met hit@10 win rule)"
 

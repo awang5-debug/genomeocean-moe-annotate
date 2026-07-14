@@ -6,6 +6,11 @@ fragment metadata table. **Does not** extract MoE F7 on fragments (GPU job).
 
 Confirmatory B eval requires a later ``F7_frag{L}.npy`` (same row order as the
 fragment table). Until then, only prep + BC3 artifacts are valid.
+
+**Locked regime strings for retrieval / ``33`` / ``34``:** ``short_fragment_600``
+and ``short_fragment_900`` (no ``bp`` suffix). Summary filenames:
+``short_fragment_{600,900}_eval_summary.{md,json}``. Schema ``*_bp`` names are
+accepted as aliases by ``34_composition_weak_decision.py`` only.
 """
 
 from __future__ import annotations

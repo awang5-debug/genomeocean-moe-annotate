@@ -2,11 +2,15 @@
 """Build Regime A remote_family query slice (max same-family AA %id ≤ threshold).
 
 After leave_genus atlas membership and hard (cluster_70) identity exclusion,
-each family-labeled query keeps the **maximum** MMseqs easy-search %%id to any
+each family-labeled query keeps the **maximum** MMseqs easy-search %id to any
 remaining same-family atlas CDS. Queries with max_id ≤ ``--max-pident`` and
 ≥ ``--min-same-family-atlas`` neighbors enter the slice.
 
 Operational definition of identity = MMseqs ``pident`` (not Needleman–Wunsch).
+
+**MMseqs reuse:** By default this script always re-runs easy-search into
+``--work-dir`` (safe when bumping ``--max-seqs``). To reuse a prior m8, pass
+``--pident-m8 PATH`` explicitly — there is no silent cache hit without that flag.
 """
 
 from __future__ import annotations
@@ -126,6 +130,7 @@ def select_remote_queries(
     max_pident: float,
     min_same_family: int,
     identity: str,
+    require_observed: bool = False,
 ) -> tuple[list[dict[str, str]], dict[str, int]]:
     atlas_rows = [rows[i] for i in atlas_idx]
     atlas_cds = [rows[i]["cds_id"] for i in atlas_idx]
@@ -154,19 +159,29 @@ def select_remote_queries(
             qc["insufficient_atlas"] += 1
             continue
         max_id = 0.0
+        n_obs = 0
         for j in kept_js:
             tid = atlas_cds[j]
             if tid == qid:
                 continue
-            max_id = max(max_id, pident.get((qid, tid), 0.0))
+            if (qid, tid) in pident:
+                n_obs += 1
+                max_id = max(max_id, pident[(qid, tid)])
         qc["considered"] += 1
+        if require_observed and n_obs == 0:
+            qc["no_observed_m8"] += 1
+            continue
         if max_id <= max_pident:
             qc["kept"] += 1
+            if n_obs == 0:
+                qc["kept_default_zero_id"] += 1
             out_rows.append({
                 "cds_id": qid,
                 "primary_family_label": fam,
                 "max_same_family_aa_id": f"{max_id:.4f}",
                 "n_same_family_atlas_after_mask": str(len(kept_js)),
+                "n_m8_same_family_hits": str(n_obs),
+                "id_source": "observed" if n_obs > 0 else "default_zero",
                 "split_policy": "leave_genus",
                 "identity_setting": identity,
             })
@@ -208,7 +223,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--min-family-atlas", type=int, default=5)
     p.add_argument("--mmseqs", default=None)
     p.add_argument("--threads", type=int, default=8)
-    p.add_argument("--max-seqs", type=int, default=300)
+    p.add_argument("--max-seqs", type=int, default=1000,
+                   help="MMseqs easy-search --max-seqs (raise to reduce missing pairs).")
+    p.add_argument("--require-observed-pident", action="store_true",
+                   help="Drop queries with no same-family m8 hit (no default-zero id).")
     p.add_argument("--pident-m8", type=Path, default=None,
                    help="Reuse existing easy-search m8; skip mmseqs if set.")
     p.add_argument("--work-dir", type=Path, default=Path("phase0/tmp/remote_family_mmseqs"))
@@ -282,14 +300,21 @@ def main(argv: list[str] | None = None) -> int:
         max_pident=args.max_pident,
         min_same_family=args.min_same_family_atlas,
         identity=args.identity,
+        require_observed=args.require_observed_pident,
     )
+    n_zero = sum(1 for r in slice_rows if float(r["max_same_family_aa_id"]) <= 1e-12)
+    frac_zero = n_zero / len(slice_rows) if slice_rows else float("nan")
     LOG.info("QC filters: %s", qc)
-    LOG.info("N_out slice=%d (max_pident≤%.1f)", len(slice_rows), args.max_pident)
+    LOG.info(
+        "N_out slice=%d (max_pident≤%.1f); zero-id fraction=%.3f (%d)",
+        len(slice_rows), args.max_pident, frac_zero, n_zero,
+    )
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     fields = [
         "cds_id", "primary_family_label", "max_same_family_aa_id",
-        "n_same_family_atlas_after_mask", "split_policy", "identity_setting",
+        "n_same_family_atlas_after_mask", "n_m8_same_family_hits", "id_source",
+        "split_policy", "identity_setting",
     ]
     with open(args.output, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, delimiter="\t")
@@ -305,11 +330,15 @@ def main(argv: list[str] | None = None) -> int:
         "code_commit": git_head_sha(_HERE.parents[1]) or "",
         "max_pident": args.max_pident,
         "identity": args.identity,
+        "max_seqs": args.max_seqs,
+        "require_observed_pident": args.require_observed_pident,
         "qc": qc,
         "n_slice": len(slice_rows),
+        "n_zero_id": n_zero,
+        "frac_zero_id": frac_zero,
         "m8": str(m8),
     }, indent=2) + "\n")
-    print(f"wrote {args.output} n={len(slice_rows)}")
+    print(f"wrote {args.output} n={len(slice_rows)} frac_zero_id={frac_zero:.3f}")
     if len(slice_rows) < 100:
         LOG.warning("slice is small (n=%d); check power / filters", len(slice_rows))
     return 0

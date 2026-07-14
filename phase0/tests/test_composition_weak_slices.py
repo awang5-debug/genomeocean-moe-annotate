@@ -107,6 +107,35 @@ def test_remote_select_respects_pident_threshold():
     assert len(kept2) == 1
     assert kept2[0]["cds_id"] == "q1"
     assert float(kept2[0]["max_same_family_aa_id"]) == 25.0
+    assert kept2[0]["id_source"] == "observed"
+
+    # Missing m8 → default zero unless require_observed
+    kept3, qc3 = rem.select_remote_queries(
+        rows=rows,
+        family_map=family_map,
+        atlas_idx=atlas_idx,
+        query_idx=query_idx,
+        pident={},
+        max_pident=40.0,
+        min_same_family=5,
+        identity="hard",
+        require_observed=False,
+    )
+    assert len(kept3) == 1
+    assert kept3[0]["id_source"] == "default_zero"
+    kept4, qc4 = rem.select_remote_queries(
+        rows=rows,
+        family_map=family_map,
+        atlas_idx=atlas_idx,
+        query_idx=query_idx,
+        pident={},
+        max_pident=40.0,
+        min_same_family=5,
+        identity="hard",
+        require_observed=True,
+    )
+    assert kept4 == []
+    assert qc4.get("no_observed_m8", 0) == 1
 
 
 def test_load_query_id_set_from_tsv(tmp_path: Path):

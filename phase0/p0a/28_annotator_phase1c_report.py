@@ -67,6 +67,57 @@ def fixed_threshold_from_file(rows: list[dict[str, str]], level: str) -> tuple[f
     return n_ok / len(called), cov, len(called), n_ok
 
 
+def _l3_diagnostics(rows: list[dict[str, str]]) -> list[str]:
+    """Explain L3 n_called=0 (empty GFF labels vs abstain vs reporting)."""
+    elig = [r for r in rows if _eligible_family(r)]
+    n_elig = len(elig)
+    n_true = sum(1 for r in rows if r.get("true_family_label"))
+    n_vote = sum(1 for r in rows if r.get("vote_family_label"))
+    n_pred = sum(1 for r in rows if r.get("predicted_family_label"))
+    n_nonabs = sum(1 for r in rows if r.get("abstain") != "True")
+    n_nonabs_elig = sum(1 for r in elig if r.get("abstain") != "True")
+    n_nonabs_vote = sum(
+        1 for r in elig
+        if r.get("abstain") != "True" and r.get("vote_family_label")
+    )
+    lines = [
+        "#### L3 family diagnostics",
+        "",
+        f"- rows with `true_family_label`: {n_true}/{len(rows)}",
+        f"- eligible (true family present): {n_elig}",
+        f"- rows with `vote_family_label`: {n_vote}/{len(rows)}",
+        f"- rows with `predicted_family_label` (non-cleared): {n_pred}/{len(rows)}",
+        f"- non-abstain rows: {n_nonabs}; non-abstain ∩ eligible: {n_nonabs_elig}",
+        f"- non-abstain ∩ eligible ∩ nonempty vote: {n_nonabs_vote}",
+        "",
+    ]
+    if n_true == 0:
+        lines.append(
+            "- **Diagnosis:** no true family labels on queries — likely annotated "
+            "with empty GFF `family_labels.tsv`. Re-run v2 with "
+            "`--family-labels phase0/labels/family_labels_hmmer.tsv`."
+        )
+        lines.append("- **Status:** L3 **not successfully evaluated** (not a fair Fail).")
+    elif n_vote == 0:
+        lines.append(
+            "- **Diagnosis:** votes empty — atlas neighbors lack family labels "
+            "(same GFF vs HMMER issue)."
+        )
+        lines.append("- **Status:** L3 **not successfully evaluated**.")
+    elif n_nonabs_vote == 0 and n_nonabs_elig > 0:
+        lines.append(
+            "- **Diagnosis:** non-abstain eligible rows exist but votes empty / preds cleared."
+        )
+        lines.append("- **Status:** L3 **not successfully evaluated**.")
+    elif n_pred == 0 and n_nonabs == 0:
+        lines.append("- **Diagnosis:** all queries abstained at deployed threshold.")
+        lines.append("- **Status:** L3 operating point has zero coverage (fair zero).")
+    else:
+        lines.append("- **Diagnosis:** see deployed table / sweep above.")
+    lines.append("")
+    return lines
+
+
 def best_coverage_at_precision(
     rows: list[dict[str, str]],
     *,
@@ -142,6 +193,7 @@ def analyze_file(path: Path, name: str) -> list[str]:
         f"prec≥0.90 @ cov∈[0.05,0.10] | {'YES' if l3_pass else 'NO'} |"
     )
     lines.append("")
+    lines.extend(_l3_diagnostics(rows))
 
     score_key = "confidence_score"
     if not any(math.isfinite(_f(r, "confidence_score")) for r in rows):
@@ -229,6 +281,13 @@ def main(argv: list[str] | None = None) -> int:
         try:
             import json
             cal = json.loads(args.calibration_json.read_text())
+            fit = cal.get("fit_status") or cal.get("level_2_broad", {}).get("fit_status", "")
+            if fit and fit != "ok":
+                lines.append(
+                    f"**fit_status=`{fit}` — not a successful calibrated OP; "
+                    "prefer threshold-sweep / deployed numbers below.**"
+                )
+                lines.append("")
             lines.append("```")
             lines.append(json.dumps(cal, indent=2)[:2000])
             lines.append("```")

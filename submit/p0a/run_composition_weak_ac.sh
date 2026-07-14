@@ -16,6 +16,10 @@
 #
 #   sbatch submit/p0a/run_composition_weak_ac.sh
 #
+# AC uses --max-seqs 1000 but does NOT pass --require-observed-pident.
+# Remote QC from this path is descriptive. Confirmatory cleaner A:
+#   sbatch submit/p0a/run_composition_weak_rebuild_a.sh
+#
 # Prereg: phase0/reports/phase1b_composition_weak_preregistration.md
 
 set -euo pipefail
@@ -49,7 +53,12 @@ echo ">>> Regime A: remote family slice"
     --protein-faa "${FAA}" \
     --threads "${SLURM_CPUS_PER_TASK:-8}" \
     --max-pident 40 \
+    --max-seqs 1000 \
     --output "${REPO_DIR}/phase0/reports/remote_family_query_slice.tsv"
+
+echo ">>> remote slice QC"
+"${PYTHON}" "${REPO_DIR}/phase0/p0a/35_remote_family_slice_qc.py" \
+    --output "${REPO_DIR}/phase0/reports/remote_family_slice_qc.md"
 
 SLICE_A="${REPO_DIR}/phase0/reports/remote_family_query_slice.tsv"
 N_A=$("${PYTHON}" -c "print(sum(1 for _ in open('${SLICE_A}'))-1)")
