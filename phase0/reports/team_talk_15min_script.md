@@ -87,11 +87,10 @@ This zooms on multidomain metrics.
 **X-axis:** feature view — BC3 control on the left, then F7 and two pooling variants.  
 **Y-axis:** fraction of multidomain queries.
 
-**Two metrics (legend):**
+**Two metrics (legend — each metric shows both control and MoE colors):**
 
-- **Blue = mean component recall@10.** For each query with ≥2 Pfams, what share of those Pfams appear somewhere in the union of top-10 neighbors’ architectures? Average that over queries.
-- **Orange = full hit@10.** Strict version: recall equals 1 — you got every Pfam back.
-- **Gray leftmost pair = BC3**, same two metrics, just recolored so you can tell the control apart.
+- **Mean component recall@10** — dark gray on BC3, blue on MoE views. For each query with ≥2 Pfams, what share of those Pfams appear somewhere in the union of top-10 neighbors’ architectures? Average that over queries.
+- **Full hit@10** — light gray on BC3, orange on MoE. Strict version: recall equals 1 — you got every Pfam back.
 
 Composition recovers a meaningful chunk. All F7 views sit near the floor. Pooling doesn’t help. So the localization product claim is not supported under the locked paired test.
 

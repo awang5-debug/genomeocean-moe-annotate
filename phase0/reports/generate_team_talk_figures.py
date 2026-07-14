@@ -167,19 +167,26 @@ def fig_rq3_family_md() -> Path:
 
 
 def fig_rq4_recall() -> Path:
+    from matplotlib.legend_handler import HandlerTuple
+
     names = ["BC3_aa", "F7", "F7_slide_max", "F7_tertile"]
     recall = [0.2868, 0.0551, 0.0546, 0.0526]
     full = [0.2375, 0.0338, 0.0336, 0.0327]
     x = np.arange(len(names))
     w = 0.36
+    c_recall_ctrl = C_CONTROL          # dark gray
+    c_full_ctrl = "#95a5a6"            # light gray
+    c_recall_moe = C_MOE               # blue
+    c_full_moe = C_WARN                # orange
 
     fig, ax = plt.subplots(figsize=(9.0, 5.0))
     fig.subplots_adjust(top=0.80, bottom=0.18, left=0.11, right=0.97)
-    # Draw BC3 separately so legend colors stay blue/orange (metric colors), not gray.
-    ax.bar(x[0] - w / 2, recall[0], w, color=C_CONTROL, edgecolor="white")
-    ax.bar(x[0] + w / 2, full[0], w, color="#95a5a6", edgecolor="white")
-    b1 = ax.bar(x[1:] - w / 2, recall[1:], w, color=C_MOE, edgecolor="white")
-    b2 = ax.bar(x[1:] + w / 2, full[1:], w, color=C_WARN, edgecolor="white")
+    # BC3 control pair
+    ax.bar(x[0] - w / 2, recall[0], w, color=c_recall_ctrl, edgecolor="white")
+    ax.bar(x[0] + w / 2, full[0], w, color=c_full_ctrl, edgecolor="white")
+    # MoE views
+    b1 = ax.bar(x[1:] - w / 2, recall[1:], w, color=c_recall_moe, edgecolor="white")
+    b2 = ax.bar(x[1:] + w / 2, full[1:], w, color=c_full_moe, edgecolor="white")
     ax.set_xticks(x)
     ax.set_xticklabels(names, fontsize=11)
     ax.set_ylabel("Fraction of multidomain queries", fontsize=12)
@@ -194,16 +201,20 @@ def fig_rq4_recall() -> Path:
     ):
         ax.text(xpos, h + 0.01, f"{h:.3f}", ha="center", fontsize=9)
 
+    # Dual-color legend: each metric shows control + MoE colors
+    h_recall = (Patch(facecolor=c_recall_ctrl, edgecolor="white"),
+                Patch(facecolor=c_recall_moe, edgecolor="white"))
+    h_full = (Patch(facecolor=c_full_ctrl, edgecolor="white"),
+              Patch(facecolor=c_full_moe, edgecolor="white"))
     ax.legend(
-        handles=[
-            Patch(facecolor=C_MOE, edgecolor="white",
-                  label="Mean component recall@10"),
-            Patch(facecolor=C_WARN, edgecolor="white",
-                  label="Full hit@10 (all query Pfams)"),
-            Patch(facecolor=C_CONTROL, edgecolor="white",
-                  label="BC3_aa control (gray, left)"),
+        [h_recall, h_full],
+        [
+            "Mean component recall@10  (dark gray = BC3, blue = MoE)",
+            "Full hit@10  (light gray = BC3, orange = MoE)",
         ],
+        handler_map={tuple: HandlerTuple(ndivide=None)},
         loc="upper right", fontsize=9, framealpha=0.95, borderpad=0.55,
+        handlelength=2.6,
     )
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
