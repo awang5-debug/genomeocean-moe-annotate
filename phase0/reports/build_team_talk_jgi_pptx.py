@@ -90,6 +90,7 @@ def build() -> Path:
         "talk_fig_rq3_family_md.png",
         "talk_fig_rq4_recall.png",
         "talk_fig_progress.png",
+        "talk_fig_rq5_composition_weak.png",
     ]
     for name in missing:
         if not (FIG / name).is_file():
@@ -145,6 +146,7 @@ def build() -> Path:
         ("RQ3–RQ4 — Family & multidomain", "talk_fig_rq3_family_md.png"),
         ("RQ4 — Component recall", "talk_fig_rq4_recall.png"),
         ("All endpoints", "talk_fig_progress.png"),
+        ("RQ5 — Composition-weak", "talk_fig_rq5_composition_weak.png"),
     ]
     for title, fname in fig_slides:
         s = prs.slides.add_slide(L_CUSTOM)
@@ -163,23 +165,7 @@ def build() -> Path:
             left=0.35, top=0.72, max_w=9.2, max_h=4.2,
         )
 
-    # 9. RQ5 Phase 1B
-    s = prs.slides.add_slide(L_BODY)
-    _set_ph_text(s, 0, "RQ5 — Composition-weak niches")
-    _set_ph_text(s, 1, "Phase 1B + today’s QC (Jul 14)")
-    _fill_bullets(
-        s, 2,
-        [
-            "A remote family (n=3417): MoE loses (~−15 pp)",
-            "C hypo+HMMER (n=695): MoE loses (~−21 pp)",
-            "B short fragments: still incomplete",
-            "QC: 21.8% zero-id (descriptive) — caution, not a rebuild yet",
-            "Verdict: Fail on A±C · no P0-B",
-        ],
-        size=18,
-    )
-
-    # 10. Ask
+    # Ask
     s = prs.slides.add_slide(L_BODY)
     _set_ph_text(s, 0, "Ask")
     _set_ph_text(s, 1, "Close Phase 1 as a negative — then pick one")

@@ -92,17 +92,15 @@ Phase 1 did not reverse Phase 0. That’s the headline.
 
 ---
 
-## Slide 9 — RQ5 Phase 1B
+## Slide 9 — RQ5 figure (composition-weak)
 
-We started the composition-weak follow-up after closeout. Hygiene QC from today is in.
+This is the Phase 1B follow-up, plus today’s QC.
 
-Regime A — remote same-family neighbors under 40% AA identity — about thirty-four hundred queries. MoE still loses, about fifteen points. Regime C — hypothetical broad label but HMMER finds a family — six hundred ninety-five queries, still about twenty-one points down.
+Left panel is Regime A — remote family, thirty-four hundred queries. MoE hit rate about 0.05, composition about 0.20. That’s minus fifteen points, confidence interval well below zero.
 
-Regime B — short fragments — prep is done; MoE fragment features and retrieval aren’t finished. So B is incomplete, not a fail.
+Right panel summarizes the paired gaps. A and C both fail. C — hypo-but-evidenced — is even worse, about minus twenty-one. B short fragments is the gray hatched bar: incomplete, not a fail.
 
-Today’s slice QC: twenty-one point eight percent zero-id — seven hundred forty-four out of three thousand four hundred seventeen. That sits in the caution band. Important caveat: this is descriptive QC on the older AC slice. It does not have the m8 hit counts yet, and we have not run the confirmatory rebuild with require-observed-pident. So I’m not claiming a pipeline bug explains the minus fifteen. If we want that sensitivity check, that’s a separate rebuild job.
-
-Decision language from today: fail on the arms we finished; don’t treat that as a fragment fail; don’t scale to P0-B.
+Footer: today’s descriptive QC found twenty-one point eight percent zero-id on the older A slice. That’s a caution flag, not a claim that cleaning it would flip the result. Verdict stays fail on finished arms, no P0-B.
 
 ---
 
