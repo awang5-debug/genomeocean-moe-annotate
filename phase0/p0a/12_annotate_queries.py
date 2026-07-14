@@ -190,6 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     out_cols_v1 = [
         "cds_id", "true_broad_label", "predicted_broad_label", "vote_fraction",
+        "vote_broad_label", "vote_family_label",
         "n_neighbors", "top_neighbor_ids", "feature_view", "identity_setting",
         "topk", "split_policy", "query_split", "computed_utc", "code_commit",
     ]
@@ -236,6 +237,8 @@ def main(argv: list[str] | None = None) -> int:
                 "true_broad_label": true_lbl,
                 "predicted_broad_label": pred,
                 "vote_fraction": f"{frac:.4f}",
+                "vote_broad_label": pred,
+                "vote_family_label": pred_fam,
                 "n_neighbors": nn,
                 "top_neighbor_ids": "|".join(neighbor_ids),
                 "feature_view": feature_view,

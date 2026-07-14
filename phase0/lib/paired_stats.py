@@ -13,29 +13,42 @@ def pct(vals: list[int]) -> float:
 
 
 def bootstrap_delta(
-    a: list[int], b: list[int], n_boot: int = 2000, seed: int = 7,
+    a: list[float] | list[int],
+    b: list[float] | list[int],
+    n_boot: int = 2000,
+    seed: int = 7,
 ) -> tuple[float, float, float]:
+    """Paired bootstrap CI for mean(a) − mean(b). Works for 0/1 hits or continuous scores."""
     rng = random.Random(seed)
     n = min(len(a), len(b))
     if n == 0:
         return float("nan"), float("nan"), float("nan")
-    delta = pct(a[:n]) - pct(b[:n])
+    aa = [float(x) for x in a[:n]]
+    bb = [float(x) for x in b[:n]]
+    delta = pct(aa) - pct(bb)
     draws: list[float] = []
     for _ in range(n_boot):
         idx = [rng.randrange(n) for _ in range(n)]
-        draws.append(sum(a[i] for i in idx) / n - sum(b[i] for i in idx) / n)
+        draws.append(sum(aa[i] for i in idx) / n - sum(bb[i] for i in idx) / n)
     draws.sort()
     lo = draws[int(0.025 * len(draws))]
     hi = draws[int(0.975 * len(draws))]
     return delta, lo, hi
 
 
-def sign_test(a: list[int], b: list[int]) -> tuple[int, int, int, float]:
+def sign_test(
+    a: list[float] | list[int],
+    b: list[float] | list[int],
+    *,
+    eps: float = 1e-12,
+) -> tuple[int, int, int, float]:
+    """Two-sided normal approx sign test on paired differences (works for floats)."""
     wins = losses = ties = 0
     for x, y in zip(a, b):
-        if x > y:
+        d = float(x) - float(y)
+        if d > eps:
             wins += 1
-        elif x < y:
+        elif d < -eps:
             losses += 1
         else:
             ties += 1

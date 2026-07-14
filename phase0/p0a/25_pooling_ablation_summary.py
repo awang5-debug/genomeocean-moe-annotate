@@ -76,8 +76,11 @@ def main(argv: list[str] | None = None) -> int:
     lines.extend([
         "",
         "## Interpretation",
-        "- PRIMARY_VIEW selection: best MoE view on paired CI vs BC3_aa (see diagnostics).",
+        "- PRIMARY_VIEW selection: best MoE view by **aggregate** leave_genus|hard broad@10 "
+        "among scanned pooling variants (exploratory / best-of-N — **not** a locked confirmatory "
+        "hypothesis). Paired CI vs BC3_aa is reported for that selected view + mean F7.",
         "- Pooling variants require GPU re-extract with updated `eval_routing_fingerprint.py`.",
+        "- If no pooling view beats mean F7 by >>1 pp, treat localization as weakly supportive only.",
         "",
         f"- Diagnostics: `{args.diag_md}`",
         f"- Metrics: `{args.metrics}`",

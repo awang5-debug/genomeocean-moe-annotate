@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import logging
 import sys
 from pathlib import Path
@@ -130,6 +131,24 @@ def load_member_ids(path: Path) -> list[str]:
     return [ln.strip() for ln in path.read_text().splitlines() if ln.strip()]
 
 
+def load_query_id_set(path: Path) -> set[str]:
+    """Load cds_id set from a TSV (cds_id column) or one-id-per-line file."""
+    text = path.read_text()
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return set()
+    header_fields = lines[0].split("\t")
+    if "cds_id" in header_fields:
+        rows = csv.DictReader(io.StringIO(text), delimiter="\t")
+        return {r["cds_id"].strip() for r in rows if r.get("cds_id", "").strip()}
+    out: set[str] = set()
+    for ln in lines:
+        tok = ln.strip().split()[0]
+        if tok and tok != "cds_id":
+            out.add(tok)
+    return out
+
+
 def standardize_fit_transform(
     atlas_mat: np.ndarray, query_mat: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -209,6 +228,26 @@ def retrieval_at_k(
     same = any(atlas_labels[j] == query_label for j in idx)
     cross = any(atlas_labels[j] != query_label for j in idx)
     return same, cross, kk
+
+
+def precision_at_k(
+    sim: np.ndarray,
+    excluded: np.ndarray,
+    atlas_labels: list[str],
+    query_label: str,
+    k: int,
+) -> tuple[float, int]:
+    """Fraction of top-k neighbors with the same label; also n_neighbors_used."""
+    sim = sim.copy()
+    sim[excluded] = -np.inf
+    n_avail = int(np.isfinite(sim).sum())
+    if n_avail == 0 or not query_label:
+        return float("nan"), 0
+    kk = min(k, n_avail)
+    idx = np.argpartition(-sim, kk - 1)[:kk]
+    idx = idx[np.argsort(-sim[idx])]
+    n_same = sum(1 for j in idx if atlas_labels[j] == query_label)
+    return n_same / float(kk), kk
 
 
 def first_hit_rank(
@@ -322,6 +361,7 @@ def evaluate_view(
     max_k = max(ks)
     hits = {k: 0 for k in ks}
     cross_hits = {k: 0 for k in ks}
+    prec_sums = {k: 0.0 for k in ks}
     n_scored = 0
     rr_sum = 0.0
     rank_sum = 0.0
@@ -349,13 +389,18 @@ def evaluate_view(
                 continue
             n_scored += 1
             hit_flags: dict[int, bool] = {}
+            prec_vals: dict[int, float] = {}
             for k in ks:
                 same, cross, _ = retrieval_at_k(sim_vec, excluded, atlas_labels, q_label, k)
+                prec, _ = precision_at_k(sim_vec, excluded, atlas_labels, q_label, k)
                 hit_flags[k] = same
+                prec_vals[k] = prec
                 if same:
                     hits[k] += 1
                 if cross:
                     cross_hits[k] += 1
+                if np.isfinite(prec):
+                    prec_sums[k] += float(prec)
 
             rank, _ = first_hit_rank(sim_vec, excluded, atlas_labels, q_label)
             if rank is not None:
@@ -368,9 +413,13 @@ def evaluate_view(
                 "label_field": score_label,
                 "query_label": q_label,
                 "rank_first_hit": "" if rank is None else str(rank),
+                "rr_first_hit": f"{(1.0 / rank):.6f}" if rank is not None else "0",
             }
             for k in ks:
                 row[f"hit_at_{k}"] = "1" if hit_flags[k] else "0"
+                row[f"precision_at_{k}"] = (
+                    f"{prec_vals[k]:.6f}" if np.isfinite(prec_vals[k]) else ""
+                )
             per_query.append(row)
 
     out = {
@@ -382,6 +431,9 @@ def evaluate_view(
     for k in ks:
         out[f"retrieval_at_{k}_{score_label}"] = hits[k] / n_scored if n_scored else float("nan")
         out[f"cross_{score_label}_at_{k}"] = cross_hits[k] / n_scored if n_scored else float("nan")
+        out[f"precision_at_{k}_{score_label}"] = (
+            prec_sums[k] / n_scored if n_scored else float("nan")
+        )
     return out, per_query
 
 
@@ -422,6 +474,11 @@ def main(argv: list[str] | None = None) -> int:
                    default=Path("phase0/retrieval/retrieval_metrics.tsv"))
     p.add_argument("--per-query-output", type=Path, default=None,
                    help="Optional TSV for per-query paired diagnostics.")
+    p.add_argument("--query-ids-file", type=Path, default=None,
+                   help="Optional TSV/list of cds_id to restrict queries (header optional; "
+                        "uses cds_id column if present). Composition-weak regime slices.")
+    p.add_argument("--regime", default="",
+                   help="Optional tag written into per-query rows (e.g. remote_family).")
     p.add_argument("--fresh", action="store_true",
                    help="Overwrite output instead of appending.")
     p.add_argument("--views", default="",
@@ -532,6 +589,18 @@ def main(argv: list[str] | None = None) -> int:
             continue
         query_idx.append(i)
 
+    if args.query_ids_file is not None:
+        if not args.query_ids_file.is_file():
+            LOG.error("--query-ids-file missing: %s", args.query_ids_file)
+            return 1
+        allowed_q = load_query_id_set(args.query_ids_file)
+        before = len(query_idx)
+        query_idx = [i for i in query_idx if rows[i]["cds_id"] in allowed_q]
+        LOG.info(
+            "query-ids-file %s: %d → %d queries (file has %d ids)",
+            args.query_ids_file, before, len(query_idx), len(allowed_q),
+        )
+
     if not atlas_idx or not query_idx:
         LOG.error("empty atlas (%d) or queries (%d)", len(atlas_idx), len(query_idx))
         return 1
@@ -604,12 +673,15 @@ def main(argv: list[str] | None = None) -> int:
                             "method": feature_views[view],
                             "split_policy": args.split_policy,
                         })
+                        if args.regime:
+                            r["regime"] = args.regime
                     per_query_rows.extend(per_q)
                     method = feature_views[view]
                     baseline = view if method == "baseline" else ""
                     metric_names = (
                         [f"retrieval_at_{k}_{args.label_field}" for k in ks]
                         + [f"cross_{args.label_field}_at_{k}" for k in ks]
+                        + [f"precision_at_{k}_{args.label_field}" for k in ks]
                         + [f"mrr_at_{max(ks)}_{args.label_field}", f"mean_rank_{args.label_field}"]
                     )
                     for metric_name in metric_names:

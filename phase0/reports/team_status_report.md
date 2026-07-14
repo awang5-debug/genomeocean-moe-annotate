@@ -121,7 +121,7 @@ GFF Dbxref Pfam coverage on this panel is **zero**, so family evaluation used **
 
 **Setting:** leave_genus · hard · exact primary Pfam retrieval@10 · n = 9,891 scored queries. Source: `family_retrieval_diagnostics.md` (job `23951348`).
 
-| View | Length-bin–weighted family@10 | Paired Δ vs BC3_aa |
+| View | family@10 (leave_genus·hard) | Paired Δ vs BC3_aa |
 |------|------------------------------:|-------------------:|
 | F7 (mean) | 0.0433 | **−0.2137** |
 | BC3_aa | 0.2570 | — |

@@ -66,14 +66,31 @@ echo ">>> retrieval eval (leave_genus, hard+very_hard)"
     --output "${METRICS}" \
     --per-query-output "${PER_QUERY}"
 
-echo ">>> paired diagnostics (best pooling vs BC3_aa; secondary F7)"
-BEST="F7"
-for v in F7_meanmax F7_max F7_slide_max F7_tertile; do
-    if [ -f "${REPO_DIR}/phase0/features/${v}.npy" ]; then
-        BEST="${v}"
-        break
-    fi
-done
+echo ">>> select best MoE pooling view by aggregate leave_genus|hard broad@10"
+BEST=$("${PYTHON}" - <<'PY'
+import csv
+from pathlib import Path
+metrics = Path("phase0/retrieval/pooling_ablation_metrics.tsv")
+moe = []
+with open(metrics) as f:
+    for r in csv.DictReader(f, delimiter="\t"):
+        if r.get("split_policy") != "leave_genus":
+            continue
+        if r.get("identity_setting") != "hard":
+            continue
+        if r.get("metric_name") != "retrieval_at_10_broad":
+            continue
+        v = r.get("feature_view") or ""
+        if not v.startswith("F7"):
+            continue
+        moe.append((float(r["value"]), v))
+if not moe:
+    print("F7")
+else:
+    print(max(moe)[1])
+PY
+)
+echo "BEST MoE view for paired diagnostics: ${BEST}"
 
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/20_f9_reviewer_diagnostics.py" \
     --metrics "${METRICS}" \

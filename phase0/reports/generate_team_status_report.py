@@ -50,7 +50,7 @@ POOLING = [
     ("F7\n(mean)", 0.7612, C_MOE),
 ]
 
-# Family leave_genus|hard — length-bin weighted (n=9891); Δ matches diagnostics −0.2137
+# Family leave_genus|hard — paired family@10 (n=9891); Δ matches diagnostics −0.2137
 FAM_F7 = 0.0433
 FAM_BC3 = 0.2570
 FAM_N = 9891

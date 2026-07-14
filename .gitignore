@@ -51,6 +51,7 @@ phase0/reports/*
 !phase0/reports/f9_experiment_report.pptx
 !phase0/reports/f9_reviewer_diagnostics.md
 !phase0/reports/phase1_preregistration.md
+!phase0/reports/phase1b_composition_weak_preregistration.md
 !phase0/reports/figures/
 !phase0/reports/figures/**
 phase0/logs/
