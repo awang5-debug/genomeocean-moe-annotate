@@ -174,31 +174,43 @@ def fig_rq4_recall() -> Path:
     w = 0.36
 
     fig, ax = plt.subplots(figsize=(9.0, 5.0))
-    fig.subplots_adjust(top=0.80, bottom=0.16, left=0.11, right=0.97)
-    b1 = ax.bar(x - w / 2, recall, w, label="Mean component recall@10",
-                color=C_MOE, edgecolor="white")
-    b2 = ax.bar(x + w / 2, full, w, label="Full hit@10 (recall = 1)",
-                color=C_WARN, edgecolor="white")
-    b1[0].set_color(C_CONTROL)
-    b2[0].set_color("#95a5a6")
+    fig.subplots_adjust(top=0.80, bottom=0.18, left=0.11, right=0.97)
+    # Draw BC3 separately so legend colors stay blue/orange (metric colors), not gray.
+    ax.bar(x[0] - w / 2, recall[0], w, color=C_CONTROL, edgecolor="white")
+    ax.bar(x[0] + w / 2, full[0], w, color="#95a5a6", edgecolor="white")
+    b1 = ax.bar(x[1:] - w / 2, recall[1:], w, color=C_MOE, edgecolor="white")
+    b2 = ax.bar(x[1:] + w / 2, full[1:], w, color=C_WARN, edgecolor="white")
     ax.set_xticks(x)
     ax.set_xticklabels(names, fontsize=11)
     ax.set_ylabel("Fraction of multidomain queries", fontsize=12)
     ax.set_ylim(0, 0.42)
     _title(ax, "RQ4 — Multidomain component recovery",
            "Setting: leave_genus  ·  hard  ·  n = 3,368")
-    for bars in (b1, b2):
-        for bar in bars:
-            h = bar.get_height()
-            ax.text(bar.get_x() + bar.get_width() / 2, h + 0.01, f"{h:.3f}",
-                    ha="center", fontsize=9)
-    ax.legend(loc="upper right", fontsize=10, framealpha=0.95,
-              borderpad=0.55)
+
+    for xpos, h in (
+        (x[0] - w / 2, recall[0]),
+        (x[0] + w / 2, full[0]),
+        *[(bar.get_x() + bar.get_width() / 2, bar.get_height()) for bar in list(b1) + list(b2)],
+    ):
+        ax.text(xpos, h + 0.01, f"{h:.3f}", ha="center", fontsize=9)
+
+    ax.legend(
+        handles=[
+            Patch(facecolor=C_MOE, edgecolor="white",
+                  label="Mean component recall@10"),
+            Patch(facecolor=C_WARN, edgecolor="white",
+                  label="Full hit@10 (all query Pfams)"),
+            Patch(facecolor=C_CONTROL, edgecolor="white",
+                  label="BC3_aa control (gray, left)"),
+        ],
+        loc="upper right", fontsize=9, framealpha=0.95, borderpad=0.55,
+    )
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     fig.text(
         0.5, 0.03,
-        "Grey pair = BC3_aa control.   Recall = share of query Pfams recovered from top-10 neighbors.",
+        "Recall = share of a query’s Pfam domains found in the union of its top-10 neighbors.  "
+        "Full hit = recall of 1.0.",
         ha="center", fontsize=9, color="#555",
     )
     return _save(fig, "talk_fig_rq4_recall.png")

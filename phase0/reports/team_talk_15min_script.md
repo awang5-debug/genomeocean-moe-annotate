@@ -2,122 +2,136 @@
 
 **Speaker:** Anthony Wang  
 **Deck:** `team_talk_15min_jgi.pptx`  
-**Tone:** casual, team already knows the project background.
+**Tone:** casual. Team already knows the project — skip the long primer. Walk each figure: axes, metric, takeaway.
 
 ---
 
 ## Slide 1 — Title
 
-Alright — quick update on the MoE retrieval annotator. Same 20-genome panel, same honest controls. I’m going to skip the primer and go straight to what we asked, what we got, and what I’m asking the team to decide.
-
-About 15 minutes. Interrupt anytime.
+Alright — quick update on the MoE retrieval annotator. Same 20-genome panel, same honest controls. I’m skipping background and going straight to what we asked, what the plots show, and what I’d like the team to decide. About 15 minutes. Interrupt anytime.
 
 ---
 
 ## Slide 2 — Research questions
 
-Here are the five questions we’ve been running.
+Five questions, in order:
 
-**RQ1:** with leave-genus and hard identity masking, does frozen GenomeOcean MoE routing — that F7 fingerprint — beat the amino-acid composition control, BC3?
+**RQ1.** Does frozen MoE routing — F7 — beat the amino-acid composition control, BC3, on retrieval?
 
-**RQ2:** if mean pooling is washing things out, do the fancy pooling views fix it — max, tertile, sliding windows?
+**RQ2.** If mean pooling is washing signal out, do better pooling views fix it?
 
-**RQ3:** maybe broad labels are too coarse — does exact Pfam family retrieval flip the story?
+**RQ3.** Do finer Pfam family labels favor MoE?
 
-**RQ4:** the localization / multidomain product claim — can MoE recover the query’s Pfam components better than composition?
+**RQ4.** Multidomain / localization — can MoE recover a query’s Pfam components better than composition?
 
-**RQ5:** Phase 1B — is there a niche where composition is weak and MoE actually wins? Remote families, short fragments, hypo-but-evidenced.
-
-That’s the whole scientific arc.
+**RQ5.** Is there a composition-weak niche where MoE actually wins — remote families, short fragments, hypo-but-evidenced?
 
 ---
 
 ## Slide 3 — Win rule
 
-Quick reminder how a “win” works, because I’ll keep saying Δ negative.
+How we score a win, since I’ll keep saying “delta negative.”
 
-Same panel the whole way. Leave-genus so you’re not cheating with same-genus neighbors. Hard means we drop same cluster-70 atlas mates before kNN. Metric is hit at 10. And we score it paired — MoE minus BC3 per query — with a confidence interval. Win needs the lower bound above zero.
+**Split:** leave_genus — query genus is not in the atlas.  
+**Identity:** hard — same cluster-70 atlas mates removed before kNN.  
+**Metric:** hit@10 — among the top 10 neighbors, does *any* share the target label? That’s a binary 0/1 per query.
 
-BC3 is just a twenty-dimensional composition vector. It’s the control, not the product.
+We compare them **paired**: for each query, MoE minus BC3. Win needs the mean delta positive and the confidence interval’s lower bound above zero.
+
+BC3 is just a 20-D amino-acid composition vector. Control, not the product.
 
 ---
 
 ## Slide 4 — RQ1 figure (Phase 0)
 
-This is where we were after Phase 0.
+This is the Phase 0 baseline.
 
-Blue is F7, gray is composition. On hard leave-genus broad retrieval, MoE sits around 0.76, composition around 0.85. That’s about nine points down. Very-hard is the same story.
+**What you’re looking at:** grouped bars.  
+**X-axis:** identity masking — hard vs very_hard.  
+**Y-axis:** broad-function retrieval@10 — fraction of queries where a top-10 neighbor shares the broad label.
 
-So RQ1 answer is no. That was already honest last Monday; Phase 1 was whether we could reverse it.
+Blue is F7 with mean pooling. Gray is BC3. On hard, MoE is about 0.76, composition about 0.85. The red Δ is about minus nine points. Very-hard is the same story.
+
+So RQ1 answer is no. That was already honest after Phase 0; Phase 1 asked whether we could reverse it.
 
 ---
 
 ## Slide 5 — RQ2 figure (pooling)
 
-Next we asked: maybe mean pooling is the problem.
+**Y-axis** is still broad retrieval@10. **X-axis** is aggregation method — how we turn MoE token routings into one CDS vector.
 
-We re-extracted max, mean-plus-max, tertile — five-prime / mid / three-prime — and slide-max over 300-base windows.
+Gray left bar is the BC3 control. Green is our best MoE view — tertile, meaning five-prime / middle / three-prime thirds. Then max, mean-plus-max, slide-max over 300-base windows, and plain mean.
 
-Best MoE bar is the green one, tertile, at 0.769. That’s less than one point better than mean F7. Composition is still up at 0.853. So you’re still about eight points behind.
+The dashed orange line is Phase 0 mean F7; the dotted gray line is BC3. Best MoE lands at 0.769 — less than one point over mean F7, and still about eight points under composition.
 
-Pooling is real but tiny. It does not clear the control. RQ2 is also no.
-
----
-
-## Slide 6 — RQ3 / RQ4 family and multidomain
-
-Left panel is family — exact primary Pfam. Absolute numbers are low for everyone, which we expected under hard cross-genus matching. But MoE is at 0.043 and composition at 0.257. That’s about twenty-one points, with a tight confidence interval.
-
-Right panel is multidomain full hit — did you recover all the query’s Pfams from the top ten? Same story: composition around 0.24, MoE variants around 0.03. Pooling doesn’t help here either.
-
-So finer labels do not rescue MoE. If anything the gap gets worse.
+**Takeaway:** pooling helps a little. It does not clear the control. RQ2 is also no.
 
 ---
 
-## Slide 7 — RQ4 recall detail
+## Slide 6 — RQ3 / RQ4 family and multidomain overview
 
-Same multidomain set, but now showing mean component recall next to full hit.
+Two panels, same setting: leave_genus · hard.
 
-Gray pair on the left is BC3. It recovers a meaningful fraction of domains. All the F7 views are clustered near the floor. So the localization product claim is not supported under the locked paired test.
+**Left — family.** Y-axis is family@10: exact primary HMMER Pfam match in the top 10. MoE about 0.043, composition about 0.257. Delta about minus twenty-one points, n almost ten thousand.
+
+**Right — multidomain full hit.** Y-axis is “did you recover *all* of the query’s distinct Pfams from the top-10 neighbors?” Composition around 0.24; MoE pooling variants around 0.03.
+
+Absolute rates are low for everyone under hard exact-Pfam matching — expected. The *relative* gap still goes against MoE. Finer labels do not rescue it.
 
 ---
 
-## Slide 8 — All endpoints
+## Slide 7 — RQ4 figure (component recall detail)
 
-One board for the whole Phase 0 to Phase 1 progression.
+This zooms on multidomain metrics.
 
-Every bar is MoE minus BC3 in percentage points. All negative. Broad improved a little with pooling — from minus 9.2 to minus 8.4 — but family and multidomain sit around minus 20 to minus 21.
+**X-axis:** feature view — BC3 control on the left, then F7 and two pooling variants.  
+**Y-axis:** fraction of multidomain queries.
 
-Phase 1 did not reverse Phase 0. That’s the headline.
+**Two metrics (legend):**
+
+- **Blue = mean component recall@10.** For each query with ≥2 Pfams, what share of those Pfams appear somewhere in the union of top-10 neighbors’ architectures? Average that over queries.
+- **Orange = full hit@10.** Strict version: recall equals 1 — you got every Pfam back.
+- **Gray leftmost pair = BC3**, same two metrics, just recolored so you can tell the control apart.
+
+Composition recovers a meaningful chunk. All F7 views sit near the floor. Pooling doesn’t help. So the localization product claim is not supported under the locked paired test.
+
+---
+
+## Slide 8 — All endpoints board
+
+One summary for Phase 0 → Phase 1.
+
+**X-axis:** paired delta, MoE minus BC3, in percentage points. Left of zero means MoE loses.  
+**Y-axis:** the four primary endpoints — Phase 0 broad, Phase 1 best pooling on broad, family, multidomain full hit.
+
+Broad improved a hair with pooling — minus 9.2 to minus 8.4. Family and multidomain sit around minus 20 to minus 21. Phase 1 did not reverse Phase 0.
 
 ---
 
 ## Slide 9 — RQ5 figure (composition-weak)
 
-This is the Phase 1B follow-up, plus today’s QC.
+Phase 1B follow-up, including today’s QC.
 
-Left panel is Regime A — remote family, thirty-four hundred queries. MoE hit rate about 0.05, composition about 0.20. That’s minus fifteen points, confidence interval well below zero.
+**Left panel — Regime A, remote_family.** Same leave_genus · hard. Y-axis is family hit@10 on queries whose best same-family atlas AA identity is ≤40%. n about thirty-four hundred. MoE about 0.05, BC3 about 0.20. Delta minus fifteen points.
 
-Right panel summarizes the paired gaps. A and C both fail. C — hypo-but-evidenced — is even worse, about minus twenty-one. B short fragments is the gray hatched bar: incomplete, not a fail.
+**Right panel — paired gaps by regime.** A at −15.3, C hypo-plus-HMMER at −21.0. B short fragments is the gray hatched stub: incomplete — prep exists, MoE fragment features + retrieval not done, so not a fail.
 
-Footer: today’s descriptive QC found twenty-one point eight percent zero-id on the older A slice. That’s a caution flag, not a claim that cleaning it would flip the result. Verdict stays fail on finished arms, no P0-B.
+Footer: today’s descriptive QC found 21.8% zero-id on the older A slice. Caution, not “this explains the loss.” We’re not claiming a rebuild would flip it. Verdict: fail on finished arms, no P0-B.
 
 ---
 
 ## Slide 10 — Ask
 
-So I’m asking the team to close Phase 1 as a valid negative on this panel.
-
-Then pick one next bet:
+I’d like to close Phase 1 as a valid negative on this panel, then pick one next bet:
 
 **A** — reframe the product. MoE maybe for coding / OOD / abstain; composition or HMMER for labels. Matches the evidence, cheapest.
 
 **B** — finish or deliberately abandon short fragments. Only if we still want that composition-weak shot.
 
-**C** — one controlled F6/F8 probe with a leakage audit and a pre-registered win rule. Last “same frozen MoE” shot.
+**C** — one controlled F6/F8 probe with a leakage audit and a pre-registered win rule.
 
-**D** — representation repair or retrain. That’s new project scope, not a Phase 1 patch.
+**D** — representation repair or retrain. New project scope, not a Phase 1 patch.
 
-My recommendation is A, or finish-or-drop B on purpose. I do not want to reopen pooling campaigns or P0-B scaling.
+My recommendation is A, or finish-or-drop B on purpose. I don’t want to reopen pooling campaigns or P0-B scaling.
 
 Happy to take questions.
