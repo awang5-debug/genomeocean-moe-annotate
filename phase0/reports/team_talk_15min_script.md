@@ -119,22 +119,52 @@ The footer is today’s hygiene QC. About twenty-two percent of the remote-famil
 
 ---
 
-## Slide 10 — Ask
+## Slide 10 — Why MoE loses, and what that means
 
-So here’s what I’m asking the team.
+So let me say the interpretation out loud, because “MoE loses to BC3” can sound like “throw the model away,” and that is not what I think the data say.
 
-I think we should close Phase 1 as a valid negative for frozen MoE routing as a drop-in replacement for composition on functional retrieval under these controls. The engineering is good enough that this is a science result, not a missing-job artifact.
+Why does MoE lose on these tasks? A few layered reasons.
 
-Then pick one primary follow-up:
+First, the labels we care about — broad function and Pfam family — are tightly tied to amino-acid chemistry and domain identity. BC3 is basically a clean summary of residue composition. On a problem that correlates hard with composition, that control is near purpose-built. We are not comparing MoE to a weak null; we are comparing it to a strong, task-aligned baseline.
 
-Option A is product reframing. Maybe MoE is useful for coding-region detection, out-of-distribution flags, or abstain — and composition or HMMER owns the label. That matches the evidence and it’s the cheapest.
+Second, F7 is a routing fingerprint. It summarizes how the GenomeOcean mixture-of-experts chooses experts along a DNA sequence. That is a signal about how the language model reads nucleotides. It is not, by construction, a embedding of chemical similarity or Pfam homology. So if your product claim is “neighbors in MoE space share function,” you are asking routing geometry to do a job it was not trained to advertise.
 
-Option B is finish or deliberately abandon the short-fragment regime. That’s the real composition-handicap experiment. Only worth it if we still want that shot.
+Third — and this matters — we already tested the “mean pooling washed it out” story. Tertile and sliding windows bought less than a point over mean F7. You cannot explain an eight-to-twenty-one-point deficit to composition with aggregation alone. The failure is not an engineering footnote about pooling.
 
-Option C is one controlled probe of hidden-state features like F6 or F8, with a leakage audit and a pre-registered win rule. Last “same frozen model” attempt on retrieval.
+What does that mean? It means the pre-registered claim failed: frozen MoE routing is not a drop-in replacement for composition on functional retrieval under leave-genus hard controls on this panel. That is a real negative for that product bet.
 
-Option D is representation repair or retraining. That’s new project scope, not a Phase 1 patch.
+Does that mean MoE is useless? No. It means this particular use — MoE features as the primary functional annotator versus composition — is the wrong claim. MoE can still be useful for things composition is bad at: coding versus noncoding, odd sequences, out-of-distribution flags, abstain logic, or other GenomeOcean tasks we have not made the primary endpoint here. Losing to BC3 on Pfam retrieval is evidence against one application, not a death certificate for the model.
 
-My recommendation is A, or finish-or-drop B on purpose. I do not want to reopen pooling campaigns or scale genomes from here.
+---
 
-That’s it — happy to take questions.
+## Slide 11 — Weaknesses and what would make this more robust
+
+I also want to be honest about where this project is still soft, and what would make the negative harder to dismiss — or, if we keep going, what would make a future positive more trustworthy.
+
+Weaknesses right now. The panel is twenty genomes. That is enough to block scaling under our preregistration, but it is not proof that MoE can never win on other taxa, other labels, or other tasks. Family and multidomain absolute hit rates are low for everyone under exact Pfam and hard cross-genus rules — the relative MoE gap is still clear, but the absolute numbers look grim and need careful framing. GFF Pfam on this panel was empty, so we lean on HMMER; that is scientifically better, but it is a different ground truth than the original GFF story. Regime A still has that twenty-two percent zero-id pile on descriptive QC — we have not run the confirmatory rebuild with require-observed-pident. Regime B, the true composition handicap with short fragments, is incomplete. Annotator calibration did not hit the selective-prediction targets, and earlier L3 evaluation was broken by empty GFF labels until we switched to HMMER. And we never put MoE head-to-head against a traditional search ceiling like HMMER or BLAST on the same queries in this closeout.
+
+What would make results more robust. Finish or formally abandon Regime B so “composition-weak” is either closed or defined as incomplete. Optionally rebuild Regime A under the stricter observed-pident rule and show the paired CI barely moves — that kills the “slice bug explains the gap” objection. Add an external ceiling: same queries, HMMER or DIAMOND, so we know where MoE and BC3 sit versus the classical tool, not just versus each other. Expand only after a pre-registered win somewhere — not before. If we touch F6 or F8, require a leakage audit first. Keep reporting secondary metrics — precision at ten, MRR — next to hit at ten so binary retrieval cannot hide a different ranking story. And keep calibration honest: if the fit fails the target, say failed; do not dress a fallback threshold as a calibrated operating point.
+
+Those are the knobs. None of them reopen “just pool better” as the main plan.
+
+---
+
+## Slide 12 — Ask
+
+So here is the ask.
+
+Close Phase 1 as a valid negative for frozen MoE routing as the functional label engine against BC3 on this panel. The pipeline is trustworthy enough that this is science, not a missing-job artifact.
+
+Then pick one primary next bet — not four in parallel.
+
+Option A: reframe the product. MoE is not the thing that owns Pfam labels. Composition or HMMER owns labels; MoE may still earn a role in coding detection, OOD, or abstain. That matches the evidence and costs the least.
+
+Option B: finish or deliberately abandon short fragments. That is the remaining composition-handicap experiment. Do it on purpose, or write the dated abandon note — do not leave it half-open forever.
+
+Option C: one controlled F6/F8 probe, only with leakage audit and a pre-registered win rule. Last same-frozen-model shot on retrieval.
+
+Option D: representation repair or retraining. New project. Not a Phase 1 patch.
+
+What I do not want: another pooling campaign, or scaling to P0-B genomes because maybe more data fixes a control gap this large.
+
+My recommendation is A, or finish-or-drop B deliberately. Happy to argue the interpretation — especially the “does this mean MoE is useless” question — and then lock a decision.

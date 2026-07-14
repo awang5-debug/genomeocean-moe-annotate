@@ -165,19 +165,50 @@ def build() -> Path:
             left=0.35, top=0.72, max_w=9.2, max_h=4.2,
         )
 
-    # Ask
+    # --- Closing: interpretation, weaknesses, ask ---
     s = prs.slides.add_slide(L_BODY)
-    _set_ph_text(s, 0, "Ask")
-    _set_ph_text(s, 1, "Close Phase 1 as a negative — then pick one")
+    _set_ph_text(s, 0, "Why MoE loses — and what that means")
+    _set_ph_text(s, 1, "Not “MoE is useless”")
     _fill_bullets(
         s, 2,
         [
-            "A. Reframe product (coding / OOD / abstain)",
-            "B. Finish or drop short-fragment regime",
-            "C. One F6/F8 probe (with leakage audit)",
-            "D. Representation repair = new project",
+            "Labels track AA chemistry → BC3 is near purpose-built",
+            "Routing = how the LM reads DNA, not Pfam homology",
+            "Pooling was not the failure (±1 pp vs mean F7)",
+            "Verdict: wrong product bet for this annotator claim",
+            "Still useful elsewhere: coding / OOD / abstain / other tasks",
         ],
-        size=20,
+        size=16,
+    )
+
+    s = prs.slides.add_slide(L_BODY)
+    _set_ph_text(s, 0, "Weaknesses & stronger robustness")
+    _set_ph_text(s, 1, "What would make this harder to dismiss")
+    _fill_bullets(
+        s, 2,
+        [
+            "20 genomes only — block scale-out, not universal proof",
+            "GFF Pfam empty → HMMER labels; family rates low for all",
+            "Regime A zero-id QC (21.8%) — optional confirmatory rebuild",
+            "Finish or drop Regime B (true composition handicap)",
+            "Add HMMER / BLAST ceiling; holdout taxa; calibration honesty",
+        ],
+        size=15,
+    )
+
+    s = prs.slides.add_slide(L_BODY)
+    _set_ph_text(s, 0, "Ask")
+    _set_ph_text(s, 1, "Close Phase 1 negative — pick one primary bet")
+    _fill_bullets(
+        s, 2,
+        [
+            "A. Reframe: MoE ≠ label engine; composition / HMMER own labels",
+            "B. Finish or abandon short-fragment regime (deliberately)",
+            "C. One F6/F8 probe + leakage audit + pre-registered win",
+            "D. Representation repair / retrain = new project",
+            "Do not: more pooling campaigns or P0-B scale-up",
+        ],
+        size=15,
     )
 
     prs.save(str(OUT))
