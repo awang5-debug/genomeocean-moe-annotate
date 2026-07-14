@@ -166,16 +166,17 @@ def build() -> Path:
     # 9. RQ5 Phase 1B
     s = prs.slides.add_slide(L_BODY)
     _set_ph_text(s, 0, "RQ5 — Composition-weak niches")
-    _set_ph_text(s, 1, "Phase 1B (early)")
+    _set_ph_text(s, 1, "Phase 1B + today’s QC (Jul 14)")
     _fill_bullets(
         s, 2,
         [
-            "A remote family: still −15 pp",
-            "C hypo+HMMER: still −21 pp",
-            "B short fragments: not done yet",
-            "Fail on finished arms — not P0-B",
+            "A remote family (n=3417): MoE loses (~−15 pp)",
+            "C hypo+HMMER (n=695): MoE loses (~−21 pp)",
+            "B short fragments: still incomplete",
+            "QC: 21.8% zero-id (descriptive) — caution, not a rebuild yet",
+            "Verdict: Fail on A±C · no P0-B",
         ],
-        size=20,
+        size=18,
     )
 
     # 10. Ask

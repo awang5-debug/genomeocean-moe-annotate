@@ -94,15 +94,15 @@ Phase 1 did not reverse Phase 0. That’s the headline.
 
 ## Slide 9 — RQ5 Phase 1B
 
-We started the composition-weak follow-up after closeout.
+We started the composition-weak follow-up after closeout. Hygiene QC from today is in.
 
-Regime A — remote same-family neighbors under 40% AA identity — MoE still loses, about fifteen points.
+Regime A — remote same-family neighbors under 40% AA identity — about thirty-four hundred queries. MoE still loses, about fifteen points. Regime C — hypothetical broad label but HMMER finds a family — six hundred ninety-five queries, still about twenty-one points down.
 
-Regime C — hypothetical broad label but HMMER finds a family — still about twenty-one points down.
+Regime B — short fragments — prep is done; MoE fragment features and retrieval aren’t finished. So B is incomplete, not a fail.
 
-Regime B — short fragments — is the true composition handicap. Prep is done; MoE fragment features and retrieval aren’t finished yet. So B is incomplete, not a fail.
+Today’s slice QC: twenty-one point eight percent zero-id — seven hundred forty-four out of three thousand four hundred seventeen. That sits in the caution band. Important caveat: this is descriptive QC on the older AC slice. It does not have the m8 hit counts yet, and we have not run the confirmatory rebuild with require-observed-pident. So I’m not claiming a pipeline bug explains the minus fifteen. If we want that sensitivity check, that’s a separate rebuild job.
 
-Decision language: fail on the arms we finished; don’t treat that as a fragment fail; and don’t scale to P0-B off this.
+Decision language from today: fail on the arms we finished; don’t treat that as a fragment fail; don’t scale to P0-B.
 
 ---
 
