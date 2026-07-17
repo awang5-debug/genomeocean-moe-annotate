@@ -81,12 +81,15 @@ def main(argv: list[str] | None = None) -> int:
                    default=Path("phase0/reports/diamond_family_ceiling.json"))
     p.add_argument("--rd-json", type=Path,
                    default=Path("phase0/reports/geometry_umap_leiden.json"))
+    p.add_argument("--pca-diagnostic-json", type=Path,
+                   default=Path("phase0/reports/pca_confounder_diagnostics.json"))
     p.add_argument("--output", type=Path,
                    default=Path("phase0/reports/geometry_residual_decision.md"))
     args = p.parse_args(argv)
 
     g1, g2 = _load(args.g1_json), _load(args.g2_json)
     g3, rd = _load(args.g3_json), _load(args.rd_json)
+    pca_diagnostic = _load(args.pca_diagnostic_json)
     contract_error = sidecar_contract_error(g1, g2)
     if contract_error:
         status, interpretation = "incomplete", contract_error
@@ -95,7 +98,10 @@ def main(argv: list[str] | None = None) -> int:
     if g1 is not None:
         expected_commit = g1.get("code_commit")
         expected_panel = g1.get("panel_fingerprint_sha256")
-        for block, claim in ((g3, "G3"), (rd, "RQ-D_diagnostic")):
+        for block, claim in (
+            (g3, "G3"), (rd, "RQ-D_diagnostic"),
+            (pca_diagnostic, "RQ-D_PCA_diagnostic"),
+        ):
             if block is not None and (
                 block.get("claim") != claim
                 or block.get("code_commit") != expected_commit
@@ -110,6 +116,9 @@ def main(argv: list[str] | None = None) -> int:
         ("G3 DIAMOND reference", g3.get("status") if g3 else "missing",
          f"shared n={g3.get('n_shared_queries')}" if g3 else "descriptive stage absent"),
         ("RQ-D diagnostic", rd.get("status") if rd else "missing",
+         "not a Pass metric"),
+        ("RQ-D PCA/confounder diagnostic",
+         pca_diagnostic.get("status") if pca_diagnostic else "missing",
          "not a Pass metric"),
     ]
     lines = [
@@ -151,6 +160,9 @@ def main(argv: list[str] | None = None) -> int:
         "g2_status": g2.get("status") if g2 else "missing",
         "g3_status": g3.get("status") if g3 else "missing",
         "rq_d_status": rd.get("status") if rd else "missing",
+        "pca_diagnostic_status": (
+            pca_diagnostic.get("status") if pca_diagnostic else "missing"
+        ),
         "generated_utc": utc_now(),
         "code_commit": git_head_sha(_HERE.parents[1]) or "",
     }, indent=2) + "\n")

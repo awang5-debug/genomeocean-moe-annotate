@@ -19,6 +19,10 @@ sys.path.insert(0, str(PHASE0))
 from lib.moe_feature_store import MoEFeatures  # noqa: E402
 from lib.moe_feature_views import compute_f7  # noqa: E402
 from lib.pca_numpy import pca_fit_atlas  # noqa: E402
+from lib.paired_stats import sign_test  # noqa: E402
+from lib.phase1c_geometry_config import (  # noqa: E402
+    F7_PCA_RANKS, PRIMARY_VIEW, VIEW_SPECS, derived_view_specs,
+)
 
 
 def _load(name: str, filename: str):
@@ -84,15 +88,21 @@ def test_reduced_view_reuses_max_rank_fit_and_saves_model(
     mod = _load("reduce36", "36_build_reduced_views.py")
     calls = []
     original = mod.pca_fit_atlas
+    original_spectrum = mod.pca_fit_atlas_with_spectrum
 
     def counted(*args, **kwargs):
         calls.append(args[2])
         return original(*args, **kwargs)
 
+    def counted_spectrum(*args, **kwargs):
+        calls.append(args[2])
+        return original_spectrum(*args, **kwargs)
+
     monkeypatch.setattr(mod, "pca_fit_atlas", counted)
+    monkeypatch.setattr(mod, "pca_fit_atlas_with_spectrum", counted_spectrum)
     assert mod.main([
         "--features-dir", str(tmp_path), "--metadata", str(meta),
-        "--ranks", "5,8",
+        "--ranks", "5,8", "--no-secondary-views",
     ]) == 0
     # One F7 rank-8 fit plus one F2 rank-20 fit; rank 5 is sliced from rank 8.
     assert calls == [8, 20]
@@ -185,6 +195,41 @@ def test_fold_specific_pca_does_not_fit_on_heldout_values() -> None:
     )
     assert np.allclose(tr1, tr2)
     assert not np.allclose(te1, te2)
+
+
+def test_phase1c_geometry_config_is_internally_consistent() -> None:
+    assert F7_PCA_RANKS == (20, 50, 96, 200)
+    assert VIEW_SPECS[PRIMARY_VIEW]["role"] == "confirmatory"
+    assert VIEW_SPECS[PRIMARY_VIEW]["preprocessing"] == "atlas_pc_standardize"
+    assert VIEW_SPECS["F7_pca20_varpres"]["preprocessing"] == "variance_preserving"
+    assert set(derived_view_specs()) <= set(VIEW_SPECS)
+
+
+def test_ndcg_and_neighbor_attrition_are_explicit() -> None:
+    mod = _load("retrieval08_ndcg", "08_retrieval.py")
+    sim = np.asarray([0.9, 0.8, 0.7, 0.6])
+    excluded = np.asarray([False, False, False, True])
+    value, available, relevant = mod.ndcg_at_k(
+        sim, excluded, ["A", "B", "A", "A"], "A", 3,
+    )
+    expected = (1.0 + 1.0 / np.log2(4.0)) / (
+        1.0 + 1.0 / np.log2(3.0)
+    )
+    assert value == pytest.approx(expected)
+    assert available == 3
+    assert relevant == 2
+    no_relevant, _, relevant = mod.ndcg_at_k(
+        sim, excluded, ["B", "B", "B", "A"], "A", 3,
+        relevant_available=0,
+    )
+    assert np.isnan(no_relevant)
+    assert relevant == 0
+
+
+def test_confirmatory_sign_test_is_exact_two_sided_binomial() -> None:
+    wins, losses, ties, p_value = sign_test([1, 1, 1, 1, 1], [0, 0, 0, 0, 0])
+    assert (wins, losses, ties) == (5, 0, 0)
+    assert p_value == pytest.approx(0.0625)
 
 
 def test_probe_records_nonconvergence(monkeypatch) -> None:
@@ -438,10 +483,16 @@ def test_diamond_main_end_to_end_with_mock_binary(tmp_path: Path, monkeypatch) -
     fasta.write_text("".join(f">{cid}\nMAAAAA\n" for cid in ids))
     commit = mod.git_head_sha(mod._HERE.parents[1]) or ""
     per_query = tmp_path / "per_query.tsv"
+    retrieval_atlas = tmp_path / "per_query_atlas_ids.tsv"
+    retrieval_atlas.write_text("cds_id\n" + "".join(f"a{i}\n" for i in range(10)))
+    retrieval_atlas_hash = hashlib.sha256(
+        ("\n".join(sorted(f"a{i}" for i in range(10))) + "\n").encode()
+    ).hexdigest()
     pq_fields = [
         "query_cds_id", "feature_view", "identity_setting", "label_field",
         "split_policy", "hit_at_10", "precision_at_10", "rank_first_hit",
-        "rr_first_hit", "code_commit",
+        "rr_first_hit", "atlas_ids_path", "atlas_set_sha256",
+        "panel_fingerprint_sha256", "code_commit",
     ]
     with open(per_query, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=pq_fields, delimiter="\t")
@@ -454,6 +505,11 @@ def test_diamond_main_end_to_end_with_mock_binary(tmp_path: Path, monkeypatch) -
                     "split_policy": "leave_genus", "hit_at_10": "1",
                     "precision_at_10": "0.5", "rank_first_hit": "1",
                     "rr_first_hit": "1", "code_commit": commit,
+                    "atlas_ids_path": str(retrieval_atlas),
+                    "atlas_set_sha256": retrieval_atlas_hash,
+                    "panel_fingerprint_sha256": hashlib.sha256(
+                        metadata.read_bytes()
+                    ).hexdigest(),
                 })
     g1 = tmp_path / "g1.json"
     g1.write_text(json.dumps({
@@ -506,6 +562,16 @@ def test_cluster_best_family_f1_and_shuffle_metric_name() -> None:
     assert mod.cluster_best_family_f1(clusters, families) == pytest.approx(1.0)
 
 
+def test_pca_confounder_helpers_report_variance_and_category_association() -> None:
+    mod = _load("pca43_helpers", "43_pca_confounder_diagnostics.py")
+    assert mod._threshold_ranks(np.asarray([0.5, 0.3, 0.15, 0.05])) == {
+        "k80": 2, "k90": 3, "k95": 3,
+    }
+    values = np.asarray([0.0, 0.0, 10.0, 10.0])
+    labels = np.asarray(["A", "A", "B", "B"])
+    assert mod.eta_squared(values, labels) == pytest.approx(1.0)
+
+
 @pytest.mark.parametrize(
     "g1,g2,expected",
     [
@@ -543,7 +609,25 @@ def test_decision_rejects_stale_or_mismatched_sidecars() -> None:
     ) is not None
 
 
-def test_views_retrieval_summary_end_to_end(tmp_path: Path) -> None:
+def test_geometry_summary_rejects_stale_per_query_provenance() -> None:
+    mod = _load("summary38_stale", "38_geometry_retrieval_summary.py")
+    row = {
+        "query_cds_id": "q", "feature_view": "F7_pca20",
+        "identity_setting": "hard", "label_field": "broad",
+        "split_policy": "leave_genus", "preprocessing": "atlas_pc_standardize",
+        "atlas_set_sha256": "atlas", "panel_fingerprint_sha256": "panel",
+        "code_commit": "old",
+    }
+    with pytest.raises(ValueError, match="code_commit"):
+        mod.validate_per_query_contract(
+            [row], commit="new", panel_fingerprint="panel",
+            split="leave_genus",
+        )
+
+
+def test_views_retrieval_summary_end_to_end(
+    tmp_path: Path, monkeypatch,
+) -> None:
     """Exercise 36→37→08→38 contracts on one synthetic locked split."""
     rng = np.random.default_rng(11)
     n, n_atlas = 80, 40
@@ -551,6 +635,7 @@ def test_views_retrieval_summary_end_to_end(tmp_path: Path) -> None:
     feature_dir.mkdir()
     f2 = rng.normal(size=(n, 96)).astype(np.float32)
     f5 = rng.normal(size=(n, 716)).astype(np.float32)
+    f5[0] = np.nan  # BC3 remains finite: paired common pool must drop this atlas row
     random_atlas = list(range(30))
     f7 = compute_f7(f2, f5, random_atlas)
     for name, arr in (("F2", f2), ("F5", f5), ("F7", f7)):
@@ -597,10 +682,21 @@ def test_views_retrieval_summary_end_to_end(tmp_path: Path) -> None:
     ablate37 = _load("e2e_ablate37", "37_build_ablated_views.py")
     retrieval08 = _load("e2e_retrieval08", "08_retrieval.py")
     summary38 = _load("e2e_summary38", "38_geometry_retrieval_summary.py")
+    diagnostic43 = _load("e2e_diagnostic43", "43_pca_confounder_diagnostics.py")
+    diamond42 = _load("e2e_diamond42", "42_diamond_family_ceiling.py")
     assert reduce36.main([
         "--features-dir", str(feature_dir), "--metadata", str(metadata),
-        "--ranks", "20",
+        "--atlas-members", str(atlas), "--ranks", "20",
     ]) == 0
+    assert np.allclose(
+        np.load(feature_dir / "F7_pca20.npy"),
+        np.load(feature_dir / "F7_pca20_varpres.npy"),
+        equal_nan=True,
+    )
+    assert np.load(feature_dir / "F5_pca20.npy").shape == (n, 20)
+    assert np.load(feature_dir / "F7_blockbalanced_pca20.npy").shape == (n, 20)
+    primary_model = np.load(feature_dir / "F7_pca20.model.npz")
+    assert "full_explained_variance_ratio" in primary_model
     assert ablate37.main([
         "--features-dir", str(feature_dir), "--metadata", str(metadata),
     ]) == 0
@@ -609,7 +705,7 @@ def test_views_retrieval_summary_end_to_end(tmp_path: Path) -> None:
         per_query = tmp_path / f"{label}_per_query.tsv"
         metrics = tmp_path / f"{label}_metrics.tsv"
         argv = [
-            "--fresh", "--views", "F7_pca20,BC3_aa",
+            "--fresh", "--paired-common-pool", "--views", "F7_pca20,BC3_aa",
             "--metadata", str(metadata), "--vectors", str(vectors),
             "--f2", str(feature_dir / "F2.npy"),
             "--features-dir", str(feature_dir),
@@ -621,6 +717,10 @@ def test_views_retrieval_summary_end_to_end(tmp_path: Path) -> None:
         if label == "family":
             argv.extend(["--family-labels", str(families)])
         assert retrieval08.main(argv) == 0
+        pq_rows = list(csv.DictReader(open(per_query), delimiter="\t"))
+        assert len({row["atlas_set_sha256"] for row in pq_rows}) == 1
+        paired_atlas_ids = Path(pq_rows[0]["atlas_ids_path"]).read_text().splitlines()
+        assert "c0" not in paired_atlas_ids
         per_query_paths.append(per_query)
     report = tmp_path / "summary.md"
     assert summary38.main([
@@ -633,3 +733,52 @@ def test_views_retrieval_summary_end_to_end(tmp_path: Path) -> None:
     assert sidecar["primary_comparison_present"] is True
     assert sidecar["n_scored_primary_broad"] == 40
     assert sidecar["status"] == "underpowered"
+    primary = sidecar["comparisons"]["F7_pca20__broad__hard"]
+    assert primary["clustered_by_genome"]["n_genomes"] == 10
+    assert primary["focus_attrition"]["n_zero"] == 0
+    diagnostic_report = tmp_path / "pca_diagnostic.md"
+    assert diagnostic43.main([
+        "--metadata", str(metadata), "--vectors", str(vectors),
+        "--features-dir", str(feature_dir), "--family-labels", str(families),
+        "--view", "F7_pca20", "--output", str(diagnostic_report),
+    ]) == 0
+    diagnostic_sidecar = json.loads(
+        diagnostic_report.with_suffix(".json").read_text()
+    )
+    assert diagnostic_sidecar["complete"] is True
+    assert diagnostic_sidecar["variance_threshold_ranks"]["k80"] is not None
+
+    fasta = tmp_path / "proteins.faa"
+    fasta.write_text("".join(f">c{i}\nMAAAAA\n" for i in range(n)))
+    fake_diamond = tmp_path / "diamond"
+    fake_diamond.write_text("")
+    real_run = diamond42.subprocess.run
+
+    def fake_run(command, check=False, **kwargs):
+        if command[0] == "git":
+            return real_run(command, check=check, **kwargs)
+        if "blastp" in command:
+            out = Path(command[command.index("--out") + 1])
+            lines = []
+            for q in range(n_atlas, n):
+                order = list(range(q % 2, n_atlas, 2))
+                lines.extend(
+                    f"c{q}\tc{atlas_i}\t{100 - rank}\n"
+                    for rank, atlas_i in enumerate(order)
+                )
+            out.write_text("".join(lines))
+        return None
+
+    monkeypatch.setattr(diamond42, "_diamond_path", lambda explicit: fake_diamond)
+    monkeypatch.setattr(diamond42.subprocess, "run", fake_run)
+    diamond_report = tmp_path / "diamond.md"
+    assert diamond42.main([
+        "--metadata", str(metadata), "--protein-faa", str(fasta),
+        "--atlas-members", str(atlas), "--family-labels", str(families),
+        "--retrieval-per-query", str(per_query_paths[1]),
+        "--g1-json", str(report.with_suffix(".json")),
+        "--f7-view", "F7_pca20",
+        "--diamond", str(fake_diamond), "--workdir", str(tmp_path / "diamond_work"),
+        "--output", str(diamond_report),
+    ]) == 0
+    assert json.loads(diamond_report.with_suffix(".json").read_text())["complete"]

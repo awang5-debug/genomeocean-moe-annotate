@@ -16,7 +16,7 @@ MOE_VIEW_NAMES = (
 
 # Additional matrices written by Phase 1C geometry / ablation scripts.
 GEOM_VIEW_PREFIXES = (
-    "F7_pca", "F2_pca", "F7_no_", "F7_drop_", "F7_noise_",
+    "F7_pca", "F2_pca", "F5_pca", "F7_no_", "F7_drop_", "F7_noise_",
 )
 
 

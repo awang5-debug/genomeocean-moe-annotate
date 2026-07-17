@@ -54,12 +54,20 @@ export MKL_NUM_THREADS="${THREADS}"
 export OPENBLAS_NUM_THREADS="${THREADS}"
 PQ_BROAD="${REPO_DIR}/phase0/retrieval/geometry_g1_broad_per_query.tsv"
 PQ_FAM="${REPO_DIR}/phase0/retrieval/geometry_g1_family_per_query.tsv"
+PCA_RANKS="$("${PYTHON}" -c \
+    "import sys; sys.path.insert(0, 'phase0'); from lib.phase1c_geometry_config import F7_PCA_RANKS; print(','.join(map(str, F7_PCA_RANKS)))")"
+VIEWS="$("${PYTHON}" -c \
+    "import sys; sys.path.insert(0, 'phase0'); from lib.phase1c_geometry_config import retrieval_view_ids; print(','.join(retrieval_view_ids()))")"
+DERIVED_VIEWS="$("${PYTHON}" -c \
+    "import sys; sys.path.insert(0, 'phase0'); from lib.phase1c_geometry_config import derived_view_specs; print(' '.join(derived_view_specs()))")"
+MAX_PCA_VIEW="$("${PYTHON}" -c \
+    "import sys; sys.path.insert(0, 'phase0'); from lib.phase1c_geometry_config import F7_PCA_RANKS; print(f'F7_pca{max(F7_PCA_RANKS)}')")"
 
 mkdir -p phase0/logs phase0/retrieval phase0/reports
 
 echo "=== preflight ==="
-if ! git diff --quiet -- phase0/lib phase0/p0a submit/p0a || \
-        ! git diff --cached --quiet -- phase0/lib phase0/p0a submit/p0a; then
+if [ -n "$(git status --porcelain --untracked-files=all -- \
+        phase0/lib phase0/p0a submit/p0a)" ]; then
     echo "ERROR: Phase 1C code has uncommitted changes; commit/pull before running" >&2
     exit 1
 fi
@@ -271,34 +279,40 @@ fi
 
 if has_stage views; then
     echo "=== views: atlas-fit PCA and locked ablations ==="
-    rm -f \
-        "${FEAT}"/F7_pca{20,50,96}.{npy,model.npz,provenance.json} \
-        "${FEAT}"/F2_pca20.{npy,model.npz,provenance.json} \
-        "${FEAT}"/F7_no_F{2,5}.{npy,provenance.json} \
-        "${FEAT}"/F7_drop_F2_L{0toL3,8toL11}.{npy,provenance.json}
+    for view in ${DERIVED_VIEWS}; do
+        rm -f "${FEAT}/${view}.npy" "${FEAT}/${view}.model.npz" \
+            "${FEAT}/${view}.provenance.json"
+    done
     # Validate the historical F7 construction before the more expensive PCA.
     "${PYTHON}" phase0/p0a/37_build_ablated_views.py \
         --features-dir "${FEAT}" --metadata "${META}"
     "${PYTHON}" phase0/p0a/36_build_reduced_views.py \
-        --features-dir "${FEAT}" --metadata "${META}" --ranks 20,50,96
+        --features-dir "${FEAT}" --metadata "${META}" \
+        --atlas-members "${ATLAS}" --ranks "${PCA_RANKS}"
 fi
 
 check_geometry_views() {
-    "${PYTHON}" - "${FEAT}" "${META}" "$1" "${REPO_DIR}" <<'PY'
+    "${PYTHON}" - "${FEAT}" "${META}" "$1" "${REPO_DIR}" "${ATLAS}" <<'PY'
 import csv, hashlib, json, subprocess, sys
 from pathlib import Path
 import numpy as np
 feat = Path(sys.argv[1])
 metadata, mode, repo = Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
+atlas_members = Path(sys.argv[5])
+sys.path.insert(0, str(repo / "phase0"))
+from lib.phase1c_geometry_config import (
+    F7_PCA_RANKS, PRIMARY_VIEW, derived_view_specs, preprocessing_for_view,
+)
 rows = list(csv.DictReader(open(metadata), delimiter="\t"))
 n = len(rows)
-required = {"F7_pca20": 20}
-if mode == "g1":
-    required.update({
-        "F7_pca50": 50, "F7_pca96": 96, "F2_pca20": 20,
-        "F7_no_F5": 96, "F7_no_F2": 716,
-        "F7_drop_F2_L0toL3": 812, "F7_drop_F2_L8toL11": 812,
-    })
+all_specs = derived_view_specs()
+required = (
+    all_specs if mode == "g1"
+    else {
+        PRIMARY_VIEW: all_specs[PRIMARY_VIEW],
+        f"F7_pca{max(F7_PCA_RANKS)}": all_specs[f"F7_pca{max(F7_PCA_RANKS)}"],
+    }
+)
 def file_sha(path):
     digest = hashlib.sha256()
     with open(path, "rb") as f:
@@ -312,10 +326,12 @@ source_hashes = {
     "source_f2_sha256": file_sha(feat / "F2.npy"),
     "source_f5_sha256": file_sha(feat / "F5.npy"),
     "metadata_sha256": file_sha(metadata),
+    "atlas_members_sha256": file_sha(atlas_members),
 }
 if mode == "g1":
     source_hashes["source_f7_sha256"] = file_sha(feat / "F7.npy")
-for name, dim in required.items():
+for name, spec in required.items():
+    dim = int(spec["dim"])
     path = feat / f"{name}.npy"
     assert path.is_file(), f"missing geometry view {path}"
     assert np.load(path, mmap_mode="r").shape == (n, dim), (name, dim)
@@ -326,23 +342,37 @@ for name, dim in required.items():
     assert prov.get("metadata_sha256") == source_hashes["metadata_sha256"], (
         f"stale metadata provenance: {name}"
     )
-    if name.startswith(("F7_pca", "F2_pca")):
+    if spec["family"] == "pca":
+        assert prov.get("atlas_members_sha256") == source_hashes["atlas_members_sha256"]
+    if spec["family"] == "pca":
         assert prov.get("fit_policy") == (
             "leave_genus atlas eligible finite rows only"
         ), f"wrong fit policy: {name}"
-        assert prov.get("source_f2_sha256") == source_hashes["source_f2_sha256"]
-        if name.startswith("F7_pca"):
+        assert prov.get("post_pca_preprocessing") == preprocessing_for_view(name)
+        if name.startswith("F2_"):
+            assert prov.get("source_f2_sha256") == source_hashes["source_f2_sha256"]
+        elif name.startswith("F5_"):
+            assert prov.get("source_f5_sha256") == source_hashes["source_f5_sha256"]
+        else:
             assert "split_leave_genus atlas" in prov.get("source", "")
+            assert prov.get("source_f2_sha256") == source_hashes["source_f2_sha256"]
             assert prov.get("source_f5_sha256") == source_hashes["source_f5_sha256"]
     else:
         assert prov.get("block_id") == name, f"wrong block provenance: {name}"
-        for key, value in source_hashes.items():
-            assert prov.get(key) == value, f"stale {key}: {name}"
+        for key in (
+            "source_f2_sha256", "source_f5_sha256",
+            "source_f7_sha256", "metadata_sha256",
+        ):
+            assert prov.get(key) == source_hashes[key], f"stale {key}: {name}"
 
+atlas_member_ids = {
+    line.strip() for line in atlas_members.read_text().splitlines() if line.strip()
+}
 atlas_idx = np.asarray([
     i for i, row in enumerate(rows)
     if row.get("eligible") == "True"
     and row.get("split_leave_genus") == "atlas"
+    and row.get("cds_id") in atlas_member_ids
 ], dtype=int)
 f2 = np.load(feat / "F2.npy", mmap_mode="r")
 f5 = np.load(feat / "F5.npy", mmap_mode="r")
@@ -353,15 +383,22 @@ combined_fit = atlas_idx[
 fit_hash = hashlib.sha256(
     ("\n".join(rows[int(i)]["cds_id"] for i in combined_fit) + "\n").encode()
 ).hexdigest()
-f7_prov = json.loads((feat / "F7_pca20.provenance.json").read_text())
+f7_prov = json.loads((feat / f"{PRIMARY_VIEW}.provenance.json").read_text())
 assert f7_prov.get("fit_cds_ids_sha256") == fit_hash, "wrong F7 PCA fit rows"
+max_pca_view = f"F7_pca{max(F7_PCA_RANKS)}"
+max_model = np.load(feat / f"{max_pca_view}.model.npz")
+assert "full_explained_variance_ratio" in max_model, "missing full PCA spectrum"
+assert len(max_model["full_explained_variance_ratio"]) == 812
 if mode == "g1":
-    f2_fit = atlas_idx[np.isfinite(f2[atlas_idx]).all(axis=1)]
-    f2_fit_hash = hashlib.sha256(
-        ("\n".join(rows[int(i)]["cds_id"] for i in f2_fit) + "\n").encode()
-    ).hexdigest()
     f2_prov = json.loads((feat / "F2_pca20.provenance.json").read_text())
-    assert f2_prov.get("fit_cds_ids_sha256") == f2_fit_hash, "wrong F2 PCA fit rows"
+    assert f2_prov.get("fit_cds_ids_sha256") == fit_hash, "wrong F2 PCA fit rows"
+    f5_prov = json.loads((feat / "F5_pca20.provenance.json").read_text())
+    assert f5_prov.get("fit_cds_ids_sha256") == fit_hash, "wrong F5 PCA fit rows"
+    for name, spec in required.items():
+        if spec["family"] != "pca" or name.startswith(("F2_", "F5_")):
+            continue
+        prov = json.loads((feat / f"{name}.provenance.json").read_text())
+        assert prov.get("fit_cds_ids_sha256") == fit_hash, f"wrong PCA fit rows: {name}"
 print("geometry view/provenance checks OK")
 PY
 }
@@ -372,17 +409,17 @@ if has_stage g1; then
     rm -f \
         phase0/retrieval/geometry_g1_{broad,family}_metrics.tsv \
         "${PQ_BROAD}" "${PQ_FAM}" \
+        "${PQ_BROAD%.tsv}_atlas_ids.tsv" "${PQ_FAM%.tsv}_atlas_ids.tsv" \
         phase0/reports/geometry_retrieval_summary.{md,json}
-    VIEWS="F7_pca20,F7_pca50,F7_pca96,F2_pca20,F7,F7_no_F5,F7_no_F2,F7_drop_F2_L0toL3,F7_drop_F2_L8toL11,BC3_aa"
     "${PYTHON}" phase0/p0a/08_retrieval.py \
-        --fresh --views "${VIEWS}" --atlas-members "${ATLAS}" \
+        --fresh --paired-common-pool --views "${VIEWS}" --atlas-members "${ATLAS}" \
         --split-policy leave_genus --query-split query \
         --identity hard --identity very_hard \
         --label-field broad \
         --output phase0/retrieval/geometry_g1_broad_metrics.tsv \
         --per-query-output "${PQ_BROAD}"
     "${PYTHON}" phase0/p0a/08_retrieval.py \
-        --fresh --views "${VIEWS}" --atlas-members "${ATLAS}" \
+        --fresh --paired-common-pool --views "${VIEWS}" --atlas-members "${ATLAS}" \
         --split-policy leave_genus --query-split query \
         --identity hard --identity very_hard \
         --label-field family --family-labels "${FAM}" \
@@ -461,11 +498,17 @@ if has_stage diagnostic; then
     check_geometry_views diagnostic
     rm -f \
         phase0/reports/geometry_umap_leiden.{md,json,png} \
-        phase0/reports/geometry_umap_leiden_embeddings.npz
+        phase0/reports/geometry_umap_leiden_embeddings.npz \
+        phase0/reports/pca_confounder_diagnostics.{md,json} \
+        phase0/reports/pca_confounder_diagnostics_{per_pc.tsv,scree.png}
     "${PYTHON}" phase0/p0a/40_routing_umap_leiden_report.py \
         --metadata "${META}" --vectors "${VEC}" --features-dir "${FEAT}" \
         --family-labels "${FAM}" --moe-view F7_pca20 \
         --output phase0/reports/geometry_umap_leiden.md
+    "${PYTHON}" phase0/p0a/43_pca_confounder_diagnostics.py \
+        --metadata "${META}" --vectors "${VEC}" --features-dir "${FEAT}" \
+        --family-labels "${FAM}" --view "${MAX_PCA_VIEW}" \
+        --output phase0/reports/pca_confounder_diagnostics.md
 fi
 
 if has_stage g3; then

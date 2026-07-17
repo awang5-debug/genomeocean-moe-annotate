@@ -25,6 +25,45 @@ provenance sidecar also records the exact executing commit.
 
 ---
 
+## Methods addendum — 2026-07-17, before successful G1 inspection
+
+The confirmatory endpoint remains `F7_pca20` versus BC3_aa under
+`leave_genus · hard · broad hit@10`, with the same win rule. The following are
+predeclared secondary analyses and cannot replace that gate:
+
+- nested F7 PCA ranks 50, 96, and exploratory 200;
+- the same PCA-20 scores with variance-preserving cosine retrieval;
+- F2→PCA20, F5→PCA20, and block-balanced F7→PCA20;
+- `very_hard` retrieval;
+- nDCG@10, macro-by-label summaries, per-genome effects, and genome-clustered
+  bootstrap uncertainty;
+- PCA EVR, loading, GC/length/composition, taxonomy, and label-association
+  diagnostics.
+
+The locked primary applies endpoint-atlas coordinate standardization to retained
+PC scores before L2/cosine retrieval. This is whitening-like PC rescaling, not
+merely top-k variance retention. The variance-preserving PCA-20 secondary keeps
+the saved PCA score variances and applies only L2 normalization. Because broad
+and family endpoints have different evaluable atlas subsets, their
+post-PCA standardization parameters can differ; comparisons are made only
+within endpoint.
+
+Within each endpoint, every G1 view and BC3_aa uses the exact same finite
+atlas/query CDS pool. The pool IDs and hash are saved. Family support (≥5 atlas
+members) is computed after this intersection, and only queries with a supported
+atlas family are scored. All labeled atlas families remain candidate
+distractors; low-support families are not removed from the neighbor database.
+PCA fitting starts from the exact frozen atlas-member manifest and records its
+hash; non-finite rows are excluded identically by the saved fit-row hash.
+
+PCA-200 is the only added rank; PCA-100 is not run because it is effectively
+duplicative of PCA-96. k80/k90/k95 are reported from the atlas-only full EVR
+spectrum but are not promoted to retrieval views. No reducer or rank is selected
+after observing query outcomes. External-panel expansion is deferred until
+Phase 1C methods are frozen.
+
+---
+
 ## Overarching goal
 
 Decide whether frozen GenomeOcean MoE routing should **replace**, **sidecar**, or **cede** BC3_aa for functional CDS annotation under `leave_genus` · `hard` on the locked 20-genome panel. Phase 0–1 answered **replace = No**. Phase 1C tests geometry rescue, residual/advisor value, and placement against a DIAMOND sequence-search reference.
@@ -90,14 +129,25 @@ only in legacy filenames, not as a scientific claim.
 | Identity | Primary `hard` (`cluster_70`); also log `very_hard` |
 | Labels | broad YAML; family = `family_labels_hmmer.tsv` |
 | PCA fit | G1: rebuild F7 from F2/F5 with scaling and PCA fit on **leave_genus atlas rows only**. G2: training genomes only inside every fold |
-| Protocol | Same standardize + cosine for all retrieval views |
+| Protocol | Existing/full views use atlas standardization + cosine. PCA primary uses endpoint-atlas PC standardization + cosine; `F7_pca20_varpres` preserves PCA score variance before cosine |
 
 ---
 
 ## Metrics
 
-**Retrieval (G1):** hit@10 (primary), precision@10, MRR/first-hit; paired Δ + bootstrap 95% CI on mean Δ + sign test.
+**Retrieval (G1):** hit@10 (primary), precision@10, global first-hit MRR,
+nDCG@10; paired Δ + CDS bootstrap 95% CI on mean Δ + sign test.
+Precision@10 uses a fixed denominator of 10; unavailable post-mask slots count
+as zero. nDCG is undefined and excluded from its aggregate when no relevant
+post-mask atlas item exists, with that count reported. The confirmatory sign
+test is the exact two-sided binomial test over discordant pairs (ties excluded).
 Win: Δ>0 and CI_lo>0 and p(sign)<0.05; n_scored ≥ 500.
+Secondary robustness reports per-genome mean Δ, equal-genome bootstrap CI,
+genome wins/losses, macro-by-label performance with minimum 20 queries/label,
+and pre-mask/zero-positive/zero-neighbor/1–9/≥10 post-mask counts for both
+methods. Macro-label values are descriptive, use one frozen common label
+universe, and report focus/control hit@10 and precision@10. These do not alter
+the gate.
 
 **Probe (G2):** fixed-class macro-F1 primary; accuracy, balanced accuracy, and
 MCC secondary. Save per-CDS out-of-fold predictions and fold IDs. Bootstrap paired
@@ -129,7 +179,8 @@ not include non-coding RNA classes.
 2. G1 supporting: same · family
 3. G2: concat vs BC3 macro-F1 (broad)
 4. Ablation ranking + UMAP = supporting / diagnostic
-5. PCA 50/96, noise sweeps = exploratory unless addendum
+5. PCA 50/96 supporting; PCA-200, F5-PCA20, block-balanced PCA20, and
+   variance-preserving PCA20 exploratory
 6. G3 DIAMOND sequence-search reference table (parallel OK)
 
 ---
@@ -161,10 +212,13 @@ Noise-per-layer: exploratory CLI only.
 
 ## Artifacts
 
-- `phase0/features/F7_pca{20,50,96}.npy`, `F2_pca20.npy` + provenance
+- `phase0/features/F7_pca{20,50,96,200}.npy`,
+  `F7_pca20_varpres.npy`, `F2_pca20.npy`, `F5_pca20.npy`, and
+  `F7_blockbalanced_pca20.npy` + provenance
 - `phase0/features/F7_{no_F5,no_F2,drop_F2_L0toL3,drop_F2_L8toL11}.npy`
 - `phase0/reports/geometry_retrieval_summary.md`
 - `phase0/reports/probe_beyond_bc3.md`
 - `phase0/reports/geometry_umap_leiden.md`
+- `phase0/reports/pca_confounder_diagnostics.md`
 - `phase0/reports/diamond_family_ceiling.md`
 - `phase0/reports/geometry_residual_decision.md`

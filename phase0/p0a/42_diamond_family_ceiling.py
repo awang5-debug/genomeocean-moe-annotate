@@ -236,18 +236,56 @@ def main(argv: list[str] | None = None) -> int:
     rows_by_id = {r["cds_id"]: r for r in rows}
     row_index = {r["cds_id"]: i for i, r in enumerate(rows)}
     family_map = _ret.load_family_label_map(args.family_labels)
+    retrieval_rows = [
+        row for row in _rows(args.retrieval_per_query)
+        if _view(row) in {args.f7_view, args.bc3_view}
+        and row.get("identity_setting") == args.identity
+        and row.get("label_field", "family") == "family"
+        and row.get("split_policy") == "leave_genus"
+    ]
+    if not retrieval_rows or any(
+        row.get("code_commit") != code_commit
+        or row.get("panel_fingerprint_sha256") != panel_fingerprint
+        for row in retrieval_rows
+    ):
+        LOG.error("retrieval per-query provenance is stale or incomplete")
+        return 1
+    atlas_paths = {
+        row.get("atlas_ids_path", "") for row in retrieval_rows
+        if row.get("atlas_ids_path")
+    }
+    atlas_hashes = {
+        row.get("atlas_set_sha256", "") for row in retrieval_rows
+        if row.get("atlas_set_sha256")
+    }
+    if len(atlas_paths) != 1 or len(atlas_hashes) != 1:
+        LOG.error("retrieval rows lack one exact shared atlas-ID artifact/hash")
+        return 1
+    retrieval_atlas_path = Path(next(iter(atlas_paths)))
+    if not retrieval_atlas_path.is_file():
+        LOG.error("missing retrieval atlas-ID artifact %s", retrieval_atlas_path)
+        return 1
+    retrieval_atlas_ids = {
+        line.strip() for line in retrieval_atlas_path.read_text().splitlines()
+        if line.strip() and line.strip() != "cds_id"
+    }
+    observed_atlas_hash = hashlib.sha256(
+        ("\n".join(sorted(retrieval_atlas_ids)) + "\n").encode()
+    ).hexdigest()
+    if observed_atlas_hash != next(iter(atlas_hashes)):
+        LOG.error("retrieval atlas-ID artifact hash mismatch")
+        return 1
     members = [
         cid for cid in _ret.load_member_ids(args.atlas_members)
-        if cid in row_index
+        if cid in row_index and cid in retrieval_atlas_ids
     ]
     atlas_idx = [row_index[cid] for cid in members]
     atlas_idx = [
         i for i in atlas_idx
         if _ret.label_for_row(rows[i], "family", family_map)
     ]
-    atlas_idx = _ret.filter_atlas_by_label_count(
-        atlas_idx, rows, "family", family_map, args.min_family_atlas,
-    )
+    # Keep every labeled candidate as a distractor. Query eligibility was
+    # frozen upstream from labels with >=min_family_atlas support.
     atlas_ids = [rows[i]["cds_id"] for i in atlas_idx]
     atlas_set = set(atlas_ids)
     family = {
@@ -275,6 +313,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     if not shared:
         LOG.error("empty F7/BC3 shared query intersection")
+        return 1
+    atlas_family_support: dict[str, int] = {}
+    for cid in atlas_ids:
+        label = family.get(cid, "")
+        atlas_family_support[label] = atlas_family_support.get(label, 0) + 1
+    unsupported = [
+        cid for cid in shared
+        if atlas_family_support.get(family.get(cid, ""), 0) < args.min_family_atlas
+    ]
+    if unsupported:
+        LOG.error("shared queries violate frozen family-support rule: %s",
+                  unsupported[:5])
         return 1
 
     args.workdir.mkdir(parents=True, exist_ok=True)
@@ -318,7 +368,7 @@ def main(argv: list[str] | None = None) -> int:
         rank = next((i + 1 for i, flag in enumerate(same) if flag), None)
         diamond_per_query[qid] = {
             "hit": float(any(same)),
-            "precision": sum(same) / len(neighbors) if neighbors else 0.0,
+            "precision": sum(same) / args.topk,
             "rr_at_10": 1.0 / rank if rank else 0.0,
         }
         diagnostics.append({
@@ -400,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:
         "n_queries_under_topk_after_mask": n_short,
         "max_target_seqs": args.max_target_seqs,
         "min_family_atlas": args.min_family_atlas,
+        "retrieval_atlas_ids": str(retrieval_atlas_path),
+        "retrieval_atlas_sha256": observed_atlas_hash,
         "summary": summary,
         "paired": paired,
         "shared_query_ids": str(shared_path),

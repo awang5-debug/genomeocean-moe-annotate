@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build PCA-reduced MoE views (atlas-only fit).
 
-Writes ``F7_pca{20,50,96}.npy`` and ``F2_pca20.npy`` under ``--features-dir``.
+Writes locked primary/supporting/exploratory PCA views under ``--features-dir``.
 PCA is fit on leave_genus **atlas** rows with finite features — never on queries.
 
 Claim G1 geometry control (Phase 1C prereg).
@@ -22,8 +22,14 @@ import numpy as np
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
-from lib.pca_numpy import pca_fit_atlas  # noqa: E402
-from lib.moe_feature_views import compute_f7  # noqa: E402
+from lib.pca_numpy import pca_fit_atlas, pca_fit_atlas_with_spectrum  # noqa: E402
+from lib.moe_feature_views import (  # noqa: E402
+    compute_f7, standardize_fit_transform_rows,
+)
+from lib.phase1c_geometry_config import (  # noqa: E402
+    BLOCK_BALANCED_VIEW, F2_PCA_VIEW, F5_PCA_VIEW, F7_PCA_RANKS,
+    VARIANCE_PRESERVING_VIEW, preprocessing_for_view,
+)
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 LOG = logging.getLogger("build_reduced_views")
@@ -39,12 +45,25 @@ def _file_sha256(path: Path) -> str:
 
 def _atlas_rows(
     metadata: Path, split_col: str = "split_leave_genus",
+    atlas_members: Path | None = None,
 ) -> tuple[np.ndarray, list[str]]:
     rows = list(csv.DictReader(open(metadata), delimiter="\t"))
+    member_set = (
+        {line.strip() for line in atlas_members.read_text().splitlines() if line.strip()}
+        if atlas_members is not None else None
+    )
     idx = [
         i for i, r in enumerate(rows)
         if r.get(split_col) == "atlas" and r.get("eligible", "True") == "True"
+        and (member_set is None or r.get("cds_id", "") in member_set)
     ]
+    if member_set is not None:
+        selected = {rows[i].get("cds_id", "") for i in idx}
+        if selected != member_set:
+            missing = sorted(member_set - selected)
+            raise ValueError(
+                f"atlas member IDs absent/ineligible/wrong split: {missing[:5]}"
+            )
     return np.asarray(idx, dtype=int), [r.get("cds_id", "") for r in rows]
 
 
@@ -61,7 +80,7 @@ def _reduce_one(
     matrix_override: np.ndarray | None = None,
     source_definition: str | None = None,
     model_extras: dict[str, np.ndarray] | None = None,
-    provenance_extras: dict[str, str] | None = None,
+    provenance_extras: dict[str, object] | None = None,
 ) -> dict:
     if not src.is_file():
         raise FileNotFoundError(src)
@@ -123,6 +142,7 @@ def _reduce_one(
         "fit_policy": "leave_genus atlas eligible finite rows only",
         "solver": "numpy_exact_svd",
         "fit_reused_from_rank": fit_reused_from_rank,
+        "post_pca_preprocessing": preprocessing_for_view(tag),
         **(provenance_extras or {}),
     }
     out.with_suffix(".provenance.json").write_text(json.dumps(prov, indent=2) + "\n")
@@ -153,21 +173,42 @@ def _scaler_model(
     }
 
 
+def _variance_threshold_ranks(full_evr: np.ndarray) -> dict[str, int | None]:
+    cumulative = np.cumsum(full_evr)
+    return {
+        f"k{int(threshold * 100)}": (
+            int(np.searchsorted(cumulative, threshold) + 1)
+            if cumulative[-1] >= threshold else None
+        )
+        for threshold in (0.80, 0.90, 0.95)
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--features-dir", type=Path, default=Path("phase0/features"))
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
-    p.add_argument("--ranks", default="20,50,96",
-                   help="Comma-separated PCA ranks for F7 (default 20,50,96).")
+    p.add_argument("--atlas-members", type=Path, default=None,
+                   help="Exact frozen retrieval-atlas member manifest.")
+    default_ranks = ",".join(str(rank) for rank in F7_PCA_RANKS)
+    p.add_argument("--ranks", default=default_ranks,
+                   help=f"Comma-separated PCA ranks for F7 (default {default_ranks}).")
     p.add_argument("--also-f2-pca20", action="store_true", default=True)
     p.add_argument("--no-f2-pca20", action="store_true")
+    p.add_argument("--no-secondary-views", action="store_true",
+                   help="Skip F7 variance-preserving, F5, and block-balanced views.")
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     if not args.metadata.is_file():
         LOG.error("missing metadata %s", args.metadata)
         return 1
-    atlas_idx, cds_ids = _atlas_rows(args.metadata)
+    if args.atlas_members is not None and not args.atlas_members.is_file():
+        LOG.error("missing atlas member manifest %s", args.atlas_members)
+        return 1
+    atlas_idx, cds_ids = _atlas_rows(
+        args.metadata, atlas_members=args.atlas_members,
+    )
     if atlas_idx.size < 10:
         LOG.error("too few atlas indices (%d)", atlas_idx.size)
         return 1
@@ -191,40 +232,131 @@ def main(argv: list[str] | None = None) -> int:
     if f5_mat.shape != (len(cds_ids), 716):
         LOG.error("F5 shape %s != expected (%d, 716)", f5_mat.shape, len(cds_ids))
         return 1
-    f7_mat = compute_f7(f2_mat, f5_mat, atlas_idx)
+    complete_atlas_idx = atlas_idx[
+        np.isfinite(f2_mat[atlas_idx]).all(axis=1)
+        & np.isfinite(f5_mat[atlas_idx]).all(axis=1)
+    ]
+    if complete_atlas_idx.size < 2:
+        LOG.error("fewer than two complete frozen-atlas F2/F5 rows")
+        return 1
+    f7_mat = compute_f7(f2_mat, f5_mat, complete_atlas_idx)
     f7_source = (
-        "compute_f7(F2.npy,F5.npy; scaling=eligible split_leave_genus atlas)"
+        "compute_f7(F2.npy,F5.npy; scaling=frozen split_leave_genus atlas members)"
     )
     source_hashes = {
         "source_f2_sha256": _file_sha256(args.features_dir / "F2.npy"),
         "source_f5_sha256": _file_sha256(args.features_dir / "F5.npy"),
         "metadata_sha256": _file_sha256(args.metadata),
     }
+    if args.atlas_members is not None:
+        source_hashes["atlas_members_sha256"] = _file_sha256(args.atlas_members)
     f7_scalers = {
-        **_scaler_model(f2_mat, atlas_idx, cds_ids, "f2"),
-        **_scaler_model(f5_mat, atlas_idx, cds_ids, "f5"),
+        **_scaler_model(f2_mat, complete_atlas_idx, cds_ids, "f2"),
+        **_scaler_model(f5_mat, complete_atlas_idx, cds_ids, "f5"),
     }
     max_rank = max(ranks)
-    f7_fit = pca_fit_atlas(f7_mat, atlas_idx, max_rank)
+    mean, components, evr, reduced, full_evr = pca_fit_atlas_with_spectrum(
+        f7_mat, complete_atlas_idx, max_rank,
+    )
+    f7_fit = (mean, components, evr, reduced)
+    source_hashes["variance_threshold_ranks"] = _variance_threshold_ranks(full_evr)
+    f7_model_extras = {
+        **f7_scalers, "full_explained_variance_ratio": full_evr,
+    }
     for k in ranks:
         _reduce_one(
-            f7, args.features_dir / f"F7_pca{k}.npy", atlas_idx, k,
+            f7, args.features_dir / f"F7_pca{k}.npy", complete_atlas_idx, k,
             tag=f"F7_pca{k}", cds_ids=cds_ids,
             fit_result=f7_fit, fit_reused_from_rank=max_rank,
             matrix_override=f7_mat, source_definition=f7_source,
-            model_extras=f7_scalers,
+            model_extras=f7_model_extras,
+            provenance_extras=source_hashes,
+        )
+    # Same PCA-20 scores as the locked primary, but retrieval retains PCA score
+    # variances rather than re-standardizing each PC. This is a scientific
+    # preprocessing comparison, not a second PCA fit.
+    if not args.no_secondary_views:
+        if max_rank < 20:
+            LOG.error("secondary PCA-20 views require maximum F7 rank >=20")
+            return 1
+        _reduce_one(
+            f7, args.features_dir / f"{VARIANCE_PRESERVING_VIEW}.npy",
+            complete_atlas_idx, 20, tag=VARIANCE_PRESERVING_VIEW,
+            cds_ids=cds_ids,
+            fit_result=f7_fit, fit_reused_from_rank=max_rank,
+            matrix_override=f7_mat, source_definition=f7_source,
+            model_extras=f7_model_extras,
             provenance_extras=source_hashes,
         )
 
     if args.also_f2_pca20 and not args.no_f2_pca20:
+        f2_standardized = standardize_fit_transform_rows(
+            f2_mat, complete_atlas_idx,
+        )
         _reduce_one(
             args.features_dir / "F2.npy",
-            args.features_dir / "F2_pca20.npy",
-            atlas_idx, 20, tag="F2_pca20", cds_ids=cds_ids,
+            args.features_dir / f"{F2_PCA_VIEW}.npy",
+            complete_atlas_idx, 20, tag=F2_PCA_VIEW, cds_ids=cds_ids,
+            matrix_override=f2_standardized,
+            source_definition=(
+                "F2.npy; scaling=complete frozen split_leave_genus atlas members"
+            ),
+            model_extras={
+                key: value for key, value in f7_scalers.items()
+                if key.startswith("f2_")
+            },
             provenance_extras={
                 "source_f2_sha256": source_hashes["source_f2_sha256"],
                 "metadata_sha256": source_hashes["metadata_sha256"],
+                **({
+                    "atlas_members_sha256": source_hashes["atlas_members_sha256"],
+                } if "atlas_members_sha256" in source_hashes else {}),
             },
+        )
+    if not args.no_secondary_views:
+        f5_standardized = standardize_fit_transform_rows(
+            f5_mat, complete_atlas_idx,
+        )
+        _reduce_one(
+            args.features_dir / "F5.npy",
+            args.features_dir / f"{F5_PCA_VIEW}.npy",
+            complete_atlas_idx, 20, tag=F5_PCA_VIEW, cds_ids=cds_ids,
+            matrix_override=f5_standardized,
+            source_definition=(
+                "F5.npy; scaling=complete frozen split_leave_genus atlas members"
+            ),
+            model_extras={
+                key: value for key, value in f7_scalers.items()
+                if key.startswith("f5_")
+            },
+            provenance_extras={
+                "source_f5_sha256": source_hashes["source_f5_sha256"],
+                "metadata_sha256": source_hashes["metadata_sha256"],
+                **({
+                    "atlas_members_sha256": source_hashes["atlas_members_sha256"],
+                } if "atlas_members_sha256" in source_hashes else {}),
+            },
+        )
+
+        f7_blockbalanced = f7_mat.copy()
+        finite = np.isfinite(f7_blockbalanced).all(axis=1)
+        f7_blockbalanced[finite, :96] /= np.sqrt(96.0)
+        f7_blockbalanced[finite, 96:] /= np.sqrt(716.0)
+        block_source = (
+            "compute_f7(F2.npy,F5.npy; scaling=complete frozen "
+            "split_leave_genus atlas members); "
+            "block weights F2/sqrt(96), F5/sqrt(716)"
+        )
+        _reduce_one(
+            f7, args.features_dir / f"{BLOCK_BALANCED_VIEW}.npy",
+            complete_atlas_idx, 20, tag=BLOCK_BALANCED_VIEW, cds_ids=cds_ids,
+            matrix_override=f7_blockbalanced, source_definition=block_source,
+            model_extras={
+                **f7_scalers,
+                "f2_block_weight": np.asarray(1.0 / np.sqrt(96.0)),
+                "f5_block_weight": np.asarray(1.0 / np.sqrt(716.0)),
+            },
+            provenance_extras=source_hashes,
         )
     return 0
 

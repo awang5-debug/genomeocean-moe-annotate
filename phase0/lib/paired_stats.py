@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import math
-import random
 import re
 from collections import defaultdict
 
+import numpy as np
 
 def pct(vals: list[int]) -> float:
     return sum(vals) / len(vals) if vals else float("nan")
@@ -19,20 +19,22 @@ def bootstrap_delta(
     seed: int = 7,
 ) -> tuple[float, float, float]:
     """Paired bootstrap CI for mean(a) − mean(b). Works for 0/1 hits or continuous scores."""
-    rng = random.Random(seed)
     n = min(len(a), len(b))
     if n == 0:
         return float("nan"), float("nan"), float("nan")
-    aa = [float(x) for x in a[:n]]
-    bb = [float(x) for x in b[:n]]
-    delta = pct(aa) - pct(bb)
-    draws: list[float] = []
-    for _ in range(n_boot):
-        idx = [rng.randrange(n) for _ in range(n)]
-        draws.append(sum(aa[i] for i in idx) / n - sum(bb[i] for i in idx) / n)
+    diff = np.asarray(a[:n], dtype=np.float64) - np.asarray(b[:n], dtype=np.float64)
+    delta = float(diff.mean())
+    rng = np.random.default_rng(seed)
+    draws = np.empty(n_boot, dtype=np.float64)
+    # Bound peak memory while avoiding Python-level O(n_boot × n) loops.
+    batch_size = max(1, min(128, int(2_000_000 / max(n, 1))))
+    for start in range(0, n_boot, batch_size):
+        stop = min(start + batch_size, n_boot)
+        idx = rng.integers(0, n, size=(stop - start, n))
+        draws[start:stop] = diff[idx].mean(axis=1)
     draws.sort()
-    lo = draws[int(0.025 * len(draws))]
-    hi = draws[int(0.975 * len(draws))]
+    lo = float(draws[int(0.025 * len(draws))])
+    hi = float(draws[int(0.975 * len(draws))])
     return delta, lo, hi
 
 
@@ -42,7 +44,7 @@ def sign_test(
     *,
     eps: float = 1e-12,
 ) -> tuple[int, int, int, float]:
-    """Two-sided normal approx sign test on paired differences (works for floats)."""
+    """Exact two-sided binomial sign test on discordant paired differences."""
     wins = losses = ties = 0
     for x, y in zip(a, b):
         d = float(x) - float(y)
@@ -55,8 +57,13 @@ def sign_test(
     n = wins + losses
     if n == 0:
         return wins, losses, ties, float("nan")
-    z = (wins - n / 2.0) / math.sqrt(n / 4.0)
-    p = math.erfc(abs(z) / math.sqrt(2.0))
+    minority = min(wins, losses)
+    term = 1
+    cumulative_numerator = 1
+    for k in range(1, minority + 1):
+        term = term * (n - k + 1) // k
+        cumulative_numerator += term
+    p = min(1.0, float((2 * cumulative_numerator) / (1 << n)))
     return wins, losses, ties, p
 
 
