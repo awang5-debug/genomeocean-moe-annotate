@@ -1,0 +1,143 @@
+# Phase 1C preregistration — Geometry, residual value, traditional reference
+
+**Date:** 2026-07-15
+**Branch:** `retrieval-based-pipeline-awang`
+**Parent design:** `team_reviews/2026-07-15_geometry_residual_advisor_methods_plan.md`
+**Coder response:** `team_reviews/2026-07-15_geometry_residual_plan_response.md`
+**Science tip:** _initials / date before treating LRC numbers as confirmatory_
+
+---
+
+## Overarching goal
+
+Decide whether frozen GenomeOcean MoE routing should **replace**, **sidecar**, or **cede** BC3_aa for functional CDS annotation under `leave_genus` · `hard` on the locked 20-genome panel. Phase 0–1 answered **replace = No**. Phase 1C tests geometry rescue, residual/advisor value, and placement against a DIAMOND sequence-search reference.
+
+---
+
+## Claims
+
+### G1 — Geometry / dim (primary confirmatory)
+
+After pre-registered PCA (`F7_pca20`) and/or pre-registered block ablations, MoE either beats BC3_aa on locked retrieval or still fails.
+
+**Null:** For locked view `F7_pca20`, paired mean Δ(hit@10) vs BC3_aa has CI_lo ≤ 0 or sign p ≥ 0.05 on leave_genus · hard · **broad**.
+
+**Supporting:** same view · **family** hit@10 (not alone confirmatory).
+
+### G2 — Residual beyond BC3
+
+concat(BC3_aa ∥ F7_pca20) improves multi-class label prediction over BC3-only.
+
+**Null:** Δ macro-F1 (concat − BC3) ≤ 0 under leave-one-genome CV with bootstrap CI_lo ≤ 0.
+
+**Primary label:** `broad` only. There is no automatic endpoint switching.
+
+**Locked probe:** strict leave-one-genome preprocessing from aligned pre-F7 F2/F5.
+Within each fold: fit F2 and F5 standardization on training genomes; concatenate
+to F7; fit PCA-20 on training genomes; transform the held-out genome; then fit
+class-weight-balanced multinomial logistic regression. Use the same model and
+hyperparameters for BC3_aa, F7_pca20, and concat. The scientific backend is
+scikit-learn; any NumPy fallback is smoke-test-only and cannot produce a G2 result.
+
+Top-50 HMMER-family probing is exploratory only and must use a family list fixed
+from an independent atlas (or training-fold-only selection with explicitly
+non-comparable fold tasks). It cannot replace the broad endpoint.
+
+### G3 — Traditional placement (DIAMOND reference)
+
+On the same eligible query set and HMMER family labels, DIAMOND blastp top-10 family hit@10 is reported alongside F7 and BC3_aa (not a MoE win condition).
+
+**Null / use:** Descriptive placement. MoE or BC3 may lag the sequence-search
+reference; that informs product reframing, not a Pass for MoE. “Ceiling” is retained
+only in legacy filenames, not as a scientific claim.
+
+### Non-claims
+
+- UMAP/Leiden aesthetics ≠ annotator Pass.
+- Post-hoc best PCA rank / best ablation ≠ confirmatory.
+- Phase 1 full-pool replace claim (already Fail).
+
+---
+
+## Dataset / controls
+
+| Item | Spec |
+|------|------|
+| Panel | Same 20 genomes; existing F2/F5/F7/BC3_aa |
+| Split | Primary `leave_genus`; G2 probe CV = strict leave-one-genome |
+| Identity | Primary `hard` (`cluster_70`); also log `very_hard` |
+| Labels | broad YAML; family = `family_labels_hmmer.tsv` |
+| PCA fit | G1: **leave_genus atlas rows only**. G2: training genomes only inside every fold |
+| Protocol | Same standardize + cosine for all retrieval views |
+
+---
+
+## Metrics
+
+**Retrieval (G1):** hit@10 (primary), precision@10, MRR/first-hit; paired Δ + bootstrap 95% CI on mean Δ + sign test.
+Win: Δ>0 and CI_lo>0 and p(sign)<0.05; n_scored ≥ 500.
+
+**Probe (G2):** fixed-class macro-F1 primary; accuracy, balanced accuracy, and
+MCC secondary. Save per-CDS out-of-fold predictions and fold IDs. Bootstrap paired
+macro-F1 differences over held-out genomes (approximately 20 folds; limited
+precision). Win: complete/powered run and Δ macro-F1 concat−BC3 with CI_lo>0.
+
+**DIAMOND (G3):** family hit@10 / precision@10 / MRR on the exact shared
+DIAMOND/F7/BC3 query intersection (descriptive). Save the shared query IDs and
+post-hard-mask neighbor counts.
+
+**Clustering (diagnostic):** true AMI(genus), true AMI(broad), median
+cluster–Pfam best F1 + shuffle null. Use the same sampled CDS IDs for BC3 and MoE,
+UMAP-15D for clustering, and a separate UMAP-2D projection for visualization.
+Leiden graph parameters, resolution, and seed are recorded. At least one basic
+2-D map is emitted. Banner: not Pass. Silhouette and additional figures are optional.
+
+**Do not** report single-label “recall@10” as separate from hit@10.
+
+---
+
+## Confirmatory order (multiplicity)
+
+1. G1: `F7_pca20` vs BC3 · leave_genus · hard · broad hit@10
+2. G1 supporting: same · family
+3. G2: concat vs BC3 macro-F1 (broad)
+4. Ablation ranking + UMAP = supporting / diagnostic
+5. PCA 50/96, noise sweeps = exploratory unless addendum
+6. G3 DIAMOND sequence-search reference table (parallel OK)
+
+---
+
+## Ablation blocks (locked)
+
+| Block ID | Definition |
+|----------|------------|
+| `F7_no_F5` | F2-only (96-d) |
+| `F7_no_F2` | F5-only (716-d) |
+| `F7_drop_F2_L0toL3` | Zero F2 dims for layers 0–3 (indices 0:32); keep F5 |
+| `F7_drop_F2_L8toL11` | Zero F2 dims for layers 8–11 (indices 64:96); keep F5 |
+
+Noise-per-layer: exploratory CLI only.
+
+---
+
+## Decision rules
+
+| Outcome | Implication |
+|---------|-------------|
+| G1 Pass | Unexpected geometry rescue — still do not auto-scale P0-B; science lead review |
+| G1 Fail | Geometry did not rescue kNN (expected) |
+| G2 Pass only | MoE as **sidecar features**, not composition replacement |
+| G2 Fail | Prefer product reframing (path A) or new representation arm |
+| G3 | Place F7/BC3 beside the DIAMOND sequence-search reference |
+
+---
+
+## Artifacts
+
+- `phase0/features/F7_pca{20,50,96}.npy`, `F2_pca20.npy` + provenance
+- `phase0/features/F7_{no_F5,no_F2,drop_F2_L0toL3,drop_F2_L8toL11}.npy`
+- `phase0/reports/geometry_retrieval_summary.md`
+- `phase0/reports/probe_beyond_bc3.md`
+- `phase0/reports/geometry_umap_leiden.md`
+- `phase0/reports/diamond_family_ceiling.md`
+- `phase0/reports/geometry_residual_decision.md`

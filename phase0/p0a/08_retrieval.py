@@ -177,15 +177,19 @@ def build_feature_matrix(
     moe: MoEFeatures,
     vectors: np.lib.npyio.NpzFile,
 ) -> np.ndarray:
-    if name in MOE_VIEWS:
+    if name in BASELINE_VIEWS:
+        if name == "BC2_codon":
+            return np.asarray(vectors["codon_usage"], dtype=np.float32)
+        if name == "BC3_aa":
+            return np.asarray(vectors["aa_composition"], dtype=np.float32)
+        if name == "BC4_tetra":
+            return np.asarray(vectors["tetranucleotide"], dtype=np.float32)
+        raise ValueError(name)
+    # MoE + Phase 1C geometry/ablation views live in MoEFeatures (incl. extra/*.npy).
+    try:
         return moe.matrix(name)
-    if name == "BC2_codon":
-        return np.asarray(vectors["codon_usage"], dtype=np.float32)
-    if name == "BC3_aa":
-        return np.asarray(vectors["aa_composition"], dtype=np.float32)
-    if name == "BC4_tetra":
-        return np.asarray(vectors["tetranucleotide"], dtype=np.float32)
-    raise ValueError(name)
+    except ValueError as exc:
+        raise ValueError(f"unknown feature view {name!r}") from exc
 
 
 def atlas_exclusion_mask(
@@ -637,7 +641,10 @@ def main(argv: list[str] | None = None) -> int:
             for view in feature_views:
                 LOG.info("view %s", view)
                 feats = build_feature_matrix(view, moe, vectors)
-                if view in MOE_VIEWS:
+                # MoE + geometry/ablation extras need finite-row filtering;
+                # composition baselines are dense. Do not key off static MOE_VIEWS
+                # alone — F7_pca* / F7_no_* live in MoEFeatures.extra.
+                if view not in BASELINE_VIEWS:
                     view_atlas_idx = finite_indices(feats, atlas_idx)
                     view_query_idx = finite_indices(feats, query_idx)
                     view_atlas_rows = [rows[i] for i in view_atlas_idx]

@@ -13,6 +13,11 @@ MOE_VIEW_NAMES = (
     "F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max",
 )
 
+# Additional matrices written by Phase 1C geometry / ablation scripts.
+GEOM_VIEW_PREFIXES = (
+    "F7_pca", "F2_pca", "F7_no_", "F7_drop_", "F7_noise_",
+)
+
 
 @dataclass
 class MoEFeatures:
@@ -60,6 +65,25 @@ class MoEFeatures:
             arr = _load(v)
             if arr is not None:
                 extra[v] = arr
+
+        # Geometry / ablation / residual views (any F*_pca*, F7_no_*, …).
+        for path in sorted(features_dir.glob("*.npy")):
+            stem = path.stem
+            if stem in {"F1", "F2", "F3", "F4", "F5", "F7", "F9",
+                        "F9_300", "F9_600", "F9_900", "F10"}:
+                continue
+            if stem in extra:
+                continue
+            if not any(stem.startswith(p) or stem.startswith(p.upper())
+                       or stem.startswith(p.lower())
+                       for p in GEOM_VIEW_PREFIXES) and not stem.startswith("F7_"):
+                # Allow other explicit F7_* derivatives used by Phase 1C.
+                if not (stem.startswith("F7_") or stem.startswith("F2_pca")):
+                    continue
+            arr = np.load(path)
+            if n_rows is not None and arr.shape[0] != n_rows:
+                raise ValueError(f"{stem} rows {arr.shape[0]} != metadata {n_rows}")
+            extra[stem] = arr
 
         return cls(
             f2=f2 if f2 is not None else np.full((n_rows or 0, 96), np.nan, dtype=np.float32),
@@ -139,6 +163,9 @@ class MoEFeatures:
     def available_moe_views(self) -> set[str]:
         out: set[str] = set()
         for v in MOE_VIEW_NAMES:
+            if self.has_view(v):
+                out.add(v)
+        for v in self.extra:
             if self.has_view(v):
                 out.add(v)
         return out

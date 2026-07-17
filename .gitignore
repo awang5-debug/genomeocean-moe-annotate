@@ -52,6 +52,7 @@ phase0/reports/*
 !phase0/reports/f9_reviewer_diagnostics.md
 !phase0/reports/phase1_preregistration.md
 !phase0/reports/phase1b_composition_weak_preregistration.md
+!phase0/reports/phase1c_geometry_residual_preregistration.md
 !phase0/reports/generate_team_talk_figures.py
 !phase0/reports/build_team_talk_jgi_pptx.py
 !phase0/reports/team_talk_15min_jgi.pptx
