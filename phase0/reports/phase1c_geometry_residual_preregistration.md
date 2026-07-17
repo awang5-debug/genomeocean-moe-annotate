@@ -8,6 +8,23 @@
 
 ---
 
+## Implementation clarification — 2026-07-16, before successful G1 inspection
+
+The first LRC `views` run failed before retrieval results were produced because
+historical `F7.npy` uses eligible `split_random=atlas` scaling, while its new
+validator incorrectly assumed leave-genus-atlas scaling. Historical F7 is now
+validated against its actual construction contract. Confirmatory G1 PCA
+reconstructs F7 from raw F2/F5 using eligible `split_leave_genus=atlas`
+standardization and then fits PCA on that same atlas. This corrects an
+artifact/split contract mismatch; it does not change the locked endpoint,
+primary `hard` setting, PCA-20 view, or win rule. `very_hard` is logged only as
+a supporting sensitivity analysis.
+
+The implementation commit is recorded in the subsequent hotfix entry in git
+history and in every generated provenance sidecar.
+
+---
+
 ## Overarching goal
 
 Decide whether frozen GenomeOcean MoE routing should **replace**, **sidecar**, or **cede** BC3_aa for functional CDS annotation under `leave_genus` · `hard` on the locked 20-genome panel. Phase 0–1 answered **replace = No**. Phase 1C tests geometry rescue, residual/advisor value, and placement against a DIAMOND sequence-search reference.
@@ -72,7 +89,7 @@ only in legacy filenames, not as a scientific claim.
 | Split | Primary `leave_genus`; G2 probe CV = strict leave-one-genome |
 | Identity | Primary `hard` (`cluster_70`); also log `very_hard` |
 | Labels | broad YAML; family = `family_labels_hmmer.tsv` |
-| PCA fit | G1: **leave_genus atlas rows only**. G2: training genomes only inside every fold |
+| PCA fit | G1: rebuild F7 from F2/F5 with scaling and PCA fit on **leave_genus atlas rows only**. G2: training genomes only inside every fold |
 | Protocol | Same standardize + cosine for all retrieval views |
 
 ---

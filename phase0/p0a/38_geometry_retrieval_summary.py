@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -101,12 +102,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--identity", default="hard")
     p.add_argument("--primary-focus", default="F7_pca20",
                    help="Confirmatory G1 view (prereg).")
+    p.add_argument("--metadata", type=Path,
+                   default=Path("phase0/cds/cds_metadata.tsv"))
     p.add_argument("--output", type=Path,
                    default=Path("phase0/reports/geometry_retrieval_summary.md"))
     args = p.parse_args(argv)
 
     if not args.per_query:
         print("ERROR: pass at least one --per-query", file=sys.stderr)
+        return 1
+    if not args.metadata.is_file():
+        print(f"ERROR: missing metadata {args.metadata}", file=sys.stderr)
         return 1
 
     rows: list[dict[str, str]] = []
@@ -247,6 +253,9 @@ def main(argv: list[str] | None = None) -> int:
         "status": status,
         "comparisons": comparisons,
         "per_query_inputs": [str(p) for p in args.per_query],
+        "panel_fingerprint_sha256": hashlib.sha256(
+            args.metadata.read_bytes()
+        ).hexdigest(),
         "code_commit": git_head_sha(_HERE.parents[1]) or "",
         "generated_utc": utc_now(),
     }

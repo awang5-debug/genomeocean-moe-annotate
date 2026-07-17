@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import logging
 import sys
@@ -174,6 +175,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     rows = list(csv.DictReader(open(args.metadata), delimiter="\t"))
+    panel_fingerprint = hashlib.sha256(args.metadata.read_bytes()).hexdigest()
+    code_commit = git_head_sha(_HERE.parents[1]) or ""
     bc3 = np.asarray(np.load(args.vectors)["aa_composition"], dtype=np.float32)
     moe = np.load(args.features_dir / f"{args.moe_view}.npy")
     families_by_id = _family_map(args.family_labels)
@@ -267,7 +270,7 @@ def main(argv: list[str] | None = None) -> int:
         "# UMAP-15D / Leiden routing diagnostic (Phase 1C RQ-D)",
         "",
         f"**Generated:** {utc_now()}",
-        f"**code_commit:** `{git_head_sha(_HERE.parents[1]) or ''}`",
+        f"**code_commit:** `{code_commit}`",
         "",
         "> **Not a Pass metric.** The 2-D map is visualization only.",
         "",
@@ -321,8 +324,9 @@ def main(argv: list[str] | None = None) -> int:
         "views": serial,
         "figure": str(figure),
         "embeddings": str(embed_path),
+        "panel_fingerprint_sha256": panel_fingerprint,
         "generated_utc": utc_now(),
-        "code_commit": git_head_sha(_HERE.parents[1]) or "",
+        "code_commit": code_commit,
     }, indent=2) + "\n")
     print(f"wrote {args.output}")
     return 0

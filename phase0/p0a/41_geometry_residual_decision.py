@@ -46,6 +46,31 @@ def decision_status(g1: dict | None, g2: dict | None) -> tuple[str, str]:
     )
 
 
+def sidecar_contract_error(g1: dict | None, g2: dict | None) -> str | None:
+    """Reject stale or configuration-incompatible confirmatory sidecars."""
+    if g1 is None or g2 is None:
+        return None  # decision_status supplies the missing-sidecar message
+    if g1.get("claim") != "G1" or g2.get("claim") != "G2":
+        return "Required sidecar claim identity is invalid"
+    if g1.get("split") != "leave_genus" or g1.get("identity") != "hard":
+        return "G1 sidecar is not the locked leave_genus · hard configuration"
+    if (
+        g2.get("endpoint") != "broad"
+        or g2.get("preprocessing") != "fold_fit_F2_F5_standardize_then_PCA20"
+    ):
+        return "G2 sidecar is not the locked broad fold-fit configuration"
+    commits = (g1.get("code_commit", ""), g2.get("code_commit", ""))
+    if not all(commits) or commits[0] != commits[1]:
+        return "G1/G2 sidecars were not generated from the same code revision"
+    panels = (
+        g1.get("panel_fingerprint_sha256", ""),
+        g2.get("panel_fingerprint_sha256", ""),
+    )
+    if not all(panels) or panels[0] != panels[1]:
+        return "G1/G2 sidecars were not generated from the same metadata panel"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--g1-json", type=Path,
@@ -62,7 +87,21 @@ def main(argv: list[str] | None = None) -> int:
 
     g1, g2 = _load(args.g1_json), _load(args.g2_json)
     g3, rd = _load(args.g3_json), _load(args.rd_json)
-    status, interpretation = decision_status(g1, g2)
+    contract_error = sidecar_contract_error(g1, g2)
+    if contract_error:
+        status, interpretation = "incomplete", contract_error
+    else:
+        status, interpretation = decision_status(g1, g2)
+    if g1 is not None:
+        expected_commit = g1.get("code_commit")
+        expected_panel = g1.get("panel_fingerprint_sha256")
+        for block, claim in ((g3, "G3"), (rd, "RQ-D_diagnostic")):
+            if block is not None and (
+                block.get("claim") != claim
+                or block.get("code_commit") != expected_commit
+                or block.get("panel_fingerprint_sha256") != expected_panel
+            ):
+                block["status"] = "incompatible"
     claim_rows = [
         ("G1 geometry", g1.get("status") if g1 else "missing",
          f"primary={g1.get('primary_focus')} n={g1.get('n_scored_primary_broad')}" if g1 else "—"),

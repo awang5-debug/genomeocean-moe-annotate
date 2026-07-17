@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Iterable
 
 import numpy as np
 
@@ -43,6 +44,7 @@ class MoEFeatures:
         n_rows: int | None = None,
         *,
         require_f2: bool = True,
+        requested_views: Iterable[str] | None = None,
     ) -> MoEFeatures:
         f2_path = features_dir / "F2.npy"
         if require_f2 and not f2_path.is_file():
@@ -60,8 +62,19 @@ class MoEFeatures:
                 raise ValueError(f"{name} rows {arr.shape[0]} != metadata {n_rows}")
             return arr
 
+        requested = (
+            {name.upper() for name in requested_views}
+            if requested_views is not None else None
+        )
+        def _load_requested(name: str) -> np.ndarray | None:
+            if requested is not None and name.upper() not in requested:
+                return None
+            return _load(name)
+
         extra: dict[str, np.ndarray] = {}
         for v in ("F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max"):
+            if requested is not None and v.upper() not in requested:
+                continue
             arr = _load(v)
             if arr is not None:
                 extra[v] = arr
@@ -80,6 +93,8 @@ class MoEFeatures:
                 # Allow other explicit F7_* derivatives used by Phase 1C.
                 if not (stem.startswith("F7_") or stem.startswith("F2_pca")):
                     continue
+            if requested is not None and stem.upper() not in requested:
+                continue
             arr = np.load(path)
             if n_rows is not None and arr.shape[0] != n_rows:
                 raise ValueError(f"{stem} rows {arr.shape[0]} != metadata {n_rows}")
@@ -87,16 +102,16 @@ class MoEFeatures:
 
         return cls(
             f2=f2 if f2 is not None else np.full((n_rows or 0, 96), np.nan, dtype=np.float32),
-            f1=_load("F1"),
-            f3=_load("F3"),
-            f4=_load("F4"),
-            f5=_load("F5"),
-            f7=_load("F7"),
-            f9=_load("F9"),
-            f9_300=_load("F9_300"),
-            f9_600=_load("F9_600"),
-            f9_900=_load("F9_900"),
-            f10=_load("F10"),
+            f1=_load_requested("F1"),
+            f3=_load_requested("F3"),
+            f4=_load_requested("F4"),
+            f5=_load_requested("F5"),
+            f7=_load_requested("F7"),
+            f9=_load_requested("F9"),
+            f9_300=_load_requested("F9_300"),
+            f9_600=_load_requested("F9_600"),
+            f9_900=_load_requested("F9_900"),
+            f10=_load_requested("F10"),
             extra=extra,
         )
 

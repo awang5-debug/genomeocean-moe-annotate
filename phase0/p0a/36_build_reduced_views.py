@@ -23,9 +23,18 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
 from lib.pca_numpy import pca_fit_atlas  # noqa: E402
+from lib.moe_feature_views import compute_f7  # noqa: E402
 from lib.provenance import git_head_sha, utc_now  # noqa: E402
 
 LOG = logging.getLogger("build_reduced_views")
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(8 * 1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def _atlas_rows(
@@ -49,10 +58,14 @@ def _reduce_one(
     cds_ids: list[str],
     fit_result: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None,
     fit_reused_from_rank: int | None = None,
+    matrix_override: np.ndarray | None = None,
+    source_definition: str | None = None,
+    model_extras: dict[str, np.ndarray] | None = None,
+    provenance_extras: dict[str, str] | None = None,
 ) -> dict:
     if not src.is_file():
         raise FileNotFoundError(src)
-    mat = np.load(src)
+    mat = np.load(src) if matrix_override is None else matrix_override
     if fit_result is None:
         mean, components, evr, reduced = pca_fit_atlas(mat, atlas_idx, n_comp)
     else:
@@ -90,12 +103,13 @@ def _reduce_one(
         feature_order=feature_order,
         fit_cds_ids=np.asarray(fit_ids, dtype="U256"),
         fit_cds_ids_sha256=np.asarray(fit_ids_sha256),
-        source=np.asarray(str(src)),
+        source=np.asarray(source_definition or str(src)),
+        **(model_extras or {}),
     )
     prov = {
         "generated_utc": utc_now(),
         "code_commit": git_head_sha(_HERE.parents[1]) or "",
-        "source": str(src),
+        "source": source_definition or str(src),
         "output": str(out),
         "model": str(model_path),
         "view": tag,
@@ -109,6 +123,7 @@ def _reduce_one(
         "fit_policy": "leave_genus atlas eligible finite rows only",
         "solver": "numpy_exact_svd",
         "fit_reused_from_rank": fit_reused_from_rank,
+        **(provenance_extras or {}),
     }
     out.with_suffix(".provenance.json").write_text(json.dumps(prov, indent=2) + "\n")
     LOG.info(
@@ -116,6 +131,26 @@ def _reduce_one(
         out, reduced.shape, float(evr.sum()), finite_atlas,
     )
     return prov
+
+
+def _scaler_model(
+    mat: np.ndarray, atlas_idx: np.ndarray, cds_ids: list[str], prefix: str,
+) -> dict[str, np.ndarray]:
+    finite_idx = atlas_idx[np.isfinite(mat[atlas_idx]).all(axis=1)]
+    if not len(finite_idx):
+        raise ValueError(f"no finite atlas rows for {prefix} scaler")
+    ref = mat[finite_idx].astype(np.float64)
+    mean = ref.mean(axis=0)
+    raw_std = ref.std(axis=0)
+    std = np.where(raw_std < 1e-8, 1.0, raw_std)
+    fit_hash = hashlib.sha256(
+        ("\n".join(cds_ids[int(i)] for i in finite_idx) + "\n").encode()
+    ).hexdigest()
+    return {
+        f"{prefix}_scaler_mean": mean,
+        f"{prefix}_scaler_std": std,
+        f"{prefix}_scaler_fit_cds_ids_sha256": np.asarray(fit_hash),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -145,7 +180,30 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     # One exact SVD at the largest locked rank; lower-rank PCA is the leading
     # component slice of the same fit, not a separate decomposition.
-    f7_mat = np.load(f7)
+    # F7.npy itself was historically scaled on split_random atlas rows. For
+    # confirmatory G1 PCA, rebuild the same F7 definition from F2/F5 with the
+    # leave_genus atlas so query covariates cannot influence pre-PCA scaling.
+    f2_mat = np.load(args.features_dir / "F2.npy")
+    f5_mat = np.load(args.features_dir / "F5.npy")
+    if f2_mat.shape != (len(cds_ids), 96):
+        LOG.error("F2 shape %s != expected (%d, 96)", f2_mat.shape, len(cds_ids))
+        return 1
+    if f5_mat.shape != (len(cds_ids), 716):
+        LOG.error("F5 shape %s != expected (%d, 716)", f5_mat.shape, len(cds_ids))
+        return 1
+    f7_mat = compute_f7(f2_mat, f5_mat, atlas_idx)
+    f7_source = (
+        "compute_f7(F2.npy,F5.npy; scaling=eligible split_leave_genus atlas)"
+    )
+    source_hashes = {
+        "source_f2_sha256": _file_sha256(args.features_dir / "F2.npy"),
+        "source_f5_sha256": _file_sha256(args.features_dir / "F5.npy"),
+        "metadata_sha256": _file_sha256(args.metadata),
+    }
+    f7_scalers = {
+        **_scaler_model(f2_mat, atlas_idx, cds_ids, "f2"),
+        **_scaler_model(f5_mat, atlas_idx, cds_ids, "f5"),
+    }
     max_rank = max(ranks)
     f7_fit = pca_fit_atlas(f7_mat, atlas_idx, max_rank)
     for k in ranks:
@@ -153,6 +211,9 @@ def main(argv: list[str] | None = None) -> int:
             f7, args.features_dir / f"F7_pca{k}.npy", atlas_idx, k,
             tag=f"F7_pca{k}", cds_ids=cds_ids,
             fit_result=f7_fit, fit_reused_from_rank=max_rank,
+            matrix_override=f7_mat, source_definition=f7_source,
+            model_extras=f7_scalers,
+            provenance_extras=source_hashes,
         )
 
     if args.also_f2_pca20 and not args.no_f2_pca20:
@@ -160,6 +221,10 @@ def main(argv: list[str] | None = None) -> int:
             args.features_dir / "F2.npy",
             args.features_dir / "F2_pca20.npy",
             atlas_idx, 20, tag="F2_pca20", cds_ids=cds_ids,
+            provenance_extras={
+                "source_f2_sha256": source_hashes["source_f2_sha256"],
+                "metadata_sha256": source_hashes["metadata_sha256"],
+            },
         )
     return 0
 

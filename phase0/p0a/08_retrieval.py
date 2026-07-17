@@ -544,7 +544,17 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("F2 rows %d != metadata %d", f2.shape[0], len(rows))
         return 1
 
-    moe = MoEFeatures.load(args.features_dir, n_rows=len(rows))
+    requested_views = None
+    if args.views.strip() or args.fuse_views.strip():
+        requested_views = {
+            v.strip()
+            for spec in (args.views, args.fuse_views)
+            for v in spec.split(",")
+            if v.strip()
+        }
+    moe = MoEFeatures.load(
+        args.features_dir, n_rows=len(rows), requested_views=requested_views,
+    )
     if moe.f2.shape != f2.shape:
         LOG.error("--f2 path shape %s != features-dir F2 %s", f2.shape, moe.f2.shape)
         return 1

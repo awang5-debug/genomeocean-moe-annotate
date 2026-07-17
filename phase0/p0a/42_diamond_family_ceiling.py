@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import importlib.util
 import json
 import logging
@@ -43,6 +44,7 @@ def _view(row: dict[str, str]) -> str:
 
 def _retrieval_maps(
     path: Path, f7_view: str, bc3_view: str, identity: str,
+    expected_commit: str | None = None,
 ) -> dict[str, dict[str, dict[str, float]]]:
     out: dict[str, dict[str, dict[str, float]]] = {
         f7_view: {}, bc3_view: {},
@@ -55,13 +57,22 @@ def _retrieval_maps(
             continue
         if row.get("label_field", "family") != "family":
             continue
+        if expected_commit is not None and row.get("code_commit") != expected_commit:
+            raise ValueError(
+                f"stale per-query code commit for {row.get('query_cds_id', '')}"
+            )
         qid = row.get("query_cds_id", "")
         if not qid or row.get("hit_at_10", "") == "":
             continue
+        rr = float(row.get("rr_first_hit") or 0)
+        raw_rank = row.get("rank_first_hit", "")
+        rank = int(raw_rank) if raw_rank else (
+            int(round(1.0 / rr)) if rr > 0 else None
+        )
         out[view][qid] = {
             "hit": float(row["hit_at_10"]),
             "precision": float(row.get("precision_at_10") or 0),
-            "rr": float(row.get("rr_first_hit") or 0),
+            "rr_at_10": rr if rank is not None and rank <= 10 else 0.0,
         }
     return out
 
@@ -169,7 +180,7 @@ def _aggregate(per_query: dict[str, dict[str, float]], qids: list[str]) -> dict:
         "n": len(qids),
         "hit_at_10": sum(per_query[q]["hit"] for q in qids) / len(qids),
         "precision_at_10": sum(per_query[q]["precision"] for q in qids) / len(qids),
-        "mrr": sum(per_query[q]["rr"] for q in qids) / len(qids),
+        "mrr_at_10": sum(per_query[q]["rr_at_10"] for q in qids) / len(qids),
     }
 
 
@@ -182,6 +193,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--family-labels", type=Path,
                    default=Path("phase0/labels/family_labels_hmmer.tsv"))
     p.add_argument("--retrieval-per-query", type=Path, required=True)
+    p.add_argument("--g1-json", type=Path,
+                   default=Path("phase0/reports/geometry_retrieval_summary.json"))
     p.add_argument("--f7-view", default="F7")
     p.add_argument("--bc3-view", default="BC3_aa")
     p.add_argument("--identity", choices=("easy", "medium", "hard", "very_hard"),
@@ -204,6 +217,22 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     rows = _ret.load_rows(args.metadata)
+    code_commit = git_head_sha(_HERE.parents[1]) or ""
+    if not args.g1_json.is_file():
+        LOG.error("missing G1 sidecar %s", args.g1_json)
+        return 1
+    g1 = json.loads(args.g1_json.read_text())
+    panel_fingerprint = hashlib.sha256(args.metadata.read_bytes()).hexdigest()
+    if (
+        g1.get("claim") != "G1"
+        or not g1.get("complete")
+        or g1.get("code_commit") != code_commit
+        or g1.get("panel_fingerprint_sha256") != panel_fingerprint
+        or g1.get("split") != "leave_genus"
+        or g1.get("identity") != args.identity
+    ):
+        LOG.error("G1 sidecar is stale, incomplete, or configuration-incompatible")
+        return 1
     rows_by_id = {r["cds_id"]: r for r in rows}
     row_index = {r["cds_id"]: i for i, r in enumerate(rows)}
     family_map = _ret.load_family_label_map(args.family_labels)
@@ -226,9 +255,14 @@ def main(argv: list[str] | None = None) -> int:
         for cid, i in row_index.items()
     }
 
-    retrieval = _retrieval_maps(
-        args.retrieval_per_query, args.f7_view, args.bc3_view, args.identity,
-    )
+    try:
+        retrieval = _retrieval_maps(
+            args.retrieval_per_query, args.f7_view, args.bc3_view, args.identity,
+            expected_commit=code_commit,
+        )
+    except ValueError as exc:
+        LOG.error("%s", exc)
+        return 1
     shared = sorted(
         set(retrieval[args.f7_view])
         & set(retrieval[args.bc3_view])
@@ -285,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
         diamond_per_query[qid] = {
             "hit": float(any(same)),
             "precision": sum(same) / len(neighbors) if neighbors else 0.0,
-            "rr": 1.0 / rank if rank else 0.0,
+            "rr_at_10": 1.0 / rank if rank else 0.0,
         }
         diagnostics.append({
             "query_cds_id": qid,
@@ -294,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
             "n_postmask_neighbors": str(n_valid),
             "hit_at_10": str(int(any(same))),
             "precision_at_10": f"{diamond_per_query[qid]['precision']:.6f}",
-            "rr_first_hit": f"{diamond_per_query[qid]['rr']:.6f}",
+            "rr_first_hit_at_10": f"{diamond_per_query[qid]['rr_at_10']:.6f}",
         })
 
     diag_path = args.workdir / "diamond_per_query.tsv"
@@ -321,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
         }
     n_short = sum(int(r["n_postmask_neighbors"]) < args.topk for r in diagnostics)
     clean = n_short == 0
-    status = "complete" if clean else "complete_with_postmask_shortfall"
+    status = "complete" if clean else "incomplete_postmask_shortfall"
 
     lines = [
         "# DIAMOND family sequence-search reference (Phase 1C G3)",
@@ -332,13 +366,13 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "G3 is descriptive; DIAMOND is a reference, not a ceiling.",
         "",
-        "| method | n | hit@10 | precision@10 | MRR |",
+        "| method | n | hit@10 | precision@10 | MRR@10 |",
         "|--------|--:|-------:|-------------:|----:|",
     ]
     for name, block in summary.items():
         lines.append(
             f"| `{name}` | {block['n']} | {block['hit_at_10']:.4f} | "
-            f"{block['precision_at_10']:.4f} | {block['mrr']:.4f} |"
+            f"{block['precision_at_10']:.4f} | {block['mrr_at_10']:.4f} |"
         )
     lines.extend([
         "",
@@ -356,7 +390,8 @@ def main(argv: list[str] | None = None) -> int:
     args.output.with_suffix(".json").write_text(json.dumps({
         "claim": "G3",
         "description": "DIAMOND sequence-search reference",
-        "complete": True,
+        "complete": clean,
+        "comparable": clean,
         "powered": None,
         "status": status,
         "query_pool_aligned": True,
@@ -369,8 +404,9 @@ def main(argv: list[str] | None = None) -> int:
         "paired": paired,
         "shared_query_ids": str(shared_path),
         "per_query": str(diag_path),
+        "panel_fingerprint_sha256": panel_fingerprint,
         "generated_utc": utc_now(),
-        "code_commit": git_head_sha(_HERE.parents[1]) or "",
+        "code_commit": code_commit,
     }, indent=2) + "\n")
     print(f"wrote {args.output}")
     return 0

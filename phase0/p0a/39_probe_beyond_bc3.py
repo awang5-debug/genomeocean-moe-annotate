@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import logging
+import os
 import sys
 import time
 import warnings
@@ -84,6 +86,7 @@ def fold_f7_pca20(
 
 def _requirements():
     try:
+        import sklearn
         from sklearn.linear_model import LogisticRegression
         from sklearn.exceptions import ConvergenceWarning
         from sklearn.metrics import (
@@ -101,6 +104,7 @@ def _requirements():
             "G2 requires a working scikit-learn; fallback backends are prohibited"
         ) from exc
     return {
+        "version": sklearn.__version__,
         "LogisticRegression": LogisticRegression,
         "ConvergenceWarning": ConvergenceWarning,
         "accuracy_score": accuracy_score,
@@ -175,6 +179,21 @@ def _metric_block(sk, truth, pred, classes) -> dict:
     }
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(8 * 1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _atomic_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + f".tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n")
+    tmp.replace(path)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
@@ -184,9 +203,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--output", type=Path, default=Path("phase0/reports/probe_beyond_bc3.md"))
     p.add_argument("--predictions-output", type=Path, default=None)
     p.add_argument("--benchmark-fold", default="",
-                   help="Run one non-confirmatory timing fold ('first' or genome_id).")
+                   help="Run one non-confirmatory timing fold "
+                        "('median', 'first', or genome_id).")
     p.add_argument("--benchmark-output", type=Path,
                    default=Path("phase0/reports/probe_beyond_bc3_benchmark.json"))
+    p.add_argument("--checkpoint-dir", type=Path, default=None)
+    p.add_argument("--resume", action="store_true",
+                   help="Reuse only manifest-compatible completed fold checkpoints.")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -197,6 +220,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     rows = list(csv.DictReader(open(args.metadata), delimiter="\t"))
+    panel_fingerprint = hashlib.sha256(args.metadata.read_bytes()).hexdigest()
     vectors = np.load(args.vectors)
     bc3 = np.asarray(vectors["aa_composition"], dtype=np.float32)
     f2 = np.load(args.features_dir / "F2.npy")
@@ -205,6 +229,21 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("row mismatch metadata=%d BC3=%d F2=%d F5=%d",
                   len(rows), len(bc3), len(f2), len(f5))
         return 1
+    code_commit = git_head_sha(_HERE.parents[1]) or ""
+    input_manifest = {
+        "code_commit": code_commit,
+        "panel_fingerprint_sha256": panel_fingerprint,
+        "f2_sha256": _file_sha256(args.features_dir / "F2.npy"),
+        "f5_sha256": _file_sha256(args.features_dir / "F5.npy"),
+        "vectors_sha256": _file_sha256(args.vectors),
+        "sklearn_version": sk["version"],
+        "endpoint": "broad",
+        "preprocessing": "fold_fit_F2_F5_standardize_then_PCA20",
+        "classifier": "balanced_multinomial_logistic",
+    }
+    manifest_id = hashlib.sha256(
+        json.dumps(input_manifest, sort_keys=True).encode()
+    ).hexdigest()
 
     idx = np.asarray([
         i for i, r in enumerate(rows)
@@ -225,10 +264,16 @@ def main(argv: list[str] | None = None) -> int:
     classes = np.asarray(sorted(set(y.tolist())))
     expected_folds = sorted(set(genomes.tolist()))
     if args.benchmark_fold:
-        benchmark_genome = (
-            expected_folds[0] if args.benchmark_fold == "first"
-            else args.benchmark_fold
-        )
+        if args.benchmark_fold == "first":
+            benchmark_genome = expected_folds[0]
+        elif args.benchmark_fold == "median":
+            by_size = sorted(
+                expected_folds,
+                key=lambda genome: (int((genomes == genome).sum()), genome),
+            )
+            benchmark_genome = by_size[len(by_size) // 2]
+        else:
+            benchmark_genome = args.benchmark_fold
         if benchmark_genome not in expected_folds:
             LOG.error("benchmark genome %r not in %s", benchmark_genome, expected_folds)
             return 1
@@ -242,7 +287,30 @@ def main(argv: list[str] | None = None) -> int:
 
     timing: dict[str, dict[str, float]] = {}
     convergence_failures: list[dict[str, str]] = []
+    checkpoint_dir = args.checkpoint_dir or args.output.with_name(
+        args.output.stem + "_folds"
+    )
+    if not args.benchmark_fold:
+        checkpoint_dir.mkdir(parents=True, exist_ok=True)
     for genome in folds_to_run:
+        checkpoint_name = (
+            hashlib.sha256(genome.encode()).hexdigest()[:16] + ".json"
+        )
+        checkpoint_path = checkpoint_dir / checkpoint_name
+        if args.resume and not args.benchmark_fold and checkpoint_path.is_file():
+            saved = json.loads(checkpoint_path.read_text())
+            if (
+                saved.get("manifest_id") == manifest_id
+                and saved.get("fold_genome") == genome
+                and saved.get("complete") is True
+                and all(method in saved.get("fold_metrics", {}) for method in METHODS)
+            ):
+                fold_metrics[genome] = saved["fold_metrics"]
+                timing[genome] = saved.get("timing_seconds", {})
+                predictions.extend(saved.get("predictions", []))
+                LOG.info("resumed completed fold %s from %s", genome, checkpoint_path)
+                continue
+            LOG.warning("ignoring incompatible fold checkpoint %s", checkpoint_path)
         test = genomes == genome
         train = ~test
         if not test.any():
@@ -254,10 +322,19 @@ def main(argv: list[str] | None = None) -> int:
             continue
 
         started = time.perf_counter()
-        x_f7_train, x_f7_test = fold_f7_pca20(
-            f2[idx], f5[idx], train, test, n_components=20,
-            solver="randomized", random_state=7,
-        )
+        try:
+            x_f7_train, x_f7_test = fold_f7_pca20(
+                f2[idx], f5[idx], train, test, n_components=20,
+                solver="randomized", random_state=7,
+            )
+        except Exception as exc:  # noqa: BLE001
+            skipped[genome] = f"pca_error:{type(exc).__name__}:{exc}"
+            convergence_failures.append({
+                "fold_genome": genome,
+                "method": "F7_pca20_foldfit",
+                "reason": "pca_error",
+            })
+            continue
         timing[genome] = {"pca_seconds": time.perf_counter() - started}
         matrices = {
             "BC3_aa": (bc3[idx][train], bc3[idx][test]),
@@ -268,6 +345,7 @@ def main(argv: list[str] | None = None) -> int:
             ),
         }
         fold_metrics[genome] = {}
+        failure_start = len(convergence_failures)
         for method, (x_train, x_test) in matrices.items():
             fit_started = time.perf_counter()
             try:
@@ -301,11 +379,38 @@ def main(argv: list[str] | None = None) -> int:
                     "predicted_label": str(guess),
                     "correct": "1" if truth == guess else "0",
                 })
+        fold_complete = (
+            all(method in fold_metrics[genome] for method in METHODS)
+            and len(convergence_failures) == failure_start
+        )
+        if fold_complete and not args.benchmark_fold:
+            fold_predictions = [
+                row for row in predictions if row["fold_genome"] == genome
+            ]
+            _atomic_json(checkpoint_path, {
+                "manifest_id": manifest_id,
+                "input_manifest": input_manifest,
+                "fold_genome": genome,
+                "complete": True,
+                "fold_metrics": fold_metrics[genome],
+                "timing_seconds": timing[genome],
+                "predictions": fold_predictions,
+                "generated_utc": utc_now(),
+            })
 
     if args.benchmark_fold:
-        args.benchmark_output.parent.mkdir(parents=True, exist_ok=True)
-        args.benchmark_output.write_text(json.dumps({
-            "status": "benchmark_only",
+        benchmark_complete = (
+            benchmark_genome in fold_metrics
+            and all(
+                method in fold_metrics[benchmark_genome] for method in METHODS
+            )
+            and not convergence_failures
+        )
+        fold_timing = timing.get(benchmark_genome, {})
+        one_fold_seconds = float(sum(fold_timing.values()))
+        projected_seconds = one_fold_seconds * len(expected_folds) * 1.25
+        _atomic_json(args.benchmark_output, {
+            "status": "benchmark_only" if benchmark_complete else "benchmark_error",
             "confirmatory": False,
             "fold_genome": benchmark_genome,
             "n_train": int((genomes != benchmark_genome).sum()),
@@ -317,12 +422,21 @@ def main(argv: list[str] | None = None) -> int:
                 "iterated_power": 4,
                 "n_oversamples": 10,
             },
-            "timing_seconds": timing.get(benchmark_genome, {}),
+            "timing_seconds": fold_timing,
+            "one_fold_total_seconds": one_fold_seconds,
+            "projection_safety_factor": 1.25,
+            "projected_full_run_seconds": projected_seconds,
+            "projected_full_run_hours": projected_seconds / 3600.0,
             "convergence_failures": convergence_failures,
+            "skipped": skipped,
+            "panel_fingerprint_sha256": panel_fingerprint,
+            "manifest_id": manifest_id,
+            "input_manifest": input_manifest,
+            "code_commit": code_commit,
             "generated_utc": utc_now(),
-        }, indent=2) + "\n")
+        })
         print(f"wrote {args.benchmark_output}")
-        return 0 if not convergence_failures else 3
+        return 0 if benchmark_complete else 3
 
     completed_folds = sorted(
         genome for genome, blocks in fold_metrics.items()
@@ -405,10 +519,17 @@ def main(argv: list[str] | None = None) -> int:
         b = method_summary[method]
         mean = b["mean_fold_macro_f1"]
         std = b["std_fold_macro_f1"]
+        mean_text = f"{mean:.4f}" if mean is not None else "—"
+        std_text = f"{std:.4f}" if std is not None else "—"
+        acc = b["mean_fold_accuracy"]
+        bal = b["mean_fold_balanced_accuracy"]
+        mcc = b["mean_fold_mcc"]
         lines.append(
             f"| `{method}` | {len(b['fold_macro_f1'])} | "
-            f"{mean:.4f} ± {std:.4f} | {b['mean_fold_accuracy']:.4f} | "
-            f"{b['mean_fold_balanced_accuracy']:.4f} | {b['mean_fold_mcc']:.4f} |"
+            f"{mean_text} ± {std_text} | "
+            f"{f'{acc:.4f}' if acc is not None else '—'} | "
+            f"{f'{bal:.4f}' if bal is not None else '—'} | "
+            f"{f'{mcc:.4f}' if mcc is not None else '—'} |"
         )
     lines.extend([
         "",
@@ -462,7 +583,11 @@ def main(argv: list[str] | None = None) -> int:
         "fold_metrics": fold_metrics,
         "timing_seconds": timing,
         "predictions": str(pred_path),
-        "code_commit": git_head_sha(_HERE.parents[1]) or "",
+        "panel_fingerprint_sha256": panel_fingerprint,
+        "manifest_id": manifest_id,
+        "input_manifest": input_manifest,
+        "checkpoint_dir": str(checkpoint_dir),
+        "code_commit": code_commit,
         "generated_utc": utc_now(),
     }
     args.output.with_suffix(".json").write_text(json.dumps(sidecar, indent=2) + "\n")

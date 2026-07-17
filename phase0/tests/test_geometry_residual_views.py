@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import importlib.util
 import json
 import sys
@@ -28,18 +29,27 @@ def _load(name: str, filename: str):
     return mod
 
 
-def _metadata(path: Path, n: int, atlas_n: int, *, genomes: bool = False) -> None:
-    fields = ["cds_id", "eligible", "split_leave_genus"]
+def _metadata(
+    path: Path,
+    n: int,
+    atlas_n: int,
+    *,
+    random_atlas_n: int | None = None,
+    genomes: bool = False,
+) -> None:
+    fields = ["cds_id", "eligible", "split_leave_genus", "split_random"]
     if genomes:
         fields.append("genome_id")
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, delimiter="\t")
         w.writeheader()
         for i in range(n):
+            random_n = atlas_n if random_atlas_n is None else random_atlas_n
             row = {
                 "cds_id": f"c{i}",
                 "eligible": "True",
                 "split_leave_genus": "atlas" if i < atlas_n else "query",
+                "split_random": "atlas" if i < random_n else "query",
             }
             if genomes:
                 row["genome_id"] = f"g{i // 5}"
@@ -63,12 +73,14 @@ def test_reduced_view_reuses_max_rank_fit_and_saves_model(
 ) -> None:
     rng = np.random.default_rng(1)
     n = 30
-    f7 = rng.normal(size=(n, 40)).astype(np.float32)
     f2 = rng.normal(size=(n, 96)).astype(np.float32)
+    f5 = rng.normal(size=(n, 716)).astype(np.float32)
+    f7 = compute_f7(f2, f5, list(range(15)))
     np.save(tmp_path / "F7.npy", f7)
     np.save(tmp_path / "F2.npy", f2)
+    np.save(tmp_path / "F5.npy", f5)
     meta = tmp_path / "meta.tsv"
-    _metadata(meta, n, 20)
+    _metadata(meta, n, 20, random_atlas_n=15)
     mod = _load("reduce36", "36_build_reduced_views.py")
     calls = []
     original = mod.pca_fit_atlas
@@ -87,11 +99,22 @@ def test_reduced_view_reuses_max_rank_fit_and_saves_model(
     transformed = np.load(tmp_path / "F7_pca5.npy")
     model = np.load(tmp_path / "F7_pca5.model.npz")
     model8 = np.load(tmp_path / "F7_pca8.model.npz")
-    reproduced = (f7 - model["mean"]) @ model["components"].T
+    leak_safe_f7 = compute_f7(f2, f5, list(range(20)))
+    reproduced = (leak_safe_f7 - model["mean"]) @ model["components"].T
     assert np.allclose(transformed, reproduced, atol=1e-5)
     assert np.allclose(model["components"], model8["components"][:5])
     assert len(model["fit_cds_ids"]) == 20
     assert str(model["fit_cds_ids_sha256"]) != ""
+    assert model["f2_scaler_mean"].shape == (96,)
+    assert model["f5_scaler_std"].shape == (716,)
+    rebuilt = np.concatenate([
+        (f2 - model["f2_scaler_mean"]) / model["f2_scaler_std"],
+        (f5 - model["f5_scaler_mean"]) / model["f5_scaler_std"],
+    ], axis=1)
+    assert np.allclose(
+        transformed, (rebuilt - model["mean"]) @ model["components"].T,
+        atol=1e-5,
+    )
 
 
 def test_moe_store_loads_clarified_ablation_names(tmp_path: Path) -> None:
@@ -105,6 +128,18 @@ def test_moe_store_loads_clarified_ablation_names(tmp_path: Path) -> None:
     assert "F7_drop_F2_L0toL3" in moe.available_moe_views()
 
 
+def test_moe_store_ignores_unrequested_stale_geometry_view(tmp_path: Path) -> None:
+    n = 5
+    np.save(tmp_path / "F2.npy", np.ones((n, 96), np.float32))
+    np.save(tmp_path / "F7_pca20.npy", np.ones((n, 20), np.float32))
+    np.save(tmp_path / "F7_noise_L0.npy", np.ones((n + 1, 812), np.float32))
+    moe = MoEFeatures.load(
+        tmp_path, n_rows=n, requested_views={"F7_pca20", "BC3_aa"},
+    )
+    assert "F7_pca20" in moe.available_moe_views()
+    assert "F7_noise_L0" not in moe.available_moe_views()
+
+
 def test_ablation_validates_f7_and_zeroes_only_f2_ranges(tmp_path: Path) -> None:
     rng = np.random.default_rng(2)
     n = 20
@@ -115,7 +150,7 @@ def test_ablation_validates_f7_and_zeroes_only_f2_ranges(tmp_path: Path) -> None
     for name, arr in (("F2", f2), ("F5", f5), ("F7", f7)):
         np.save(tmp_path / f"{name}.npy", arr)
     meta = tmp_path / "meta.tsv"
-    _metadata(meta, n, 15)
+    _metadata(meta, n, 10, random_atlas_n=15)
     mod = _load("ablate37", "37_build_ablated_views.py")
     assert mod.main([
         "--features-dir", str(tmp_path), "--metadata", str(meta),
@@ -183,6 +218,114 @@ def test_probe_records_nonconvergence(monkeypatch) -> None:
     assert convergence["warnings"]
 
 
+def test_probe_pca_failure_writes_incomplete_sidecar(tmp_path: Path, monkeypatch) -> None:
+    mod = _load("probe39_pca_failure", "39_probe_beyond_bc3.py")
+    metadata = tmp_path / "metadata.tsv"
+    fields = ["cds_id", "genome_id", "eligible", "broad_label"]
+    with open(metadata, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields, delimiter="\t")
+        writer.writeheader()
+        for i in range(8):
+            writer.writerow({
+                "cds_id": f"c{i}",
+                "genome_id": f"g{i // 2}",
+                "eligible": "True",
+                "broad_label": "A" if i % 2 == 0 else "B",
+            })
+    vectors = tmp_path / "vectors.npz"
+    np.savez(vectors, aa_composition=np.ones((8, 20), dtype=np.float32))
+    features = tmp_path / "features"
+    features.mkdir()
+    np.save(features / "F2.npy", np.ones((8, 96), dtype=np.float32))
+    np.save(features / "F5.npy", np.ones((8, 716), dtype=np.float32))
+    monkeypatch.setattr(mod, "_requirements", lambda: {"version": "fake"})
+    monkeypatch.setattr(
+        mod, "fold_f7_pca20",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("broken PCA")),
+    )
+    output = tmp_path / "probe.md"
+    assert mod.main([
+        "--metadata", str(metadata), "--vectors", str(vectors),
+        "--features-dir", str(features), "--output", str(output),
+    ]) == 3
+    sidecar = json.loads(output.with_suffix(".json").read_text())
+    assert sidecar["status"] == "incomplete"
+    assert sidecar["complete"] is False
+    assert len(sidecar["convergence_failures"]) == 4
+
+
+def test_probe_resumes_manifest_compatible_fold_checkpoints(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    mod = _load("probe39_resume", "39_probe_beyond_bc3.py")
+    metadata = tmp_path / "metadata.tsv"
+    fields = ["cds_id", "genome_id", "eligible", "broad_label"]
+    with open(metadata, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields, delimiter="\t")
+        writer.writeheader()
+        for i in range(8):
+            writer.writerow({
+                "cds_id": f"c{i}", "genome_id": f"g{i // 2}",
+                "eligible": "True", "broad_label": "A" if i % 2 == 0 else "B",
+            })
+    vectors = tmp_path / "vectors.npz"
+    np.savez(vectors, aa_composition=np.ones((8, 20), dtype=np.float32))
+    features = tmp_path / "features"
+    features.mkdir()
+    np.save(features / "F2.npy", np.ones((8, 96), dtype=np.float32))
+    np.save(features / "F5.npy", np.ones((8, 716), dtype=np.float32))
+    output = tmp_path / "probe.md"
+    checkpoint_dir = tmp_path / "probe_folds"
+    checkpoint_dir.mkdir()
+    panel = hashlib.sha256(metadata.read_bytes()).hexdigest()
+    input_manifest = {
+        "code_commit": mod.git_head_sha(mod._HERE.parents[1]) or "",
+        "panel_fingerprint_sha256": panel,
+        "f2_sha256": mod._file_sha256(features / "F2.npy"),
+        "f5_sha256": mod._file_sha256(features / "F5.npy"),
+        "vectors_sha256": mod._file_sha256(vectors),
+        "sklearn_version": "fake",
+        "endpoint": "broad",
+        "preprocessing": "fold_fit_F2_F5_standardize_then_PCA20",
+        "classifier": "balanced_multinomial_logistic",
+    }
+    manifest_id = hashlib.sha256(
+        json.dumps(input_manifest, sort_keys=True).encode()
+    ).hexdigest()
+    metric = {
+        "macro_f1": 0.5, "accuracy": 0.5,
+        "balanced_accuracy": 0.5, "mcc": 0.0,
+    }
+    for genome in ("g0", "g1", "g2", "g3"):
+        name = hashlib.sha256(genome.encode()).hexdigest()[:16] + ".json"
+        mod._atomic_json(checkpoint_dir / name, {
+            "manifest_id": manifest_id,
+            "input_manifest": input_manifest,
+            "fold_genome": genome,
+            "complete": True,
+            "fold_metrics": {method: metric for method in mod.METHODS},
+            "timing_seconds": {},
+            "predictions": [],
+        })
+    monkeypatch.setattr(mod, "_requirements", lambda: {"version": "fake"})
+    monkeypatch.setattr(
+        mod, "fold_f7_pca20",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("completed folds must resume")
+        ),
+    )
+    assert mod.main([
+        "--metadata", str(metadata), "--vectors", str(vectors),
+        "--features-dir", str(features), "--output", str(output),
+        "--checkpoint-dir", str(checkpoint_dir), "--resume",
+    ]) == 0
+    sidecar = json.loads(output.with_suffix(".json").read_text())
+    assert sidecar["complete"] is True
+    assert sidecar["n_folds"] == 4
+    assert sidecar["status"] == "underpowered"
+    assert sidecar["manifest_id"] == manifest_id
+
+
 def test_diamond_postmask_overfetch_recovers_ten_neighbors() -> None:
     mod = _load("diamond42", "42_diamond_family_ceiling.py")
     rows = {"q": {"cluster_70": "x"}}
@@ -219,7 +362,7 @@ def test_diamond_retrieval_maps_require_locked_split_and_exact_intersection(
         dict(zip(fields, ["q1", "BC3_aa", "hard", "family", "leave_genus",
                           "0", "0", "0"])),
         dict(zip(fields, ["q2", "F7", "hard", "family", "leave_genus",
-                          "1", "0.1", "0.5"])),
+                          "0", "0", "0.05"])),
         dict(zip(fields, ["q3", "BC3_aa", "hard", "family", "random",
                           "1", "0.1", "0.5"])),
     ]
@@ -229,6 +372,8 @@ def test_diamond_retrieval_maps_require_locked_split_and_exact_intersection(
         writer.writerows(rows)
     maps = mod._retrieval_maps(path, "F7", "BC3_aa", "hard")
     assert set(maps["F7"]) & set(maps["BC3_aa"]) == {"q1"}
+    assert maps["F7"]["q1"]["rr_at_10"] == 1.0
+    assert maps["F7"]["q2"]["rr_at_10"] == 0.0
 
 
 def test_diamond_parser_sorts_explicitly_by_bitscore(tmp_path: Path) -> None:
@@ -260,6 +405,100 @@ def test_family_atlas_support_filter_requires_five() -> None:
     assert kept == list(range(5))
 
 
+def test_diamond_main_end_to_end_with_mock_binary(tmp_path: Path, monkeypatch) -> None:
+    mod = _load("diamond42_e2e", "42_diamond_family_ceiling.py")
+    metadata = tmp_path / "metadata.tsv"
+    fields = [
+        "cds_id", "eligible", "split_leave_genus", "cluster_70",
+        "broad_label", "genome_id", "genus",
+    ]
+    ids = [f"a{i}" for i in range(10)] + ["qA", "qB"]
+    with open(metadata, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields, delimiter="\t")
+        writer.writeheader()
+        for i, cid in enumerate(ids):
+            writer.writerow({
+                "cds_id": cid, "eligible": "True",
+                "split_leave_genus": "atlas" if cid.startswith("a") else "query",
+                "cluster_70": f"cluster_{cid}", "broad_label": "broad",
+                "genome_id": f"g{i}", "genus": f"genus{i}",
+            })
+    families = tmp_path / "families.tsv"
+    with open(families, "w", newline="") as f:
+        writer = csv.DictWriter(
+            f, fieldnames=["cds_id", "primary_family_label"], delimiter="\t",
+        )
+        writer.writeheader()
+        for cid in ids:
+            label = "A" if cid in {*(f"a{i}" for i in range(5)), "qA"} else "B"
+            writer.writerow({"cds_id": cid, "primary_family_label": label})
+    atlas = tmp_path / "atlas.tsv"
+    atlas.write_text("".join(f"a{i}\n" for i in range(10)))
+    fasta = tmp_path / "proteins.faa"
+    fasta.write_text("".join(f">{cid}\nMAAAAA\n" for cid in ids))
+    commit = mod.git_head_sha(mod._HERE.parents[1]) or ""
+    per_query = tmp_path / "per_query.tsv"
+    pq_fields = [
+        "query_cds_id", "feature_view", "identity_setting", "label_field",
+        "split_policy", "hit_at_10", "precision_at_10", "rank_first_hit",
+        "rr_first_hit", "code_commit",
+    ]
+    with open(per_query, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=pq_fields, delimiter="\t")
+        writer.writeheader()
+        for qid in ("qA", "qB"):
+            for view in ("F7", "BC3_aa"):
+                writer.writerow({
+                    "query_cds_id": qid, "feature_view": view,
+                    "identity_setting": "hard", "label_field": "family",
+                    "split_policy": "leave_genus", "hit_at_10": "1",
+                    "precision_at_10": "0.5", "rank_first_hit": "1",
+                    "rr_first_hit": "1", "code_commit": commit,
+                })
+    g1 = tmp_path / "g1.json"
+    g1.write_text(json.dumps({
+        "claim": "G1", "complete": True, "code_commit": commit,
+        "panel_fingerprint_sha256": hashlib.sha256(metadata.read_bytes()).hexdigest(),
+        "split": "leave_genus", "identity": "hard",
+    }))
+    fake_diamond = tmp_path / "diamond"
+    fake_diamond.write_text("")
+
+    real_run = mod.subprocess.run
+
+    def fake_run(command, check=False, **kwargs):
+        if command[0] == "git":
+            return real_run(command, check=check, **kwargs)
+        if "blastp" in command:
+            out = Path(command[command.index("--out") + 1])
+            lines = []
+            for qid, order in (
+                ("qA", list(range(10))),
+                ("qB", list(range(5, 10)) + list(range(5))),
+            ):
+                lines.extend(
+                    f"{qid}\ta{i}\t{100 - rank}\n"
+                    for rank, i in enumerate(order)
+                )
+            out.write_text("".join(lines))
+        return None
+
+    monkeypatch.setattr(mod, "_diamond_path", lambda explicit: fake_diamond)
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    report = tmp_path / "diamond.md"
+    assert mod.main([
+        "--metadata", str(metadata), "--protein-faa", str(fasta),
+        "--atlas-members", str(atlas), "--family-labels", str(families),
+        "--retrieval-per-query", str(per_query), "--g1-json", str(g1),
+        "--diamond", str(fake_diamond), "--workdir", str(tmp_path / "work"),
+        "--output", str(report),
+    ]) == 0
+    sidecar = json.loads(report.with_suffix(".json").read_text())
+    assert sidecar["complete"] is True
+    assert sidecar["n_shared_queries"] == 2
+    assert sidecar["summary"]["DIAMOND_blastp"]["mrr_at_10"] == 1.0
+
+
 def test_cluster_best_family_f1_and_shuffle_metric_name() -> None:
     mod = _load("diagnostic40", "40_routing_umap_leiden_report.py")
     clusters = np.array([0, 0, 1, 1])
@@ -282,3 +521,115 @@ def test_decision_state_order(g1, g2, expected) -> None:
     mod = _load("decision41", "41_geometry_residual_decision.py")
     status, _ = mod.decision_status(g1, g2)
     assert status == expected
+
+
+def test_decision_rejects_stale_or_mismatched_sidecars() -> None:
+    mod = _load("decision41_contract", "41_geometry_residual_decision.py")
+    g1 = {
+        "claim": "G1", "split": "leave_genus", "identity": "hard",
+        "code_commit": "abc", "panel_fingerprint_sha256": "panel",
+    }
+    g2 = {
+        "claim": "G2", "endpoint": "broad",
+        "preprocessing": "fold_fit_F2_F5_standardize_then_PCA20",
+        "code_commit": "abc", "panel_fingerprint_sha256": "panel",
+    }
+    assert mod.sidecar_contract_error(g1, g2) is None
+    assert mod.sidecar_contract_error(
+        g1, {**g2, "code_commit": "older"},
+    ) is not None
+    assert mod.sidecar_contract_error(
+        g1, {**g2, "panel_fingerprint_sha256": "other"},
+    ) is not None
+
+
+def test_views_retrieval_summary_end_to_end(tmp_path: Path) -> None:
+    """Exercise 36→37→08→38 contracts on one synthetic locked split."""
+    rng = np.random.default_rng(11)
+    n, n_atlas = 80, 40
+    feature_dir = tmp_path / "features"
+    feature_dir.mkdir()
+    f2 = rng.normal(size=(n, 96)).astype(np.float32)
+    f5 = rng.normal(size=(n, 716)).astype(np.float32)
+    random_atlas = list(range(30))
+    f7 = compute_f7(f2, f5, random_atlas)
+    for name, arr in (("F2", f2), ("F5", f5), ("F7", f7)):
+        np.save(feature_dir / f"{name}.npy", arr)
+    vectors = tmp_path / "vectors.npz"
+    aa = rng.random(size=(n, 20)).astype(np.float32)
+    aa /= aa.sum(axis=1, keepdims=True)
+    np.savez(vectors, aa_composition=aa)
+
+    metadata = tmp_path / "metadata.tsv"
+    meta_fields = [
+        "cds_id", "genome_id", "eligible", "split_leave_genus",
+        "split_random", "broad_label", "genus", "cluster_70",
+    ]
+    with open(metadata, "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=meta_fields, delimiter="\t")
+        writer.writeheader()
+        for i in range(n):
+            writer.writerow({
+                "cds_id": f"c{i}",
+                "genome_id": f"g{i // 4}",
+                "eligible": "True",
+                "split_leave_genus": "atlas" if i < n_atlas else "query",
+                "split_random": "atlas" if i < 30 else "query",
+                "broad_label": "A" if i % 2 == 0 else "B",
+                "genus": f"genus{i // 8}",
+                "cluster_70": f"cluster{i}",
+            })
+    atlas = tmp_path / "atlas.tsv"
+    atlas.write_text("".join(f"c{i}\n" for i in range(n_atlas)))
+    families = tmp_path / "families.tsv"
+    with open(families, "w", newline="") as f:
+        writer = csv.DictWriter(
+            f, fieldnames=["cds_id", "primary_family_label"], delimiter="\t",
+        )
+        writer.writeheader()
+        for i in range(n):
+            writer.writerow({
+                "cds_id": f"c{i}",
+                "primary_family_label": "FA" if i % 2 == 0 else "FB",
+            })
+
+    reduce36 = _load("e2e_reduce36", "36_build_reduced_views.py")
+    ablate37 = _load("e2e_ablate37", "37_build_ablated_views.py")
+    retrieval08 = _load("e2e_retrieval08", "08_retrieval.py")
+    summary38 = _load("e2e_summary38", "38_geometry_retrieval_summary.py")
+    assert reduce36.main([
+        "--features-dir", str(feature_dir), "--metadata", str(metadata),
+        "--ranks", "20",
+    ]) == 0
+    assert ablate37.main([
+        "--features-dir", str(feature_dir), "--metadata", str(metadata),
+    ]) == 0
+    per_query_paths = []
+    for label in ("broad", "family"):
+        per_query = tmp_path / f"{label}_per_query.tsv"
+        metrics = tmp_path / f"{label}_metrics.tsv"
+        argv = [
+            "--fresh", "--views", "F7_pca20,BC3_aa",
+            "--metadata", str(metadata), "--vectors", str(vectors),
+            "--f2", str(feature_dir / "F2.npy"),
+            "--features-dir", str(feature_dir),
+            "--atlas-members", str(atlas),
+            "--split-policy", "leave_genus", "--query-split", "query",
+            "--identity", "hard", "--label-field", label,
+            "--output", str(metrics), "--per-query-output", str(per_query),
+        ]
+        if label == "family":
+            argv.extend(["--family-labels", str(families)])
+        assert retrieval08.main(argv) == 0
+        per_query_paths.append(per_query)
+    report = tmp_path / "summary.md"
+    assert summary38.main([
+        "--per-query", str(per_query_paths[0]),
+        "--per-query", str(per_query_paths[1]),
+        "--metadata", str(metadata),
+        "--output", str(report),
+    ]) == 0
+    sidecar = json.loads(report.with_suffix(".json").read_text())
+    assert sidecar["primary_comparison_present"] is True
+    assert sidecar["n_scored_primary_broad"] == 40
+    assert sidecar["status"] == "underpowered"
