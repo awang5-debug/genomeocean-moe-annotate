@@ -58,7 +58,9 @@ def test_pca_fit_atlas_shape_and_nan_policy() -> None:
     assert np.isnan(out[0]).all()
 
 
-def test_reduced_view_saves_reproducible_model(tmp_path: Path) -> None:
+def test_reduced_view_reuses_max_rank_fit_and_saves_model(
+    tmp_path: Path, monkeypatch,
+) -> None:
     rng = np.random.default_rng(1)
     n = 30
     f7 = rng.normal(size=(n, 40)).astype(np.float32)
@@ -68,14 +70,26 @@ def test_reduced_view_saves_reproducible_model(tmp_path: Path) -> None:
     meta = tmp_path / "meta.tsv"
     _metadata(meta, n, 20)
     mod = _load("reduce36", "36_build_reduced_views.py")
+    calls = []
+    original = mod.pca_fit_atlas
+
+    def counted(*args, **kwargs):
+        calls.append(args[2])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(mod, "pca_fit_atlas", counted)
     assert mod.main([
         "--features-dir", str(tmp_path), "--metadata", str(meta),
-        "--ranks", "5",
+        "--ranks", "5,8",
     ]) == 0
+    # One F7 rank-8 fit plus one F2 rank-20 fit; rank 5 is sliced from rank 8.
+    assert calls == [8, 20]
     transformed = np.load(tmp_path / "F7_pca5.npy")
     model = np.load(tmp_path / "F7_pca5.model.npz")
+    model8 = np.load(tmp_path / "F7_pca8.model.npz")
     reproduced = (f7 - model["mean"]) @ model["components"].T
     assert np.allclose(transformed, reproduced, atol=1e-5)
+    assert np.allclose(model["components"], model8["components"][:5])
     assert len(model["fit_cds_ids"]) == 20
     assert str(model["fit_cds_ids_sha256"]) != ""
 
@@ -127,13 +141,46 @@ def test_fold_specific_pca_does_not_fit_on_heldout_values() -> None:
     f5 = rng.normal(size=(30, 716)).astype(np.float32)
     train = np.arange(30) < 20
     test = ~train
-    tr1, te1 = mod.fold_f7_pca20(f2, f5, train, test)
+    tr1, te1 = mod.fold_f7_pca20(f2, f5, train, test, solver="exact")
     f2_shift, f5_shift = f2.copy(), f5.copy()
     f2_shift[test] += 1000
     f5_shift[test] -= 500
-    tr2, te2 = mod.fold_f7_pca20(f2_shift, f5_shift, train, test)
+    tr2, te2 = mod.fold_f7_pca20(
+        f2_shift, f5_shift, train, test, solver="exact",
+    )
     assert np.allclose(tr1, tr2)
     assert not np.allclose(te1, te2)
+
+
+def test_probe_records_nonconvergence(monkeypatch) -> None:
+    mod = _load("probe39_convergence", "39_probe_beyond_bc3.py")
+
+    class FakeConvergenceWarning(Warning):
+        pass
+
+    class FakeModel:
+        n_iter_ = np.array([1000])
+        max_iter = 1000
+
+    class FakePipeline:
+        steps = [("scale", object()), ("model", FakeModel())]
+
+        def fit(self, x, y):
+            import warnings
+            warnings.warn("did not converge", FakeConvergenceWarning)
+            return self
+
+        def predict(self, x):
+            return np.array(["A"] * len(x))
+
+    monkeypatch.setattr(mod, "_classifier", lambda sk: FakePipeline())
+    pred, convergence = mod._fit_predict_with_convergence(
+        {"ConvergenceWarning": FakeConvergenceWarning},
+        np.ones((4, 2)), np.array(["A", "B", "A", "B"]), np.ones((2, 2)),
+    )
+    assert pred.tolist() == ["A", "A"]
+    assert convergence["converged"] is False
+    assert convergence["warnings"]
 
 
 def test_diamond_postmask_overfetch_recovers_ten_neighbors() -> None:
@@ -182,6 +229,18 @@ def test_diamond_retrieval_maps_require_locked_split_and_exact_intersection(
         writer.writerows(rows)
     maps = mod._retrieval_maps(path, "F7", "BC3_aa", "hard")
     assert set(maps["F7"]) & set(maps["BC3_aa"]) == {"q1"}
+
+
+def test_diamond_parser_sorts_explicitly_by_bitscore(tmp_path: Path) -> None:
+    mod = _load("diamond42_sort", "42_diamond_family_ceiling.py")
+    path = tmp_path / "hits.tsv"
+    path.write_text(
+        "q\tslow\t10\n"
+        "q\tbest\t99\n"
+        "q\tmiddle\t50\n"
+        "q\tslow\t12\n"
+    )
+    assert mod._parse_hits(path)["q"] == ["best", "middle", "slow"]
 
 
 def test_family_atlas_support_filter_requires_five() -> None:

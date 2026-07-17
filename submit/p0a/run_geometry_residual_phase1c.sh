@@ -14,7 +14,10 @@
 # Phase 1C: G1 geometry, G2 residual probe, RQ-D diagnostic, G3 DIAMOND reference.
 # Rerun selected stages with, for example:
 #   PHASE1C_STAGES=views,g1 sbatch submit/p0a/run_geometry_residual_phase1c.sh
-# Stages: views,g1,g2,diagnostic,g3,decision (default: all).
+#   PHASE1C_STAGES=g2-smoke sbatch submit/p0a/run_geometry_residual_phase1c.sh
+#   PHASE1C_STAGES=g2 sbatch submit/p0a/run_geometry_residual_phase1c.sh
+# Stages: views,g1,g2-smoke,g2,diagnostic,g3,decision.
+# Safe default: views,g1. Run the remaining stages explicitly after inspection.
 
 set -euo pipefail
 
@@ -26,7 +29,7 @@ fi
 cd "${REPO_DIR}"
 source "${REPO_DIR}/phase0/p0a/env.sh"
 
-STAGES=",${PHASE1C_STAGES:-views,g1,g2,diagnostic,g3,decision},"
+STAGES=",${PHASE1C_STAGES:-views,g1},"
 has_stage() { [[ "${STAGES}" == *",$1,"* ]]; }
 
 ATLAS="${REPO_DIR}/phase0/atlas/atlas_A1_leave_genus_members.tsv"
@@ -63,7 +66,7 @@ genomes = {r["genome_id"] for r in rows if r.get("eligible") == "True"}
 assert len(genomes) == 20, f"locked panel expected 20 eligible genomes, got {len(genomes)}"
 print(f"preflight shapes OK: rows={n}, eligible_genomes={len(genomes)}")
 PY
-if has_stage g2; then
+if has_stage g2 || has_stage g2-smoke; then
     "${PYTHON}" -c "import sklearn; print('sklearn', sklearn.__version__)"
 fi
 if has_stage diagnostic; then
@@ -106,8 +109,28 @@ if has_stage g1; then
         --output phase0/reports/geometry_retrieval_summary.md
 fi
 
+if has_stage g2-smoke; then
+    echo "=== G2 smoke: one-fold runtime and convergence benchmark ==="
+    "${PYTHON}" phase0/p0a/39_probe_beyond_bc3.py \
+        --metadata "${META}" --vectors "${VEC}" --features-dir "${FEAT}" \
+        --benchmark-fold first \
+        --benchmark-output phase0/reports/probe_beyond_bc3_benchmark.json
+fi
+
 if has_stage g2; then
     echo "=== G2: strict leave-one-genome residual probe ==="
+    BENCHMARK="phase0/reports/probe_beyond_bc3_benchmark.json"
+    [ -f "${BENCHMARK}" ] || {
+        echo "ERROR: run PHASE1C_STAGES=g2-smoke first; missing ${BENCHMARK}" >&2
+        exit 1
+    }
+    "${PYTHON}" - "${BENCHMARK}" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d.get("status") == "benchmark_only", d
+assert not d.get("convergence_failures"), d.get("convergence_failures")
+print("G2 benchmark timing:", d.get("timing_seconds"))
+PY
     "${PYTHON}" phase0/p0a/39_probe_beyond_bc3.py \
         --metadata "${META}" --vectors "${VEC}" --features-dir "${FEAT}" \
         --output phase0/reports/probe_beyond_bc3.md

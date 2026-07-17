@@ -271,6 +271,9 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "> **Not a Pass metric.** The 2-D map is visualization only.",
         "",
+        "Scope: family-labeled, broad-evaluable CDS only (shared broad-stratified "
+        "sample); not all panel CDS and not non-coding RNA classes.",
+        "",
         f"Parameters: n={len(idx)}, neighbors={args.n_neighbors}, "
         f"min_dist={args.min_dist}, Leiden resolution={args.resolution}, "
         f"seed={args.seed}, shuffles={args.n_shuffle}.",

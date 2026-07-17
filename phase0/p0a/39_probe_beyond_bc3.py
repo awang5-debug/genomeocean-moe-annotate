@@ -14,6 +14,8 @@ import csv
 import json
 import logging
 import sys
+import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +36,9 @@ def fold_f7_pca20(
     train_mask: np.ndarray,
     test_mask: np.ndarray,
     n_components: int = 20,
+    *,
+    solver: str = "randomized",
+    random_state: int = 7,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Fit F2/F5 scaling and PCA on train rows, transform train/test."""
     blocks = []
@@ -48,20 +53,39 @@ def fold_f7_pca20(
         tests.append((te - mean) / std)
     x_train = np.concatenate(blocks, axis=1)
     x_test = np.concatenate(tests, axis=1)
-    pca_mean = x_train.mean(axis=0)
-    centered = x_train - pca_mean
-    _, _, vt = np.linalg.svd(centered, full_matrices=False)
-    k = min(n_components, vt.shape[0])
-    components = vt[:k]
+    if solver == "exact":
+        # Smoke-test path only; the scientific G2 run locks randomized sklearn PCA.
+        pca_mean = x_train.mean(axis=0)
+        centered = x_train - pca_mean
+        _, _, vt = np.linalg.svd(centered, full_matrices=False)
+        components = vt[:min(n_components, vt.shape[0])]
+        return (
+            ((x_train - pca_mean) @ components.T).astype(np.float32),
+            ((x_test - pca_mean) @ components.T).astype(np.float32),
+        )
+    if solver != "randomized":
+        raise ValueError(f"unknown PCA solver {solver!r}")
+    try:
+        from sklearn.decomposition import PCA
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("randomized G2 PCA requires scikit-learn") from exc
+    pca = PCA(
+        n_components=n_components,
+        svd_solver="randomized",
+        random_state=random_state,
+        iterated_power=4,
+        n_oversamples=10,
+    )
     return (
-        ((x_train - pca_mean) @ components.T).astype(np.float32),
-        ((x_test - pca_mean) @ components.T).astype(np.float32),
+        pca.fit_transform(x_train).astype(np.float32),
+        pca.transform(x_test).astype(np.float32),
     )
 
 
 def _requirements():
     try:
         from sklearn.linear_model import LogisticRegression
+        from sklearn.exceptions import ConvergenceWarning
         from sklearn.metrics import (
             accuracy_score,
             balanced_accuracy_score,
@@ -78,6 +102,7 @@ def _requirements():
         ) from exc
     return {
         "LogisticRegression": LogisticRegression,
+        "ConvergenceWarning": ConvergenceWarning,
         "accuracy_score": accuracy_score,
         "balanced_accuracy_score": balanced_accuracy_score,
         "confusion_matrix": confusion_matrix,
@@ -102,6 +127,26 @@ def _classifier(sk):
     except TypeError:
         model = sk["LogisticRegression"](**kwargs)
     return sk["make_pipeline"](sk["StandardScaler"](), model)
+
+
+def _fit_predict_with_convergence(sk, x_train, y_train, x_test):
+    clf = _classifier(sk)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", sk["ConvergenceWarning"])
+        clf.fit(x_train, y_train)
+    convergence_warnings = [
+        str(w.message) for w in caught
+        if issubclass(w.category, sk["ConvergenceWarning"])
+    ]
+    model = clf.steps[-1][1]
+    n_iter = [int(x) for x in np.asarray(model.n_iter_).ravel()]
+    converged = not convergence_warnings and all(x < model.max_iter for x in n_iter)
+    return clf.predict(x_test), {
+        "converged": converged,
+        "n_iter": n_iter,
+        "max_iter": int(model.max_iter),
+        "warnings": convergence_warnings,
+    }
 
 
 def _metric_block(sk, truth, pred, classes) -> dict:
@@ -138,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--min-folds", type=int, default=18)
     p.add_argument("--output", type=Path, default=Path("phase0/reports/probe_beyond_bc3.md"))
     p.add_argument("--predictions-output", type=Path, default=None)
+    p.add_argument("--benchmark-fold", default="",
+                   help="Run one non-confirmatory timing fold ('first' or genome_id).")
+    p.add_argument("--benchmark-output", type=Path,
+                   default=Path("phase0/reports/probe_beyond_bc3_benchmark.json"))
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -175,11 +224,25 @@ def main(argv: list[str] | None = None) -> int:
     y = np.asarray([rows[i]["broad_label"] for i in idx])
     classes = np.asarray(sorted(set(y.tolist())))
     expected_folds = sorted(set(genomes.tolist()))
+    if args.benchmark_fold:
+        benchmark_genome = (
+            expected_folds[0] if args.benchmark_fold == "first"
+            else args.benchmark_fold
+        )
+        if benchmark_genome not in expected_folds:
+            LOG.error("benchmark genome %r not in %s", benchmark_genome, expected_folds)
+            return 1
+        folds_to_run = [benchmark_genome]
+    else:
+        benchmark_genome = ""
+        folds_to_run = expected_folds
     predictions: list[dict[str, str]] = []
     fold_metrics: dict[str, dict[str, dict]] = {}
     skipped: dict[str, str] = {}
 
-    for genome in expected_folds:
+    timing: dict[str, dict[str, float]] = {}
+    convergence_failures: list[dict[str, str]] = []
+    for genome in folds_to_run:
         test = genomes == genome
         train = ~test
         if not test.any():
@@ -190,9 +253,12 @@ def main(argv: list[str] | None = None) -> int:
             skipped[genome] = "fewer_than_two_training_classes"
             continue
 
+        started = time.perf_counter()
         x_f7_train, x_f7_test = fold_f7_pca20(
             f2[idx], f5[idx], train, test, n_components=20,
+            solver="randomized", random_state=7,
         )
+        timing[genome] = {"pca_seconds": time.perf_counter() - started}
         matrices = {
             "BC3_aa": (bc3[idx][train], bc3[idx][test]),
             "F7_pca20_foldfit": (x_f7_train, x_f7_test),
@@ -203,12 +269,29 @@ def main(argv: list[str] | None = None) -> int:
         }
         fold_metrics[genome] = {}
         for method, (x_train, x_test) in matrices.items():
-            clf = _classifier(sk)
-            clf.fit(x_train, y[train])
-            pred = clf.predict(x_test)
-            fold_metrics[genome][method] = _metric_block(
-                sk, y[test], pred, classes,
+            fit_started = time.perf_counter()
+            try:
+                pred, convergence = _fit_predict_with_convergence(
+                    sk, x_train, y[train], x_test,
+                )
+            except Exception as exc:  # noqa: BLE001
+                skipped[f"{genome}:{method}"] = f"fit_error:{type(exc).__name__}:{exc}"
+                convergence_failures.append({
+                    "fold_genome": genome, "method": method, "reason": "fit_error",
+                })
+                continue
+            timing[genome][f"{method}_fit_predict_seconds"] = (
+                time.perf_counter() - fit_started
             )
+            metrics = _metric_block(sk, y[test], pred, classes)
+            metrics["convergence"] = convergence
+            fold_metrics[genome][method] = metrics
+            if not convergence["converged"]:
+                convergence_failures.append({
+                    "fold_genome": genome,
+                    "method": method,
+                    "reason": "convergence_warning_or_max_iter",
+                })
             for cid, truth, guess in zip(ids[test], y[test], pred):
                 predictions.append({
                     "cds_id": str(cid),
@@ -219,8 +302,34 @@ def main(argv: list[str] | None = None) -> int:
                     "correct": "1" if truth == guess else "0",
                 })
 
-    completed_folds = sorted(fold_metrics)
-    complete = len(completed_folds) == len(expected_folds)
+    if args.benchmark_fold:
+        args.benchmark_output.parent.mkdir(parents=True, exist_ok=True)
+        args.benchmark_output.write_text(json.dumps({
+            "status": "benchmark_only",
+            "confirmatory": False,
+            "fold_genome": benchmark_genome,
+            "n_train": int((genomes != benchmark_genome).sum()),
+            "n_test": int((genomes == benchmark_genome).sum()),
+            "pca": {
+                "solver": "randomized",
+                "n_components": 20,
+                "random_state": 7,
+                "iterated_power": 4,
+                "n_oversamples": 10,
+            },
+            "timing_seconds": timing.get(benchmark_genome, {}),
+            "convergence_failures": convergence_failures,
+            "generated_utc": utc_now(),
+        }, indent=2) + "\n")
+        print(f"wrote {args.benchmark_output}")
+        return 0 if not convergence_failures else 3
+
+    completed_folds = sorted(
+        genome for genome, blocks in fold_metrics.items()
+        if all(method in blocks for method in METHODS)
+    )
+    all_converged = not convergence_failures
+    complete = len(completed_folds) == len(expected_folds) and all_converged
     powered = len(completed_folds) >= args.min_folds
     primary_present = all(
         all(method in fold_metrics[g] for method in METHODS)
@@ -284,6 +393,7 @@ def main(argv: list[str] | None = None) -> int:
         f"**code_commit:** `{git_head_sha(_HERE.parents[1]) or ''}`",
         "**Endpoint:** broad macro-F1 only",
         "**CV:** strict leave-one-genome; fold-fit F2/F5 scaling and PCA-20",
+        "**PCA:** sklearn randomized, random_state=7, iterated_power=4, n_oversamples=10",
         "**Classifier:** balanced multinomial logistic regression (scikit-learn)",
         "",
         "## Results",
@@ -305,12 +415,16 @@ def main(argv: list[str] | None = None) -> int:
         "## G2 gate",
         "",
         f"- Expected/completed folds: **{len(expected_folds)}/{len(completed_folds)}**",
+        f"- All {len(expected_folds) * len(METHODS)} classifier fits converged: "
+        f"**{'YES' if all_converged else 'NO'}**",
         f"- Δ macro-F1 (concat − BC3): **{delta:.4f}**, "
         f"95% CI [{lo:.4f}, {hi:.4f}] (genome-fold bootstrap)",
         f"- Status: **{status}**",
         f"- Per-CDS predictions: `{pred_path}`",
         "",
         "The approximately 20-fold bootstrap has limited resolution.",
+        "A Pass supports development of a supervised MoE sidecar; it does not "
+        "establish a retrieval sidecar.",
         "",
     ])
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -320,6 +434,13 @@ def main(argv: list[str] | None = None) -> int:
         "endpoint": "broad",
         "backend": "sklearn_balanced_multinomial_logistic",
         "preprocessing": "fold_fit_F2_F5_standardize_then_PCA20",
+        "pca": {
+            "solver": "sklearn_randomized",
+            "n_components": 20,
+            "random_state": 7,
+            "iterated_power": 4,
+            "n_oversamples": 10,
+        },
         "expected_folds": expected_folds,
         "completed_folds": completed_folds,
         "skipped_folds": skipped,
@@ -327,6 +448,8 @@ def main(argv: list[str] | None = None) -> int:
         "n_folds": len(completed_folds),
         "min_folds": args.min_folds,
         "complete": complete,
+        "all_converged": all_converged,
+        "convergence_failures": convergence_failures,
         "primary_comparison_present": primary_present,
         "powered": powered,
         "status": status,
@@ -337,6 +460,7 @@ def main(argv: list[str] | None = None) -> int:
         "classes": classes.tolist(),
         "method_summary": method_summary,
         "fold_metrics": fold_metrics,
+        "timing_seconds": timing,
         "predictions": str(pred_path),
         "code_commit": git_head_sha(_HERE.parents[1]) or "",
         "generated_utc": utc_now(),

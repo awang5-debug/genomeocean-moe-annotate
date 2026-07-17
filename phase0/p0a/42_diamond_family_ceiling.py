@@ -111,20 +111,27 @@ def _diamond_path(explicit: Path | None) -> Path:
 
 
 def _parse_hits(path: Path) -> dict[str, list[str]]:
-    hits: dict[str, list[str]] = {}
-    seen: dict[str, set[str]] = {}
+    scores: dict[str, dict[str, float]] = {}
     with open(path) as f:
         for line in f:
             fields = line.rstrip("\n").split("\t")
-            if len(fields) < 2:
+            if len(fields) < 3:
                 continue
-            qid, sid = fields[:2]
-            hits.setdefault(qid, [])
-            seen.setdefault(qid, set())
-            if sid not in seen[qid]:
-                hits[qid].append(sid)
-                seen[qid].add(sid)
-    return hits
+            qid, sid, raw_bitscore = fields[:3]
+            try:
+                bitscore = float(raw_bitscore)
+            except ValueError:
+                continue
+            scores.setdefault(qid, {})
+            scores[qid][sid] = max(scores[qid].get(sid, float("-inf")), bitscore)
+    return {
+        qid: [
+            sid for sid, _ in sorted(
+                target_scores.items(), key=lambda item: (-item[1], item[0]),
+            )
+        ]
+        for qid, target_scores in scores.items()
+    }
 
 
 def postmask_topk(

@@ -37,7 +37,8 @@ def decision_status(g1: dict | None, g2: dict | None) -> tuple[str, str]:
         )
     if s2 == "pass":
         return "pass", (
-            "G1 Fail / G2 Pass: MoE supports a sidecar role, not replacement"
+            "G1 Fail / G2 Pass: routing supports development of a supervised "
+            "MoE sidecar, but does not establish a retrieval sidecar"
         )
     return "fail", (
         "G1 Fail / G2 Fail: geometry did not rescue kNN and no residual sidecar "

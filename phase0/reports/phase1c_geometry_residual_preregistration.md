@@ -38,6 +38,11 @@ to F7; fit PCA-20 on training genomes; transform the held-out genome; then fit
 class-weight-balanced multinomial logistic regression. Use the same model and
 hyperparameters for BC3_aa, F7_pca20, and concat. The scientific backend is
 scikit-learn; any NumPy fallback is smoke-test-only and cannot produce a G2 result.
+PCA uses scikit-learn randomized SVD with `n_components=20`,
+`random_state=7`, `iterated_power=4`, and `n_oversamples=10`. Before the full
+probe, run one timing fold; the benchmark is operational only and cannot produce
+a G2 result. Every classifier fit must converge; any convergence warning or
+max-iteration hit makes G2 incomplete rather than Fail.
 
 Top-50 HMMER-family probing is exploratory only and must use a family list fixed
 from an independent atlas (or training-fold-only selection with explicitly
@@ -92,6 +97,11 @@ UMAP-15D for clustering, and a separate UMAP-2D projection for visualization.
 Leiden graph parameters, resolution, and seed are recorded. At least one basic
 2-D map is emitted. Banner: not Pass. Silhouette and additional figures are optional.
 
+Locked RQ-D defaults: family-labeled, broad-evaluable CDS only; broad-stratified
+sample of at most 8,000; `n_neighbors=30`; `min_dist=0.1`; Leiden
+`resolution=1.0`; `seed=7`. These metrics do not describe all ~70k CDS and do
+not include non-coding RNA classes.
+
 **Do not** report single-label “recall@10” as separate from hit@10.
 
 ---
@@ -126,7 +136,7 @@ Noise-per-layer: exploratory CLI only.
 |---------|-------------|
 | G1 Pass | Unexpected geometry rescue — still do not auto-scale P0-B; science lead review |
 | G1 Fail | Geometry did not rescue kNN (expected) |
-| G2 Pass only | MoE as **sidecar features**, not composition replacement |
+| G2 Pass only | Supports development of a **supervised MoE sidecar**; does not establish a retrieval sidecar |
 | G2 Fail | Prefer product reframing (path A) or new representation arm |
 | G3 | Place F7/BC3 beside the DIAMOND sequence-search reference |
 

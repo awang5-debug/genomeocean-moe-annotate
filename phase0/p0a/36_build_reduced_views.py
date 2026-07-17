@@ -47,11 +47,23 @@ def _reduce_one(
     *,
     tag: str,
     cds_ids: list[str],
+    fit_result: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray] | None = None,
+    fit_reused_from_rank: int | None = None,
 ) -> dict:
     if not src.is_file():
         raise FileNotFoundError(src)
     mat = np.load(src)
-    mean, components, evr, reduced = pca_fit_atlas(mat, atlas_idx, n_comp)
+    if fit_result is None:
+        mean, components, evr, reduced = pca_fit_atlas(mat, atlas_idx, n_comp)
+    else:
+        mean, all_components, all_evr, all_reduced = fit_result
+        if n_comp > all_components.shape[0]:
+            raise ValueError(
+                f"requested rank {n_comp} exceeds fitted rank {all_components.shape[0]}"
+            )
+        components = all_components[:n_comp]
+        evr = all_evr[:n_comp]
+        reduced = all_reduced[:, :n_comp]
     # Keep only atlas-finite rows that were used for fit statistics
     finite_atlas = int(np.isfinite(mat[atlas_idx]).all(axis=1).sum())
     fit_idx = atlas_idx[np.isfinite(mat[atlas_idx]).all(axis=1)]
@@ -95,6 +107,8 @@ def _reduce_one(
         "explained_variance_ratio": [float(x) for x in evr],
         "explained_variance_ratio_cumsum": float(evr.sum()),
         "fit_policy": "leave_genus atlas eligible finite rows only",
+        "solver": "numpy_exact_svd",
+        "fit_reused_from_rank": fit_reused_from_rank,
     }
     out.with_suffix(".provenance.json").write_text(json.dumps(prov, indent=2) + "\n")
     LOG.info(
@@ -126,10 +140,19 @@ def main(argv: list[str] | None = None) -> int:
 
     ranks = sorted({int(x.strip()) for x in args.ranks.split(",") if x.strip()})
     f7 = args.features_dir / "F7.npy"
+    if not ranks or any(k <= 0 for k in ranks):
+        LOG.error("--ranks must contain positive integers")
+        return 1
+    # One exact SVD at the largest locked rank; lower-rank PCA is the leading
+    # component slice of the same fit, not a separate decomposition.
+    f7_mat = np.load(f7)
+    max_rank = max(ranks)
+    f7_fit = pca_fit_atlas(f7_mat, atlas_idx, max_rank)
     for k in ranks:
         _reduce_one(
             f7, args.features_dir / f"F7_pca{k}.npy", atlas_idx, k,
             tag=f"F7_pca{k}", cds_ids=cds_ids,
+            fit_result=f7_fit, fit_reused_from_rank=max_rank,
         )
 
     if args.also_f2_pca20 and not args.no_f2_pca20:
