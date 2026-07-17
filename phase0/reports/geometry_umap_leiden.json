@@ -1,0 +1,43 @@
+{
+  "claim": "RQ-D_diagnostic",
+  "not_a_pass_metric": true,
+  "complete": true,
+  "status": "diagnostic_complete",
+  "sample_policy": "broad-stratified shared CDS IDs",
+  "n": 8000,
+  "parameters": {
+    "umap_cluster_dimensions": 15,
+    "umap_plot_dimensions": 2,
+    "n_neighbors": 30,
+    "min_dist": 0.1,
+    "leiden_resolution": 1.0,
+    "seed": 7,
+    "n_shuffle": 50,
+    "graph": "symmetrized deduplicated kNN"
+  },
+  "views": {
+    "BC3_aa": {
+      "n_clusters": 21,
+      "ami_genus": 0.29073701133212276,
+      "ami_broad": 0.14618364327339345,
+      "median_cluster_best_pfam_f1": 0.08782435129740519,
+      "pfam_shuffle_mean": 0.039826022932861437,
+      "pfam_shuffle_sd": 0.0015678505047175759,
+      "silhouette_15d": null
+    },
+    "F7_pca20": {
+      "n_clusters": 19,
+      "ami_genus": 0.38226108890624416,
+      "ami_broad": 0.04962541265943411,
+      "median_cluster_best_pfam_f1": 0.03934426229508197,
+      "pfam_shuffle_mean": 0.04110351144294632,
+      "pfam_shuffle_sd": 0.001962981566592585,
+      "silhouette_15d": null
+    }
+  },
+  "figure": "phase0/reports/geometry_umap_leiden.png",
+  "embeddings": "phase0/reports/geometry_umap_leiden_embeddings.npz",
+  "panel_fingerprint_sha256": "cac09fd620f742d9102ddf5147f2c67cd5bb44cbe726ee03f1b403539c90c2f9",
+  "generated_utc": "2026-07-17T19:49:49Z",
+  "code_commit": "9a1eecc1435cd0daa954dda0b23b5dada3eec92e"
+}

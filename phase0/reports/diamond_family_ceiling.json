@@ -1,0 +1,53 @@
+{
+  "claim": "G3",
+  "description": "DIAMOND sequence-search reference",
+  "complete": false,
+  "comparable": false,
+  "powered": null,
+  "status": "incomplete_postmask_shortfall",
+  "query_pool_aligned": true,
+  "postmask_topk_clean": false,
+  "n_shared_queries": 7597,
+  "n_queries_under_topk_after_mask": 3072,
+  "max_target_seqs": 1000,
+  "min_family_atlas": 5,
+  "retrieval_atlas_ids": "/global/scratch/users/awang5/genomeocean-moe-j/phase0/retrieval/geometry_g1_family_per_query_atlas_ids.tsv",
+  "retrieval_atlas_sha256": "70e53898ceacf43a88a4b85bdc2a056461b5728a9d92a0ad3650ca82b2a80bcb",
+  "summary": {
+    "DIAMOND_blastp": {
+      "n": 7597,
+      "hit_at_10": 0.917730683164407,
+      "precision_at_10": 0.678215084901934,
+      "mrr_at_10": 0.8815962232376596
+    },
+    "F7": {
+      "n": 7597,
+      "hit_at_10": 0.04765038831117546,
+      "precision_at_10": 0.005897064630775344,
+      "mrr_at_10": 0.01761947492431223
+    },
+    "BC3_aa": {
+      "n": 7597,
+      "hit_at_10": 0.308411214953271,
+      "precision_at_10": 0.062129788074240716,
+      "mrr_at_10": 0.16136052283796343
+    }
+  },
+  "paired": {
+    "DIAMOND_minus_F7": {
+      "delta_hit_at_10": 0.8700802948532316,
+      "ci_lo": 0.8623140713439515,
+      "ci_hi": 0.8777148874555746
+    },
+    "DIAMOND_minus_BC3_aa": {
+      "delta_hit_at_10": 0.609319468211136,
+      "ci_lo": 0.5977359484006844,
+      "ci_hi": 0.6207713571146505
+    }
+  },
+  "shared_query_ids": "phase0/diamond/reference_g3/shared_query_ids.tsv",
+  "per_query": "phase0/diamond/reference_g3/diamond_per_query.tsv",
+  "panel_fingerprint_sha256": "cac09fd620f742d9102ddf5147f2c67cd5bb44cbe726ee03f1b403539c90c2f9",
+  "generated_utc": "2026-07-17T20:45:08Z",
+  "code_commit": "9a1eecc1435cd0daa954dda0b23b5dada3eec92e"
+}

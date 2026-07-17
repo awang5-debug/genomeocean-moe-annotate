@@ -1,0 +1,11 @@
+{
+  "status": "fail",
+  "interpretation": "G1 Fail / G2 Fail: geometry did not rescue kNN and no residual sidecar lift was detected; prefer product reframing or a new representation arm",
+  "g1_status": "fail",
+  "g2_status": "fail",
+  "g3_status": "incomplete_postmask_shortfall",
+  "rq_d_status": "diagnostic_complete",
+  "pca_diagnostic_status": "diagnostic_complete",
+  "generated_utc": "2026-07-17T20:51:58Z",
+  "code_commit": "9a1eecc1435cd0daa954dda0b23b5dada3eec92e"
+}
