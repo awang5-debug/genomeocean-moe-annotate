@@ -20,8 +20,8 @@ artifact/split contract mismatch; it does not change the locked endpoint,
 primary `hard` setting, PCA-20 view, or win rule. `very_hard` is logged only as
 a supporting sensitivity analysis.
 
-The implementation commit is recorded in the subsequent hotfix entry in git
-history and in every generated provenance sidecar.
+The implementation clarification was committed as `b540951`. Every generated
+provenance sidecar also records the exact executing commit.
 
 ---
 
