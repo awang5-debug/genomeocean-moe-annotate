@@ -410,19 +410,27 @@ def _resolve_paths(
 
     Preference order:
     1. Explicit `local_fasta` / `local_gff` columns if present in the manifest.
-    2. `{fasta_dir}/{genome_id}.fna` and `{gff_dir}/{genome_id}.gff`.
-    3. `{fasta_dir}/{genome_id}.fna.gz` — not yet supported (fail loudly).
+    2. `{fasta_dir}/{genome_id}.fna` then `.fna.gz`.
+    3. `{gff_dir}/{genome_id}.gff` then `.gff.gz`.
     """
     gid = row["genome_id"]
-    fp = row.get("local_fasta") or str(fasta_dir / f"{gid}.fna")
-    gp = row.get("local_gff") or str(gff_dir / f"{gid}.gff")
+    if row.get("local_fasta"):
+        fasta = Path(row["local_fasta"])
+    else:
+        fasta = fasta_dir / f"{gid}.fna"
+        if not fasta.exists():
+            fasta = fasta_dir / f"{gid}.fna.gz"
+    if row.get("local_gff"):
+        gff = Path(row["local_gff"])
+    else:
+        gff = gff_dir / f"{gid}.gff"
+        if not gff.exists():
+            gff = gff_dir / f"{gid}.gff.gz"
 
-    fasta = Path(fp)
-    gff = Path(gp)
     if not fasta.exists():
-        raise FileNotFoundError(f"FASTA not found for {gid}: {fasta}")
+        raise FileNotFoundError(f"FASTA not found for {gid}: tried .fna and .fna.gz under {fasta_dir}")
     if not gff.exists():
-        raise FileNotFoundError(f"GFF not found for {gid}: {gff}")
+        raise FileNotFoundError(f"GFF not found for {gid}: tried .gff and .gff.gz under {gff_dir}")
     return fasta, gff
 
 

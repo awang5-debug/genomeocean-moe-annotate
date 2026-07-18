@@ -21,6 +21,9 @@ logs/
 data/
 !phase0/data/
 !phase0/data/**
+phase0/data/phase2_catalog/
+phase0/data/phase2_eligible_pool.tsv
+phase0/genomes/phase2/
 
 # Phase 0: extractor & pipeline outputs (regenerable). Schemas + code are tracked.
 phase0/cds/
@@ -53,6 +56,7 @@ phase0/reports/*
 !phase0/reports/phase1_preregistration.md
 !phase0/reports/phase1b_composition_weak_preregistration.md
 !phase0/reports/phase1c_geometry_residual_preregistration.md
+!phase0/reports/phase2_coverage_aware_preregistration.md
 !phase0/reports/generate_team_talk_figures.py
 !phase0/reports/build_team_talk_jgi_pptx.py
 !phase0/reports/team_talk_15min_jgi.pptx

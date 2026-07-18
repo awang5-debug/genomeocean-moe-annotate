@@ -1,0 +1,70 @@
+{
+  "generated_utc": "2026-07-17T23:49:35Z",
+  "code_commit": "55ca916354813f59ec2edd5a380fe30f69383f37",
+  "candidates_sha256": "71fd06e7bef35b498a211e28106c3dd7be8c7f4846ff77163428616718809a14",
+  "seed": 20260717,
+  "stats": {
+    "n_candidates": 150,
+    "n_genera_available": 150,
+    "n_selected": 150,
+    "n_development": 75,
+    "n_confirmation": 75,
+    "taxonomic_group_counts": {
+      "Other_bacteria": 7,
+      "Archaea": 12,
+      "Firmicutes": 30,
+      "Actinobacteria": 25,
+      "Proteobacteria": 40,
+      "Cyanobacteria": 8,
+      "Bacteroidota": 20,
+      "Spirochaetota_or_AT_rich": 8
+    },
+    "selection_policy": "one_genome_per_genus; taxonomic_group round-robin; seeded shuffle; never Pfam-support / method performance",
+    "design_note": "one_genome_per_genus means development leave-genus CV cannot separate leave-genome vs leave-genus; confirmation uses all development genomes as atlas and sealed queries with no within-confirmation leave-genus."
+  },
+  "family_support_attrition": null,
+  "panel_sha256": "0ee71c349a405025ac779bfa6733496887e115b245a5546e3944bda04b946449",
+  "role_wise": {
+    "development": {
+      "n": 75,
+      "taxonomic_group": {
+        "Other_bacteria": 4,
+        "Archaea": 7,
+        "Firmicutes": 14,
+        "Actinobacteria": 12,
+        "Proteobacteria": 19,
+        "Cyanobacteria": 5,
+        "Bacteroidota": 10,
+        "Spirochaetota_or_AT_rich": 4
+      },
+      "gc_bin": {
+        "45-55": 23,
+        ">65": 12,
+        "35-45": 15,
+        "<35": 12,
+        "55-65": 13
+      }
+    },
+    "confirmation": {
+      "n": 75,
+      "taxonomic_group": {
+        "Firmicutes": 16,
+        "Proteobacteria": 21,
+        "Archaea": 5,
+        "Spirochaetota_or_AT_rich": 4,
+        "Bacteroidota": 10,
+        "Actinobacteria": 13,
+        "Cyanobacteria": 3,
+        "Other_bacteria": 3
+      },
+      "gc_bin": {
+        "<35": 11,
+        "55-65": 12,
+        "35-45": 20,
+        "45-55": 17,
+        ">65": 15
+      }
+    }
+  },
+  "notes": "Role assignment is seed-random after taxonomic round-robin; role-wise GC/taxonomy may be uneven. Do not reshuffle post-hoc. Clostridium_* GTDB placeholders may appear while exact Clostridium/Clostridioides are Phase-1C-excluded (rule-compliant)."
+}

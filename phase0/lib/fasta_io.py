@@ -10,25 +10,22 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterator, TextIO
 
+from lib.text_open import open_text
+
 
 def iter_fasta(source, keep_case: bool = False) -> Iterator[tuple[str, str]]:
     """Yield `(header, sequence)` tuples from a FASTA `source`.
 
     `source` may be a filesystem path (str or Path) or an open text-mode file
-    object. Headers are returned with the leading `>` stripped and trailing
-    whitespace removed; only the first whitespace-delimited token is used as
-    the "id" by convention (the full header line is returned so callers can
-    parse further attributes if needed).
+    object. Paths ending in ``.gz`` are supported. Headers are returned with
+    the leading `>` stripped and trailing whitespace removed; only the first
+    whitespace-delimited token is used as the "id" by convention (the full
+    header line is returned so callers can parse further attributes if needed).
 
     Sequences are joined across continuation lines with no whitespace, and
     upper-cased unless `keep_case=True`.
     """
-    close = False
-    if isinstance(source, (str, Path)):
-        f: TextIO = open(source, "r")
-        close = True
-    else:
-        f = source
+    f, close = open_text(source)
 
     header: str | None = None
     chunks: list[str] = []

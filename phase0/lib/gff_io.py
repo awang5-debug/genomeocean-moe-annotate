@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Iterator, TextIO
 from urllib.parse import unquote
 
+from lib.text_open import open_text
+
 
 GFF_COLUMNS = (
     "seqid", "source", "type", "start", "end",
@@ -74,10 +76,10 @@ def iter_gff(source) -> Iterator[GffFeature | str]:
     """
     close = False
     if isinstance(source, (str, Path)):
-        f: TextIO = open(source, "r")
-        close = True
+        f, close = open_text(source)
     else:
         f = source
+        close = False
 
     try:
         for raw in f:
@@ -123,10 +125,10 @@ def parse_pragmas(source) -> GffPragmas:
 
     close = False
     if isinstance(source, (str, Path)):
-        f: TextIO = open(source, "r")
-        close = True
+        f, close = open_text(source)
     else:
         f = source
+        close = False
 
     try:
         for raw in f:
