@@ -28,10 +28,15 @@ phase0/genomes/phase2/
 # Phase 0: extractor & pipeline outputs (regenerable). Schemas + code are tracked.
 phase0/cds/
 phase0/cds_new/
+phase0/cds_phase2/
+phase0/cds_phase2_smoke2/
 phase0/features/
 phase0/retrieval/
 phase0/identity/
+phase0/identity_phase2/
+phase0/labels_phase2/
 phase0/splits/
+phase0/splits_phase2/
 phase0/diamond/
 phase0/rrna/
 phase0/hmmer/
