@@ -14,13 +14,17 @@
 # Phase 2 coverage-aware annotator stages.
 # Example:
 #   PHASE2_STAGES=hygiene,win-harm sbatch submit/p0a/run_phase2_coverage_annotator.sh
-# Core: hygiene,win-harm,panel,diamond-diag,calibrate,hidden-lock,lock-moe-view,
-#       evaluate-dev,evaluate-confirm,attach-gap-gate,decision
+# Core: hygiene,win-harm,panel,diamond-diag,calibrate,bind-dev,hidden-lock,
+#       lock-moe-view,evaluate-dev,evaluate-confirm,attach-gap-gate,decision
 # Optional after tipped MoE addendum: moe-gap-dev,moe-gap-confirm
 # Heavy extraction (GPU / DIAMOND jobs): diamond-dev,diamond-confirm,hidden-dev,
 #   proteinlm-ref,hidden-confirm — use dedicated submit scripts:
 #   submit/p0a/run_phase2_diamond_dev.sh (and later confirm).
-# Wire prediction TSVs via env vars below for calibrate/evaluate stages.
+# Wire prediction TSVs via env vars below for calibrate/bind/evaluate stages.
+# Typical DIAMOND-dev follow-on:
+#   PHASE2_STAGES=calibrate,bind-dev,evaluate-dev
+#   PHASE2_DEV_PREDICTIONS=phase0/diamond_phase2/dev/diamond_predictions.tsv
+#   PHASE2_DIAMOND_PER_QUERY=phase0/diamond_phase2/dev/diamond_per_query.tsv
 
 set -euo pipefail
 
@@ -109,6 +113,19 @@ if has_stage calibrate; then
         --output phase0/calibration/phase2_selective_calibration.json
 fi
 
+if has_stage bind-dev; then
+    echo "=== bind-dev: stamp calibration + apply threshold on development predictions ==="
+    PRED="${PHASE2_DEV_PREDICTIONS:?set PHASE2_DEV_PREDICTIONS}"
+    require_file "${PRED}"
+    require_file phase0/calibration/phase2_selective_calibration.json
+    BOUND="${PHASE2_BOUND_PREDICTIONS:-phase0/diamond_phase2/dev/diamond_predictions_bound.tsv}"
+    "${PYTHON}" phase0/p0a/58_bind_selective_calibration.py \
+        --predictions "${PRED}" \
+        --calibration phase0/calibration/phase2_selective_calibration.json \
+        --output "${BOUND}"
+    export PHASE2_BOUND_PREDICTIONS="${BOUND}"
+fi
+
 if has_stage hidden-lock; then
     echo "=== hidden-lock: freeze GO-hidden + protein-LM specs ==="
     MOE_VIEW_ARGS=()
@@ -173,7 +190,11 @@ if has_stage attach-gap-gate; then
 fi
 
 if has_stage evaluate-dev; then
-    PRED="${PHASE2_DEV_PREDICTIONS:?set PHASE2_DEV_PREDICTIONS}"
+    PRED="${PHASE2_BOUND_PREDICTIONS:-}"
+    if [ -z "${PRED}" ]; then
+        PRED="${PHASE2_DEV_PREDICTIONS:?set PHASE2_BOUND_PREDICTIONS or PHASE2_DEV_PREDICTIONS}"
+    fi
+    require_file "${PRED}"
     require_file phase0/calibration/phase2_selective_calibration.json
     "${PYTHON}" phase0/p0a/47_evaluate_phase2_annotator.py \
         --predictions "${PRED}" \
