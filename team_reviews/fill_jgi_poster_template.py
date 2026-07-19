@@ -23,7 +23,12 @@ ASSETS = HERE / "poster_assets"
 BLACK = RGBColor(0x1A, 0x1A, 0x1A)
 MUTED = RGBColor(0x4A, 0x55, 0x60)
 WHITE = RGBColor(0xFF, 0xFF, 0xFF)
-HDR = RGBColor(0x1E, 0x4D, 0x6B)  # Beto-like dark blue headers
+# Match JGI template / Beto example: header #44687D, light panel border
+HDR = RGBColor(0x44, 0x68, 0x7D)
+BORDER = RGBColor(0xB0, 0xB0, 0xB0)
+PANEL = RGBColor(0xFF, 0xFF, 0xFF)
+BAR_H = 0.48  # inches — section title bar
+PAD = 0.12    # inches — inner padding from side lines
 
 
 def _run(p, text, *, size, bold=False, color=BLACK):
@@ -59,23 +64,41 @@ def fill(shape, lines, *, default_size=12):
              bold=kw.get("bold", False), color=kw.get("color", BLACK))
 
 
-def header(slide, left, top, width, title):
-    sh = slide.shapes.add_shape(
-        MSO_SHAPE.RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(0.42),
+def section_card(slide, left, top, width, height, title):
+    """Template-style section: white panel + side/bottom border + top blue bar.
+
+    Returns (content_left, content_top, content_width, content_height) in inches.
+    """
+    # Outer enclosed panel (side + bottom lines)
+    panel = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(height),
     )
-    sh.fill.solid()
-    sh.fill.fore_color.rgb = HDR
-    sh.line.fill.background()
-    tf = sh.text_frame
+    panel.fill.solid()
+    panel.fill.fore_color.rgb = PANEL
+    panel.line.color.rgb = BORDER
+    panel.line.width = Pt(1.0)
+
+    # Top blue title bar (flush with panel top / sides)
+    bar = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE, Inches(left), Inches(top), Inches(width), Inches(BAR_H),
+    )
+    bar.fill.solid()
+    bar.fill.fore_color.rgb = HDR
+    bar.line.color.rgb = HDR
+    bar.line.width = Pt(1.0)
+    tf = bar.text_frame
     tf.clear()
+    tf.word_wrap = False
     p = tf.paragraphs[0]
     p.alignment = PP_ALIGN.LEFT
-    try:
-        tf.paragraphs[0].space_before = Pt(2)
-    except Exception:
-        pass
     _run(p, "  " + title, size=13, bold=True, color=WHITE)
-    return sh
+
+    # Content inset inside the enclosing lines
+    cl = left + PAD
+    ct = top + BAR_H + PAD
+    cw = width - 2 * PAD
+    ch = height - BAR_H - 2 * PAD
+    return cl, ct, cw, ch
 
 
 def box(slide, left, top, width, height, lines, *, size=12):
@@ -127,15 +150,21 @@ def main():
         if sh.has_text_frame:
             hide(sh)
 
-    # Geometry (Beto-like equal columns, dense from y≈5.6 to y≈32.2)
+    # Geometry — equal columns; each block is an enclosed template-style card
     c = [1.25, 11.35, 21.45, 31.55]
     w = 9.55
+    gap = 0.18
     y0 = 5.55
-    y_end = 32.2
+    y_end = 32.25
 
-    # ========== COL 1: CONTEXT ==========
-    header(slide, c[0], y0, w, "CONTEXT")
-    box(slide, c[0], y0 + 0.48, w, 5.6, [
+    def card_box(left, top, height, title, lines, *, size=12):
+        cl, ct, cw, ch = section_card(slide, left, top, w, height, title)
+        box(slide, cl, ct, cw, ch, lines, size=size)
+
+    # ========== COL 1 ==========
+    h1, h2, h3, h4 = 5.9, 5.5, 6.8, 5.7
+    y = y0
+    card_box(c[0], y, h1, "CONTEXT", [
         ("GenomeOcean MoE exposes routing fingerprints — which experts fire for each gene. "
          "We test whether that geometry supports product-style functional annotation via "
          "nearest-neighbor label transfer from a labeled atlas.",
@@ -147,10 +176,9 @@ def main():
          "Phase 1C asks whether geometry/residuals rescue that result; Phase 2 reframes "
          "the product as DIAMOND-first with MoE only on formal gaps.",
          {"space_after": 0}),
-    ], size=12)
-
-    header(slide, c[0], 11.85, w, "SUMMARY")
-    box(slide, c[0], 12.33, w, 5.4, [
+    ])
+    y += h1 + gap
+    card_box(c[0], y, h2, "SUMMARY", [
         ("G1 FAIL: F7_pca20 loses to BC3 on broad hit@10 "
          "(0.7537 vs 0.8532; Δ=−0.0995).",
          {"space_after": 5}),
@@ -163,10 +191,9 @@ def main():
         ("Implication: do not ship MoE routing as primary annotator; "
          "pursue DIAMOND-first Phase 2 with MoE only on gaps (hypothesis).",
          {"space_after": 0}),
-    ], size=12)
-
-    header(slide, c[0], 18.0, w, "RESEARCH QUESTIONS")
-    box(slide, c[0], 18.48, w, 7.0, [
+    ])
+    y += h2 + gap
+    card_box(c[0], y, h3, "RESEARCH QUESTIONS", [
         ("1. Does frozen MoE routing (F7_pca20) beat BC3_aa under leave_genus · hard?",
          {"space_after": 5}),
         ("2. After BC3, does a linear PCA residual/sidecar probe add lift?",
@@ -178,10 +205,9 @@ def main():
         ("5. Can a DIAMOND-first selective annotator meet broad precision–coverage "
          "with MoE only on DIAMOND gaps?",
          {"space_after": 0}),
-    ], size=12)
-
-    header(slide, c[0], 25.7, w, "PHASE 2 STATUS")
-    box(slide, c[0], 26.18, w, 5.7, [
+    ])
+    y += h3 + gap
+    card_box(c[0], y, y_end - y, "PHASE 2 STATUS", [
         ("Panel frozen: 150 genus-disjoint genomes (75/75). SHA 0ee71c34…",
          {"space_after": 4}),
         ("Extract: 575,500 CDS / 562,550 eligible.", {"space_after": 4}),
@@ -191,11 +217,11 @@ def main():
          {"space_after": 4}),
         ("Next: calibrate → evaluate-dev → sealed confirm → gap MoE.",
          {"space_after": 0}),
-    ], size=12)
+    ])
 
-    # ========== COL 2: METHODS ==========
-    header(slide, c[1], y0, w, "METHODS")
-    box(slide, c[1], y0 + 0.48, w, y_end - (y0 + 0.48), [
+    # ========== COL 2: METHODS (one tall enclosed card) ==========
+    cl, ct, cw, ch = section_card(slide, c[1], y0, w, y_end - y0, "METHODS")
+    box(slide, cl, ct, cw, ch, [
         ("Phase 1C panel: 20 reference genomes.", {"bold": True, "space_after": 3}),
         ("Primary metric: retrieval hit@10. Paired Δ = method − BC3 with CIs. "
          "Confirmatory MoE view: F7_pca20. Control: BC3_aa.",
@@ -225,35 +251,33 @@ def main():
          {"space_after": 0}),
     ], size=12)
 
-    # ========== COL 3: RESULTS (figure-heavy, Beto-style) ==========
-    header(slide, c[2], y0, w, "RESULTS — PHASE 1C")
-    # G1 figure
-    pic(slide, ASSETS / "poster_g1_hit10.png", c[2], y0 + 0.50, w, 5.9)
-    box(slide, c[2], 12.0, w, 0.85, [
-        ("G1 FAIL. No MoE view beat BC3; genome W/L/T = 0/4/0. "
-         "Geometry does not rescue kNN under honest controls.",
-         {"size": 10, "color": MUTED, "space_after": 0}),
-    ], size=10)
+    # ========== COL 3: RESULTS (one enclosed card; figures inside) ==========
+    cl, ct, cw, ch = section_card(slide, c[2], y0, w, y_end - y0, "RESULTS — PHASE 1C")
+    # Pack four figures + captions inside the card
+    fig_h = 4.85
+    cap_h = 0.72
+    yy = ct
+    for img, caption in [
+        (ASSETS / "poster_g1_hit10.png",
+         "G1 FAIL. No MoE view beat BC3; genome W/L/T = 0/4/0."),
+        (ASSETS / "poster_g2_residual.png",
+         "G2 FAIL. Concat macro-F1 0.1908 vs BC3 0.1860; CI includes 0."),
+        (ASSETS / "poster_g3_diamond.png",
+         "G3 incomplete. DIAMOND hit@10=0.918 (family); not a Pass gate."),
+        (ASSETS / "poster_winharm.png",
+         "Win/harm exploratory niche — multi-metric MoE wins on 4/4 genomes."),
+    ]:
+        pic(slide, img, cl, yy, cw, fig_h)
+        yy += fig_h + 0.02
+        box(slide, cl, yy, cw, cap_h, [
+            (caption, {"size": 10, "color": MUTED, "space_after": 0}),
+        ], size=10)
+        yy += cap_h + 0.08
 
-    pic(slide, ASSETS / "poster_g2_residual.png", c[2], 12.95, w, 5.9)
-    box(slide, c[2], 19.0, w, 0.85, [
-        ("G2 FAIL. Concat macro-F1 0.1908 vs BC3 0.1860; CI includes 0 — "
-         "no established residual lift for a MoE sidecar.",
-         {"size": 10, "color": MUTED, "space_after": 0}),
-    ], size=10)
-
-    pic(slide, ASSETS / "poster_g3_diamond.png", c[2], 19.95, w, 6.1)
-    box(slide, c[2], 26.15, w, 0.95, [
-        ("G3 incomplete_postmask_shortfall. DIAMOND hit@10=0.918 on family "
-         "labels, but not a ceiling/Pass gate; shortfall prevents clean comparison.",
-         {"size": 10, "color": MUTED, "space_after": 0}),
-    ], size=10)
-
-    pic(slide, ASSETS / "poster_winharm.png", c[2], 27.2, w, 4.6)
-
-    # ========== COL 4: CONCLUSIONS ==========
-    header(slide, c[3], y0, w, "CONCLUSIONS")
-    box(slide, c[3], y0 + 0.48, w, 8.2, [
+    # ========== COL 4 ==========
+    h_c, h_n = 8.0, 8.0
+    y = y0
+    card_box(c[3], y, h_c, "CONCLUSIONS", [
         ("Frozen GenomeOcean MoE routing should not replace BC3_aa as a primary "
          "functional annotator under leave_genus · hard.",
          {"space_after": 6}),
@@ -266,10 +290,9 @@ def main():
         ("Product reframing: DIAMOND-first selective annotation; MoE (F7_pca20) "
          "only on formal DIAMOND gaps; BC3 as fallback. Tip = planning/coding only.",
          {"space_after": 0}),
-    ], size=12)
-
-    header(slide, c[3], 14.4, w, "NEXT STEPS")
-    box(slide, c[3], 14.88, w, 8.5, [
+    ])
+    y += h_c + gap
+    card_box(c[3], y, h_n, "NEXT STEPS", [
         ("1. Finish DIAMOND-dev on the 150-genome panel; lock calibration on "
          "development only.",
          {"space_after": 5}),
@@ -282,10 +305,9 @@ def main():
          {"space_after": 5}),
         ("5. Coder’s summary → reviewer critique before any product wording.",
          {"space_after": 0}),
-    ], size=12)
-
-    header(slide, c[3], 23.7, w, "ACKNOWLEDGEMENTS")
-    box(slide, c[3], 24.18, w, 7.7, [
+    ])
+    y += h_n + gap
+    card_box(c[3], y, y_end - y, "ACKNOWLEDGEMENTS", [
         ("[PLACEHOLDER — AW to fill]", {"bold": True, "space_after": 6}),
         ("We thank ________________ for guidance; ________________ for LRC/Dori "
          "compute and support; and ________________ for GenomeOcean / routing "
@@ -293,7 +315,7 @@ def main():
          {"space_after": 6}),
         ("Institutional DOE/JGI contract text remains in the template footer.",
          {"size": 11, "color": MUTED, "space_after": 0}),
-    ], size=12)
+    ])
 
     while len(prs.slides) > 1:
         rId = prs.slides._sldIdLst[-1].rId
