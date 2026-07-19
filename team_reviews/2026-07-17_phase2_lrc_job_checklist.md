@@ -49,13 +49,29 @@ sbatch submit/p0a/run_phase2_labels_identity.sh
 
 Hand back: `with_broad_label=… with_cluster_70=…` and paths under `labels_phase2/` + `identity_phase2/`.
 
+## Done — labels + identity (LRC)
+
+- [x] Job 24058264 COMPLETED (~6 min)
+- [x] `with_broad_label=575500 with_cluster_70=562550`
+- [x] `identity_phase2/` 90/70/50 + `labels_phase2/broad_labels.tsv`
+
+## Next — diamond-dev
+
+```bash
+export PHASE2_CDS_DIR=/global/scratch/users/awang5/genomeocean-moe-j/phase0/cds_phase2
+bash submit/p0a/run_phase2_diamond_dev.sh --smoke   # optional 2-genome check
+sbatch submit/p0a/run_phase2_diamond_dev.sh
+```
+
+Hand back: `queries=… gap≈… abstain=… postmask_shortfall=…` from the job log.
+
 ## Then on LRC (order)
 
 | Stage | Purpose | Notes |
 |-------|---------|--------|
 | CDS extract | panel genomes | done: `cds_phase2/` |
-| labels + identity | broad labels + MMseqs 90/70/50 | `run_phase2_labels_identity.sh` |
-| `diamond-dev` | DIAMOND on development queries | write per-query with bitscore + qcov + postmask counts |
+| labels + identity | broad labels + MMseqs 90/70/50 | done |
+| `diamond-dev` | DIAMOND on development queries | `run_phase2_diamond_dev.sh` |
 | `calibrate` | selective thresholds | development only; freeze `gap_rule_sha256` |
 | `moe-gap-dev` | retrieval `F7_pca20` on **DIAMOND gaps only** | one locked view |
 | `hidden-dev` | GO final-hidden strand-corrected mean on gaps | |
