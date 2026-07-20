@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Align merged routing shards to cds_metadata.tsv for F1/F3/F4/F5/F9_*.
 
-Reuses coordinate overlap matching from 07_align_f1_to_metadata.py.
+Reuses genome-indexed coordinate overlap matching (lib.routing_align).
 Writes phase0/features/{F1,F3,F4,F5}.npy (F1 only if --write-f1).
+Match lists are computed once and reused across views.
 
 Requires numpy.
 """
@@ -22,6 +23,7 @@ _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent))
 
 from lib.moe_feature_views import POOLING_F1_NPZ_KEYS  # noqa: E402
+from lib.routing_align import build_match_lists  # noqa: E402
 
 LOG = logging.getLogger("align_moe")
 
@@ -31,49 +33,15 @@ POOLING_VIEW_KEYS = POOLING_F1_NPZ_KEYS
 POOLING_OUT_NAMES = tuple(k.replace("f1_", "F1_", 1) for k in POOLING_F1_NPZ_KEYS)
 
 
-def _feature_type_match(a: str, b: str) -> bool:
-    return a.upper() == "CDS" and b.upper() == "CDS"
-
-
-def _intervals_overlap(a_start: int, a_end: int, b_start: int, b_end: int) -> bool:
-    return a_start <= b_end and b_start <= a_end
-
-
-def match_indices(row: dict, metadata: list[dict]) -> list[int]:
-    hits: list[int] = []
-    s_start, s_end = int(row["start"]), int(row["end"])
-    genome = row["genome_id"]
-    for i, m in enumerate(metadata):
-        if m.get("genome", "") != genome:
-            continue
-        if m["contig"] != row["contig_id"] or m["strand"] != row["strand"]:
-            continue
-        if not _feature_type_match("CDS", m.get("feature_type", "CDS")):
-            continue
-        g_start = int(m["start"]) + 1
-        g_end = int(m["end"])
-        if _intervals_overlap(g_start, g_end, s_start, s_end):
-            hits.append(i)
-    return hits
-
-
-def align_view(
-    route_meta: list[dict],
+def align_view_with_matches(
+    match_lists: list[list[int]],
     route_arr: np.ndarray,
-    cds_rows: list[dict],
 ) -> np.ndarray:
-    n = len(cds_rows)
+    n = len(match_lists)
     dim = route_arr.shape[1] if route_arr.size else 0
     out = np.full((n, dim), np.nan, dtype=np.float32)
     n_hit = 0
-    for i, row in enumerate(cds_rows):
-        indices = match_indices({
-            "genome_id": row["genome_id"],
-            "contig_id": row["contig_id"],
-            "start": row["start"],
-            "end": row["end"],
-            "strand": row["strand"],
-        }, route_meta)
+    for i, indices in enumerate(match_lists):
         if indices:
             out[i] = route_arr[indices].mean(axis=0)
             n_hit += 1
@@ -114,6 +82,12 @@ def main(argv: list[str] | None = None) -> int:
     with open(args.metadata) as f:
         cds_rows = list(csv.DictReader(f, delimiter="\t"))
 
+    LOG.info(
+        "indexing route meta (%d) by genome; matching %d CDS rows once",
+        len(route_meta), len(cds_rows),
+    )
+    match_lists = build_match_lists(cds_rows, route_meta, log=LOG)
+
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     for key, out_name in zip(VIEW_KEYS, OUT_NAMES):
@@ -124,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
             LOG.info("skip F1 (use --write-f1 to overwrite)")
             continue
         LOG.info("align %s", out_name)
-        aligned = align_view(route_meta, arrays[key], cds_rows)
+        aligned = align_view_with_matches(match_lists, arrays[key])
         out_path = args.output_dir / f"{out_name}.npy"
         np.save(out_path, aligned)
 
@@ -132,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         if key not in arrays:
             continue
         LOG.info("align %s", out_name)
-        aligned = align_view(route_meta, arrays[key], cds_rows)
+        aligned = align_view_with_matches(match_lists, arrays[key])
         np.save(args.output_dir / f"{out_name}.npy", aligned)
 
     if "f3" not in arrays:

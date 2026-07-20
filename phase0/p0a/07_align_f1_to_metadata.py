@@ -6,6 +6,7 @@ a matching routing fingerprint (ineligible or extraction miss) are NaN.
 
 Matching uses coordinate overlap (same logic as 07_package_f1_smoke.py) because
 GFF CDS segments use per-exon coords while metadata stores merged spans.
+Genome-indexed for Phase 2 scale.
 
 Requires numpy.
 """
@@ -16,37 +17,17 @@ import argparse
 import csv
 import json
 import logging
+import sys
 from pathlib import Path
 
 import numpy as np
 
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE.parent))
+
+from lib.routing_align import build_match_lists  # noqa: E402
+
 LOG = logging.getLogger("align_f1")
-
-
-def _feature_type_match(a: str, b: str) -> bool:
-    return a.upper() == "CDS" and b.upper() == "CDS"
-
-
-def _intervals_overlap(a_start: int, a_end: int, b_start: int, b_end: int) -> bool:
-    return a_start <= b_end and b_start <= a_end
-
-
-def match_indices(row: dict, metadata: list[dict]) -> list[int]:
-    hits: list[int] = []
-    s_start, s_end = int(row["start"]), int(row["end"])
-    genome = row["genome_id"]
-    for i, m in enumerate(metadata):
-        if m.get("genome", "") != genome:
-            continue
-        if m["contig"] != row["contig_id"] or m["strand"] != row["strand"]:
-            continue
-        if not _feature_type_match("CDS", m.get("feature_type", "CDS")):
-            continue
-        g_start = int(m["start"]) + 1
-        g_end = int(m["end"])
-        if _intervals_overlap(g_start, g_end, s_start, s_end):
-            hits.append(i)
-    return hits
 
 
 def load_metadata_rows(path: Path) -> list[dict]:
@@ -81,16 +62,14 @@ def main(argv: list[str] | None = None) -> int:
     dim = fingerprints.shape[1] if fingerprints.size else 96
     out = np.full((n, dim), np.nan, dtype=np.float32)
 
+    LOG.info("indexing route meta (%d) by genome; aligning %d CDS rows",
+             len(route_meta), n)
+    match_lists = build_match_lists(cds_rows, route_meta, log=LOG)
+
     n_hit = 0
     align_rows: list[dict] = []
     for i, row in enumerate(cds_rows):
-        indices = match_indices({
-            "genome_id": row["genome_id"],
-            "contig_id": row["contig_id"],
-            "start": row["start"],
-            "end": row["end"],
-            "strand": row["strand"],
-        }, route_meta)
+        indices = match_lists[i]
         if indices:
             out[i] = fingerprints[indices].mean(axis=0)
             n_hit += 1

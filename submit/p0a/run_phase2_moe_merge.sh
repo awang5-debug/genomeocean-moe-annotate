@@ -7,7 +7,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
-#SBATCH --time=6:00:00
+#SBATCH --time=4:00:00
 #SBATCH --output=phase0/logs/p0a_phase2_moe_merge_%j.out
 #SBATCH --error=phase0/logs/p0a_phase2_moe_merge_%j.err
 
@@ -16,6 +16,9 @@
 #
 #   ARRAY=$(sbatch --parsable submit/p0a/run_phase2_moe_extract.sh)
 #   sbatch --dependency=afterok:${ARRAY} submit/p0a/run_phase2_moe_merge.sh
+#
+# If routing_merged already exists (shard merge done), skip re-merge:
+#   PHASE2_SKIP_SHARD_MERGE=1 sbatch submit/p0a/run_phase2_moe_merge.sh
 
 set -euo pipefail
 
@@ -88,12 +91,23 @@ if bad:
 print(f"shard_panel_ok n={len(have)}")
 PY
 
-echo ">>> merge shards"
-"${PYTHON}" "${REPO_DIR}/phase0/p0a/07_merge_routing_shards.py" \
-  --routing_dir "${SHARDS}" \
-  --model_name "${MODEL_NAME}" \
-  --output_dir "${MERGED}" \
-  --output_model_name moe_f1_merged
+MERGED_NPZ="${MERGED}/moe_f1_merged_fingerprints.npz"
+MERGED_META="${MERGED}/moe_f1_merged_metadata.json"
+if [[ "${PHASE2_SKIP_SHARD_MERGE:-0}" == "1" ]]; then
+  echo ">>> SKIP shard merge (PHASE2_SKIP_SHARD_MERGE=1)"
+  [[ -f "${MERGED_NPZ}" && -f "${MERGED_META}" ]] || {
+    echo "ERROR: missing ${MERGED_NPZ} or ${MERGED_META}" >&2
+    exit 1
+  }
+  ls -lh "${MERGED_NPZ}" "${MERGED_META}"
+else
+  echo ">>> merge shards"
+  "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_merge_routing_shards.py" \
+    --routing_dir "${SHARDS}" \
+    --model_name "${MODEL_NAME}" \
+    --output_dir "${MERGED}" \
+    --output_model_name moe_f1_merged
+fi
 
 echo ">>> align F1"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_align_f1_to_metadata.py" \
