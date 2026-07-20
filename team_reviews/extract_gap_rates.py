@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Extract gap-gene stats from LRC predictions → team_reviews/poster_data.json."""
+"""Extract gap-gene stats from LRC predictions → team_reviews/poster_data.json.
 
-from __future__ import annotations
+Compatible with Python 3.6+ (LRC login nodes).
+"""
 
 import argparse
 import csv
 import json
-from pathlib import Path
+import os
 
 NON_EVAL = {"", "unknown", "mixed-ambiguous", "no_pfam_support"}
 
 
-def _correct(row: dict[str, str]) -> bool | None:
+def _correct(row):
     tb = row.get("true_broad_label", "")
     pb = row.get("predicted_broad_label", "")
     if not tb or tb in NON_EVAL or not pb:
@@ -21,8 +22,8 @@ def _correct(row: dict[str, str]) -> bool | None:
     return pb == tb
 
 
-def _load_gap_correct(path: Path, method: str) -> tuple[dict[str, bool], int]:
-    out: dict[str, bool] = {}
+def _load_gap_correct(path, method):
+    out = {}
     n_gap = 0
     with open(path) as f:
         for row in csv.DictReader(f, delimiter="\t"):
@@ -39,7 +40,7 @@ def _load_gap_correct(path: Path, method: str) -> tuple[dict[str, bool], int]:
     return out, n_gap
 
 
-def gap_disagreement(path: Path) -> dict[str, int]:
+def gap_disagreement(path):
     moe, _ = _load_gap_correct(path, "MoE_gap")
     comp, _ = _load_gap_correct(path, "BC3_aa")
     counts = {"both_correct": 0, "moe_only": 0, "comp_only": 0, "neither": 0}
@@ -56,22 +57,32 @@ def gap_disagreement(path: Path) -> dict[str, int]:
     return counts
 
 
-def main() -> int:
+def _role_key(predictions_path, role_arg):
+    if role_arg:
+        return role_arg
+    if "gap_confirm" in predictions_path.replace("\\", "/"):
+        return "gap_confirm"
+    return "gap_dev"
+
+
+def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "--predictions",
-        type=Path,
-        default=Path("phase0/retrieval_phase2/gap_dev/gap_moe_vs_bc3_predictions.tsv"),
+        default="phase0/retrieval_phase2/gap_dev/gap_moe_vs_bc3_predictions.tsv",
     )
     p.add_argument(
         "--eval-json",
-        type=Path,
-        default=Path("phase0/retrieval_phase2/gap_dev/gap_moe_vs_bc3_eval.json"),
+        default="phase0/retrieval_phase2/gap_dev/gap_moe_vs_bc3_eval.json",
     )
     p.add_argument(
         "--out",
-        type=Path,
-        default=Path("team_reviews/poster_data.json"),
+        default="team_reviews/poster_data.json",
+    )
+    p.add_argument(
+        "--role",
+        default="",
+        help="JSON key: gap_dev or gap_confirm (auto-detected from path if omitted)",
     )
     args = p.parse_args()
 
@@ -79,17 +90,19 @@ def main() -> int:
     comp_map, _ = _load_gap_correct(args.predictions, "BC3_aa")
     n_moe = len(moe_map)
     n_comp = len(comp_map)
-    moe_rate = sum(moe_map.values()) / n_moe if n_moe else float("nan")
-    comp_rate = sum(comp_map.values()) / n_comp if n_comp else float("nan")
+    moe_rate = sum(moe_map.values()) / float(n_moe) if n_moe else float("nan")
+    comp_rate = sum(comp_map.values()) / float(n_comp) if n_comp else float("nan")
     disagree = gap_disagreement(args.predictions)
 
     gate = {}
-    if args.eval_json.is_file():
-        ev = json.loads(args.eval_json.read_text())
+    if os.path.isfile(args.eval_json):
+        with open(args.eval_json) as f:
+            ev = json.load(f)
         gate = (ev.get("methods") or {}).get("MoE_gap", {}).get("gap_gate") or {}
 
+    role = _role_key(args.predictions, args.role)
     payload = {
-        "gap_dev": {
+        role: {
             "moe_correct_fraction": moe_rate,
             "comp_correct_fraction": comp_rate,
             "n_gap_moe": n_moe,
@@ -98,16 +111,21 @@ def main() -> int:
             "genome_mean_delta": gate.get("delta_mean"),
             "ci_lo": gate.get("ci_lo"),
             "ci_hi": gate.get("ci_hi"),
-            "source_predictions": str(args.predictions),
-            "source_eval": str(args.eval_json),
+            "source_predictions": args.predictions,
+            "source_eval": args.eval_json,
         }
     }
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(payload, indent=2) + "\n")
-    print(f"wrote {args.out}")
-    print(f"  MoE gap correct: {moe_rate:.4f} (n={n_moe})")
-    print(f"  Comp gap correct: {comp_rate:.4f} (n={n_comp})")
-    print(f"  disagreement: {disagree}")
+    out_dir = os.path.dirname(args.out)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    with open(args.out, "w") as f:
+        json.dump(payload, f, indent=2)
+        f.write("\n")
+    print("wrote {}".format(args.out))
+    print("  role key: {}".format(role))
+    print("  MoE gap correct: {:.4f} (n={})".format(moe_rate, n_moe))
+    print("  Comp gap correct: {:.4f} (n={})".format(comp_rate, n_comp))
+    print("  disagreement: {}".format(disagree))
     return 0
 
 
