@@ -206,7 +206,7 @@ Product test: run DIAMOND first; abstain when search is weak; measure precision 
         <img src="poster_assets/fig2_composition_plus_moe.png" alt="Absolute F1 and residual delta with confidence interval" />
         <figcaption>
           <span class="figlabel">Fig. 2 —</span>
-          Macro-averaged F1 for composition, MoE, and both combined (A; error bars show fold variation). Direct comparison of composition alone versus composition with MoE added (B): the two bars are nearly identical, indicating no established gain from adding MoE.
+          Macro-averaged F1 for composition, MoE alone, and composition with MoE added. Brackets show pairwise differences: adding MoE to composition changes F1 by only +0.005 (not established); MoE alone is far below composition.
         </figcaption>
       </figure>
     </section>
@@ -244,7 +244,7 @@ On genes DIAMOND leaves as gaps, MoE still underperforms composition (accuracy d
         <img src="poster_assets/fig5_diamond_selective_pass.png" alt="Selective DIAMOND outcomes and MoE gap delta" />
         <figcaption>
           <span class="figlabel">Fig. 5 —</span>
-          Selective DIAMOND outcomes on sealed genomes: correct calls, incorrect calls, and abstentions (A). On genes DIAMOND abstained on (“gaps”), composition annotates a larger share correctly than MoE routing (B; development gap arm, n ≈ 22k genes). After syncing LRC gap predictions, run <code>python team_reviews/extract_gap_rates.py</code> then rebuild for exact pooled rates.
+          Selective DIAMOND outcomes on sealed genomes: correct calls, incorrect calls, and abstentions (A). On DIAMOND gap genes, outcome breakdown when MoE and composition disagree (B): MoE is uniquely correct on some gaps, but composition uniquely correct on more; overall composition still wins on gap genes.
         </figcaption>
       </figure>
     </section>

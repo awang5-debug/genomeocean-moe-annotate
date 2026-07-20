@@ -8,12 +8,12 @@ import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 import numpy as np
 
 OUT = Path(__file__).resolve().parent / "poster_assets"
 REPO = Path(__file__).resolve().parent.parent
+DATA = Path(__file__).resolve().parent / "poster_data.json"
 OUT.mkdir(parents=True, exist_ok=True)
 
 plt.rcParams.update({
@@ -43,6 +43,7 @@ GRID = "#EEF1F4"
 BOX_BG = "#F7F9FB"
 BOX_EDGE = "#5A6B78"
 ARROW = "#6B7C88"
+NON_EVAL = {"", "unknown", "mixed-ambiguous", "no_pfam_support"}
 
 
 def _grid_y(ax):
@@ -52,45 +53,73 @@ def _grid_y(ax):
 
 
 def _panel(ax, letter: str):
+    """Panel letter flush with the left edge of each subfigure."""
     ax.text(
-        0.0, 1.02, letter, transform=ax.transAxes,
-        fontsize=12, fontweight="bold", va="bottom", ha="left",
+        0.0, 1.03, letter,
+        transform=ax.transAxes,
+        fontsize=12, fontweight="bold",
+        va="bottom", ha="left",
+        clip_on=False,
     )
 
 
-def _gap_correct_rates() -> tuple[float | None, float | None, int]:
-    """Pooled gap-gene correct rates from poster_data.json or predictions TSV."""
-    data_path = Path(__file__).resolve().parent / "poster_data.json"
-    if data_path.is_file():
-        gap = json.loads(data_path.read_text()).get("gap_dev") or {}
-        moe = gap.get("moe_correct_fraction")
-        comp = gap.get("comp_correct_fraction")
-        n = gap.get("n_gap_moe") or gap.get("n_gap_comp") or 21880
-        if moe is not None and comp is not None:
-            return float(moe), float(comp), int(n)
+def _bracket(ax, x0: float, x1: float, y: float, label: str, *, yoff: float = 0.012):
+    """Horizontal bracket between two bar centres with a label above."""
+    h = yoff * 0.45
+    ax.plot([x0, x0, x1, x1], [y, y + h, y + h, y], color="#444444", lw=1.0, zorder=4)
+    ax.text((x0 + x1) / 2, y + h + 0.003, label, ha="center", va="bottom", fontsize=9, zorder=4)
+
+
+def _gap_stats() -> dict:
+    """Load gap stats from poster_data.json or compute from predictions TSV."""
+    if DATA.is_file():
+        gap = json.loads(DATA.read_text()).get("gap_dev") or {}
+        if gap.get("disagreement"):
+            return gap
 
     pred_path = REPO / "phase0/retrieval_phase2/gap_dev/gap_moe_vs_bc3_predictions.tsv"
-    if pred_path.is_file():
-        moe_ok = comp_ok = 0
-        moe_n = comp_n = 0
-        with open(pred_path) as f:
-            for row in csv.DictReader(f, delimiter="\t"):
-                if row.get("is_gap", "").lower() not in {"1", "true", "yes"}:
-                    continue
-                tb = row.get("true_broad_label", "")
-                pb = row.get("predicted_broad_label", "")
-                if not tb or not pb or row.get("abstain", "").lower() in {"true", "1"}:
-                    continue
+    if not pred_path.is_file():
+        return {}
+
+    moe: dict[str, bool] = {}
+    comp: dict[str, bool] = {}
+    with open(pred_path) as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            if row.get("is_gap", "").lower() not in {"1", "true", "yes"}:
+                continue
+            tb = row.get("true_broad_label", "")
+            pb = row.get("predicted_broad_label", "")
+            if not tb or tb in NON_EVAL or not pb:
+                continue
+            if row.get("abstain", "").lower() in {"true", "1"}:
+                ok = False
+            else:
                 ok = pb == tb
-                if row.get("method") == "MoE_gap":
-                    moe_ok += int(ok)
-                    moe_n += 1
-                elif row.get("method") == "BC3_aa":
-                    comp_ok += int(ok)
-                    comp_n += 1
-        if moe_n and comp_n:
-            return moe_ok / moe_n, comp_ok / comp_n, moe_n
-    return None, None, 21880
+            qid = row.get("query_cds_id") or row.get("cds_id") or ""
+            if row.get("method") == "MoE_gap":
+                moe[qid] = ok
+            elif row.get("method") == "BC3_aa":
+                comp[qid] = ok
+
+    disagree = {"both_correct": 0, "moe_only": 0, "comp_only": 0, "neither": 0}
+    for qid in set(moe) & set(comp):
+        m_ok, c_ok = moe[qid], comp[qid]
+        if m_ok and c_ok:
+            disagree["both_correct"] += 1
+        elif m_ok and not c_ok:
+            disagree["moe_only"] += 1
+        elif c_ok and not m_ok:
+            disagree["comp_only"] += 1
+        else:
+            disagree["neither"] += 1
+
+    n = len(set(moe) & set(comp))
+    return {
+        "moe_correct_fraction": sum(moe.values()) / n if n else None,
+        "comp_correct_fraction": sum(comp.values()) / n if n else None,
+        "disagreement": disagree,
+        "n_gap_moe": n,
+    }
 
 
 def fig1_composition_beats_moe():
@@ -143,45 +172,30 @@ def fig1_composition_beats_moe():
 
 
 def fig2_no_residual_lift():
-    """Panel B: paired bars for composition alone vs concatenated — clearer than forest plot."""
-    fig, axes = plt.subplots(
-        1, 2, figsize=(7.4, 3.9), gridspec_kw={"width_ratios": [1.15, 1.0]},
-    )
+    """Single panel: three representations with labelled pairwise differences."""
+    fig, ax = plt.subplots(figsize=(5.8, 4.2))
 
-    ax = axes[0]
-    labels = ["Composition", "MoE", "Both"]
+    labels = ["Composition", "MoE", "Composition\n+ MoE"]
     vals = np.array([0.186, 0.073, 0.191])
     yerr = np.array([0.028, 0.012, 0.027])
     colors = [COMP, MOE, BOTH]
     x = np.arange(len(labels))
     ax.bar(
-        x, vals, width=0.62, color=colors, yerr=yerr, capsize=3.5,
+        x, vals, width=0.58, color=colors, yerr=yerr, capsize=3.5,
         error_kw=dict(lw=1.0, color="#333333", capthick=1.0), zorder=2,
     )
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
     ax.set_ylabel("Macro-averaged F1")
-    ax.set_ylim(0, 0.30)
+    ax.set_ylim(0, 0.34)
     _grid_y(ax)
-    _panel(ax, "A")
 
-    ax = axes[1]
-    pair_labels = ["Composition\nalone", "Composition\n+ MoE"]
-    pair_vals = np.array([0.186, 0.191])
-    pair_err = np.array([0.028, 0.027])
-    x = np.arange(2)
-    ax.bar(
-        x, pair_vals, width=0.55, color=[COMP, BOTH], yerr=pair_err, capsize=3.5,
-        error_kw=dict(lw=1.0, color="#333333", capthick=1.0), zorder=2,
-    )
-    ax.set_xticks(x)
-    ax.set_xticklabels(pair_labels)
-    ax.set_ylabel("Macro-averaged F1")
-    ax.set_ylim(0, 0.30)
-    _grid_y(ax)
-    _panel(ax, "B")
+    top = vals + yerr
+    ymax = top.max() + 0.02
+    _bracket(ax, 0, 2, ymax, "Δ = +0.005", yoff=0.014)
+    _bracket(ax, 0, 1, top[0] + 0.038, "Δ = −0.113", yoff=0.010)
 
-    fig.tight_layout(w_pad=2.4)
+    fig.tight_layout()
     fig.savefig(OUT / "fig2_composition_plus_moe.png")
     plt.close(fig)
 
@@ -273,9 +287,9 @@ def fig4_agreement_and_niche():
 
 
 def fig5_product_and_gaps():
-    """Panel B: paired accuracy on DIAMOND gap genes (genes search abstained on)."""
+    """Panel B: gap-gene disagreement — MoE helps on some genes, composition on more."""
     fig, axes = plt.subplots(
-        1, 2, figsize=(7.4, 3.9), gridspec_kw={"width_ratios": [1.05, 1.15]},
+        1, 2, figsize=(7.4, 4.0), gridspec_kw={"width_ratios": [1.05, 1.15]},
     )
 
     ax = axes[0]
@@ -295,32 +309,44 @@ def fig5_product_and_gaps():
     _grid_y(ax)
     _panel(ax, "A")
 
-    moe_rate, comp_rate, n_gap = _gap_correct_rates()
     ax = axes[1]
-    if moe_rate is not None and comp_rate is not None:
-        methods = ["MoE routing", "Amino-acid\ncomposition"]
-        vals = [moe_rate, comp_rate]
-        x = np.arange(2)
-        ax.bar(x, vals, width=0.55, color=[MOE, COMP], zorder=2)
-        ax.set_xticks(x)
-        ax.set_xticklabels(methods)
-        ax.set_ylabel("Gap genes annotated correctly")
-        ax.set_ylim(0, max(0.45, comp_rate * 1.25))
+    gap = _gap_stats()
+    disagree = gap.get("disagreement") or {}
+    if disagree:
+        bar_labels = ["Both correct", "MoE only", "Comp. only", "Neither"]
+        keys = ["both_correct", "moe_only", "comp_only", "neither"]
+        vals = np.array([disagree.get(k, 0) for k in keys])
+        colors = [BOTH, MOE, COMP, NEITHER]
+        y = np.arange(len(bar_labels))
+        ax.barh(y, vals, height=0.62, color=colors, zorder=2)
+        ax.set_yticks(y)
+        ax.set_yticklabels(bar_labels)
+        ax.set_xlabel("Number of DIAMOND gap genes")
+        ax.set_xlim(0, max(vals) * 1.12)
+        ax.invert_yaxis()
+        ax.xaxis.grid(True, color=GRID, lw=0.85)
+        ax.set_axisbelow(True)
+
+        moe_rate = gap.get("moe_correct_fraction")
+        comp_rate = gap.get("comp_correct_fraction")
+        if moe_rate is not None and comp_rate is not None:
+            note = (
+                f"Overall: MoE {moe_rate:.0%} correct, "
+                f"composition {comp_rate:.0%} correct"
+            )
+            ax.text(0.0, -0.14, note, transform=ax.transAxes, fontsize=8.5, color="#5A6570")
     else:
-        # Genome-clustered Δ from development gap arm when pooled rates not synced yet
-        adv, lo, hi = 0.1212, 0.1116, 0.1308
-        ax.bar([0], [adv], width=0.45, color=COMP, zorder=2)
-        ax.errorbar(
-            [0], [adv], yerr=[[adv - lo], [hi - adv]],
-            fmt="none", ecolor="#333333", capsize=4, lw=1.2, zorder=3,
+        ax.text(
+            0.5, 0.5,
+            "Run on LRC:\npython team_reviews/extract_gap_rates.py\n"
+            "then rebuild figures",
+            ha="center", va="center", fontsize=9, color="#5A6570",
+            transform=ax.transAxes,
         )
-        ax.set_xticks([0])
-        ax.set_xticklabels(["Composition − MoE"])
-        ax.set_ylabel("Accuracy advantage on gap genes")
-        ax.set_ylim(0, 0.18)
-        ax.text(0.5, 0.92, f"n ≈ {n_gap:,} gap genes",
-                transform=ax.transAxes, ha="center", fontsize=8.5, color="#5A6570")
-    _grid_y(ax)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_visible(False)
     _panel(ax, "B")
 
     fig.tight_layout(w_pad=2.4)
@@ -337,7 +363,6 @@ def _schematic_box(ax, xy, w, h, text, fc=BOX_BG, ec=BOX_EDGE, fontsize=9.5):
     ax.text(
         xy[0] + w / 2, xy[1] + h / 2, text,
         ha="center", va="center", fontsize=fontsize, zorder=3,
-        wrap=True,
     )
 
 
@@ -350,7 +375,6 @@ def _schematic_arrow(ax, start, end):
 
 
 def background_fig1_approach():
-    """Nearest-neighbor annotation pipeline."""
     fig, ax = plt.subplots(figsize=(7.8, 3.0))
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 4)
@@ -359,33 +383,26 @@ def background_fig1_approach():
     _schematic_box(ax, (0.2, 2.2), 1.2, 1.0, "Labeled\natlas")
     _schematic_box(ax, (1.8, 2.2), 1.2, 1.0, "Query\ngenome")
     _schematic_arrow(ax, (3.0, 2.7), (3.5, 2.7))
-
     _schematic_box(ax, (3.5, 2.5), 1.6, 0.7, "Embed query", fc="#E8F0F3")
     _schematic_box(ax, (5.3, 3.0), 1.5, 0.55, "MoE routing", fc="#DCE8EC", fontsize=8.5)
     _schematic_box(ax, (5.3, 2.0), 1.5, 0.55, "Composition", fc="#E4E8EB", fontsize=8.5)
     _schematic_box(ax, (5.3, 1.0), 1.5, 0.55, "DIAMOND search", fc="#DCEADF", fontsize=8.5)
-
     _schematic_arrow(ax, (5.1, 2.7), (5.3, 3.25))
     _schematic_arrow(ax, (5.1, 2.7), (5.3, 2.25))
     _schematic_arrow(ax, (5.1, 2.7), (5.3, 1.25))
-
     _schematic_arrow(ax, (6.8, 3.25), (7.4, 2.7))
     _schematic_arrow(ax, (6.8, 2.25), (7.4, 2.7))
     _schematic_arrow(ax, (6.8, 1.25), (7.4, 2.7))
-
     _schematic_box(ax, (7.4, 2.2), 1.1, 1.0, "Nearest\nneighbors", fc="#EEF3F6")
     _schematic_arrow(ax, (8.5, 2.7), (8.9, 2.7))
     _schematic_box(ax, (8.9, 2.35), 1.0, 0.7, "Function\nlabel", fc="#F0F4F7")
-
     ax.text(5.0, 0.25, "Same neighbor → label transfer rule for all three representation families",
             ha="center", fontsize=9, color="#4A5560")
-
     fig.savefig(OUT / "background_fig1_approach.png")
     plt.close(fig)
 
 
 def background_fig2_evaluation():
-    """Held-out evaluation design."""
     fig, axes = plt.subplots(1, 2, figsize=(7.6, 3.6))
 
     ax = axes[0]
@@ -417,7 +434,6 @@ def background_fig2_evaluation():
 
 
 def nextstep_fig1_roadmap():
-    """Where the evidence points for product vs follow-up."""
     fig, ax = plt.subplots(figsize=(7.6, 3.8))
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
@@ -431,15 +447,12 @@ def nextstep_fig1_roadmap():
     ]
     for x, y, w, h, txt, ec, fc in steps:
         _schematic_box(ax, (x, y), w, h, txt, fc=fc, ec=ec)
-
     for x0, x1 in [(0.24, 0.30), (0.50, 0.56), (0.76, 0.82)]:
         _schematic_arrow(ax, (x0, 0.81), (x1, 0.81))
-
     _schematic_box(ax, (0.12, 0.28), 0.30, 0.20, "MoE routing\n(not primary)", fc="#F0F3F5", ec=MOE)
     _schematic_box(ax, (0.52, 0.28), 0.30, 0.20, "Gap genes:\ncomposition > MoE", fc="#F5E8E4", ec=WARN)
     ax.text(0.50, 0.08, "Current evidence supports DIAMOND-first annotation; MoE follow-up needs a new hypothesis",
             ha="center", fontsize=9.5, color="#4A5560")
-
     fig.savefig(OUT / "nextstep_fig1_roadmap.png")
     plt.close(fig)
 
@@ -454,6 +467,11 @@ def main():
     background_fig2_evaluation()
     nextstep_fig1_roadmap()
     print("wrote figures to", OUT)
+    gap = _gap_stats()
+    if gap.get("disagreement"):
+        print("  gap disagreement:", gap["disagreement"])
+    else:
+        print("  note: run team_reviews/extract_gap_rates.py on LRC for Fig. 5B data")
     for p in sorted(OUT.glob("*.png")):
         if p.name.startswith(("fig", "background_", "nextstep_")):
             print(f"  {p.name}")
