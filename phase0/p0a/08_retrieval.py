@@ -203,15 +203,25 @@ def atlas_exclusion_mask(
     query_row: dict[str, str],
     atlas_rows: list[dict[str, str]],
     atlas_cds_ids: list[str],
+    *,
+    exclude_same_genus: bool = False,
 ) -> np.ndarray:
     n = len(atlas_cds_ids)
     mask = np.zeros(n, dtype=bool)
     q_cid = query_row["cds_id"]
+    q_genus = query_row.get("genus", "") if exclude_same_genus else ""
     cluster_col = CLUSTER_COL[identity]
     q_cluster = query_row.get(cluster_col, "") if cluster_col else ""
 
     for j in range(n):
         if atlas_cds_ids[j] == q_cid:
+            mask[j] = True
+            continue
+        if (
+            exclude_same_genus
+            and q_genus
+            and atlas_rows[j].get("genus", "") == q_genus
+        ):
             mask[j] = True
             continue
         if cluster_col and q_cluster and atlas_rows[j].get(cluster_col, "") == q_cluster:
@@ -398,6 +408,7 @@ def evaluate_view(
     query_chunk: int,
     preprocessing: str = "standardize",
     export_topk_neighbors: bool = False,
+    exclude_same_genus: bool = False,
 ) -> tuple[dict[str, float | int], list[dict[str, str]]]:
     a_mat = feats[atlas_idx]
     q_mat = feats[query_idx]
@@ -435,6 +446,10 @@ def evaluate_view(
     }
     empty_idx = np.asarray([], dtype=int)
     atlas_id_array = np.asarray(atlas_cds_ids)
+    atlas_genus_array = (
+        np.asarray([row.get("genus", "") for row in atlas_rows])
+        if exclude_same_genus else None
+    )
     cluster_col = CLUSTER_COL[identity]
     atlas_cluster_array = (
         np.asarray([row.get(cluster_col, "") for row in atlas_rows])
@@ -451,6 +466,10 @@ def evaluate_view(
             if not q_label:
                 continue
             excluded = atlas_id_array == q_row["cds_id"]
+            if exclude_same_genus and atlas_genus_array is not None:
+                q_genus = q_row.get("genus", "")
+                if q_genus:
+                    excluded = excluded | (atlas_genus_array == q_genus)
             if cluster_col:
                 q_cluster = q_row.get(cluster_col, "")
                 if q_cluster:
@@ -614,6 +633,11 @@ def main(argv: list[str] | None = None) -> int:
         "--export-topk-neighbors", action="store_true",
         help="Add topk_neighbor_cds_ids (semicolon-separated) to --per-query-output "
              "for MoE win/harm case studies. Increases per-query TSV size.",
+    )
+    p.add_argument(
+        "--exclude-same-genus", action="store_true",
+        help="Post-mask atlas neighbors from the same genus as the query "
+             "(mirror DIAMOND-dev leave_genus). Off by default.",
     )
     args = p.parse_args(argv)
 
@@ -871,6 +895,7 @@ def main(argv: list[str] | None = None) -> int:
                         args.label_field, family_map, args.label_field,
                         identity, ks, args.query_chunk, preprocessing,
                         export_topk_neighbors=args.export_topk_neighbors,
+                        exclude_same_genus=args.exclude_same_genus,
                     )
                     for r in per_q:
                         r.update({
@@ -975,6 +1000,7 @@ def main(argv: list[str] | None = None) -> int:
                                 continue
                             excluded = atlas_exclusion_mask(
                                 identity, q_row, fuse_atlas_rows, fuse_atlas_cds,
+                                exclude_same_genus=args.exclude_same_genus,
                             )
                             same, cross, nn = retrieval_at_k(
                                 sim_all[qi], excluded, fuse_atlas_labels,

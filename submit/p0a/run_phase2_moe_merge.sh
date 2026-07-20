@@ -30,6 +30,7 @@ source "${REPO_DIR}/phase0/p0a/env.sh"
 
 CDS_DIR="${PHASE2_CDS_DIR:-${REPO_DIR}/phase0/cds_phase2}"
 META="${CDS_DIR}/cds_metadata.tsv"
+PANEL="${PHASE2_PANEL:-${REPO_DIR}/phase0/data/phase2_panel_genomes.tsv}"
 SHARDS="${PHASE2_MOE_SHARDS:-${REPO_DIR}/phase0/features_phase2/routing_shards}"
 MERGED="${PHASE2_MOE_MERGED:-${REPO_DIR}/phase0/features_phase2/routing_merged}"
 FEATURES="${PHASE2_FEATURES_DIR:-${REPO_DIR}/phase0/features_phase2}"
@@ -39,18 +40,53 @@ mkdir -p phase0/logs "${MERGED}" "${FEATURES}"
 
 echo "=== Phase 2 MoE merge ==="
 echo "META=${META}"
+echo "PANEL=${PANEL}"
 echo "SHARDS=${SHARDS}"
 echo "FEATURES=${FEATURES}"
 
 [[ -f "${META}" ]] || { echo "ERROR: missing ${META}" >&2; exit 1; }
+[[ -f "${PANEL}" ]] || { echo "ERROR: missing ${PANEL}" >&2; exit 1; }
 [[ -d "${SHARDS}" ]] || { echo "ERROR: missing ${SHARDS}" >&2; exit 1; }
 
 N_SHARDS=$(find "${SHARDS}" -mindepth 1 -maxdepth 1 -type d | wc -l)
 echo "n_shards=${N_SHARDS}"
-if [[ "${N_SHARDS}" -lt 1 ]]; then
-  echo "ERROR: no routing shards under ${SHARDS}" >&2
+EXPECTED_SHARDS="${PHASE2_EXPECTED_SHARDS:-150}"
+if [[ "${PHASE2_MOE_SMOKE:-0}" == "1" ]]; then
+  EXPECTED_SHARDS="${PHASE2_EXPECTED_SHARDS:-2}"
+  echo "SMOKE: expecting ${EXPECTED_SHARDS} shards"
+fi
+if [[ "${N_SHARDS}" -ne "${EXPECTED_SHARDS}" ]]; then
+  echo "ERROR: shard count ${N_SHARDS} != expected ${EXPECTED_SHARDS}" >&2
+  echo "ERROR: refuse merge on partial extract (set PHASE2_EXPECTED_SHARDS only if intentional)" >&2
   exit 1
 fi
+
+# Shard directory names must match panel genome_id set
+"${PYTHON}" - <<PY
+import csv, sys
+from pathlib import Path
+panel = Path("${PANEL}")
+shards = Path("${SHARDS}")
+want = {r["genome_id"] for r in csv.DictReader(open(panel), delimiter="\t")}
+have = {p.name for p in shards.iterdir() if p.is_dir()}
+missing = sorted(want - have)
+extra = sorted(have - want)
+if missing or extra:
+    print(f"ERROR: shard/panel mismatch missing={len(missing)} extra={len(extra)}", file=sys.stderr)
+    if missing:
+        print(f"  missing e.g. {missing[:5]}", file=sys.stderr)
+    if extra:
+        print(f"  extra e.g. {extra[:5]}", file=sys.stderr)
+    sys.exit(1)
+bad = [
+    g for g in sorted(have)
+    if not (shards / g / "moe_f1_fingerprints.npz").is_file()
+]
+if bad:
+    print(f"ERROR: shards missing moe_f1_fingerprints.npz: {bad[:5]}", file=sys.stderr)
+    sys.exit(1)
+print(f"shard_panel_ok n={len(have)}")
+PY
 
 echo ">>> merge shards"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_merge_routing_shards.py" \
@@ -102,7 +138,7 @@ echo ">>> verify (require extended F3–F7)"
   --routing-shards "${SHARDS}" \
   --routing-merged "${MERGED}" \
   --manifest "${FEATURES}/feature_manifest.json" \
-  --expected-shards "${N_SHARDS}" \
+  --expected-shards "${EXPECTED_SHARDS}" \
   --require-extended
 
 echo "=== Phase 2 MoE merge done ==="

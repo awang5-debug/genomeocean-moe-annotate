@@ -51,6 +51,8 @@ echo ">>> PCA-reduced views (incl. F7_pca20)"
   --features-dir "${FEATURES}" \
   --metadata "${META}" \
   --atlas-members "${ATLAS}" \
+  --panel "${PANEL}" \
+  --forbid-phase2-roles confirmation \
   --ranks 20 \
   --no-f2-pca20 \
   --no-secondary-views

@@ -52,18 +52,29 @@ def _atlas_rows(
         {line.strip() for line in atlas_members.read_text().splitlines() if line.strip()}
         if atlas_members is not None else None
     )
-    idx = [
-        i for i, r in enumerate(rows)
-        if r.get(split_col) == "atlas" and r.get("eligible", "True") == "True"
-        and (member_set is None or r.get("cds_id", "") in member_set)
-    ]
     if member_set is not None:
+        # Authoritative member list (Phase 2): eligible rows in the set only.
+        # Do not require split_leave_genus == atlas — Phase 0 splits are secondary.
+        idx = [
+            i for i, r in enumerate(rows)
+            if r.get("cds_id", "") in member_set
+            and r.get("eligible", "True") == "True"
+        ]
         selected = {rows[i].get("cds_id", "") for i in idx}
-        if selected != member_set:
-            missing = sorted(member_set - selected)
+        missing = sorted(member_set - selected)
+        if missing:
             raise ValueError(
-                f"atlas member IDs absent/ineligible/wrong split: {missing[:5]}"
+                f"atlas member IDs absent/ineligible in metadata: {missing[:5]} "
+                f"({len(missing)} missing)"
             )
+        extra = sorted(selected - member_set)
+        if extra:
+            raise ValueError(f"internal atlas selection error extras={extra[:5]}")
+    else:
+        idx = [
+            i for i, r in enumerate(rows)
+            if r.get(split_col) == "atlas" and r.get("eligible", "True") == "True"
+        ]
     return np.asarray(idx, dtype=int), [r.get("cds_id", "") for r in rows]
 
 
@@ -190,6 +201,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--metadata", type=Path, default=Path("phase0/cds/cds_metadata.tsv"))
     p.add_argument("--atlas-members", type=Path, default=None,
                    help="Exact frozen retrieval-atlas member manifest.")
+    p.add_argument(
+        "--panel", type=Path, default=None,
+        help="Optional phase2 panel TSV; refuse fit rows whose genome phase2_role "
+             "is in --forbid-phase2-roles.",
+    )
+    p.add_argument(
+        "--forbid-phase2-roles", default="confirmation",
+        help="Comma-separated phase2_role values forbidden in PCA fit "
+             "(default: confirmation). Ignored without --panel.",
+    )
     default_ranks = ",".join(str(rank) for rank in F7_PCA_RANKS)
     p.add_argument("--ranks", default=default_ranks,
                    help=f"Comma-separated PCA ranks for F7 (default {default_ranks}).")
@@ -212,7 +233,43 @@ def main(argv: list[str] | None = None) -> int:
     if atlas_idx.size < 10:
         LOG.error("too few atlas indices (%d)", atlas_idx.size)
         return 1
-    LOG.info("atlas fit rows (eligible leave_genus atlas): %d", atlas_idx.size)
+    if args.atlas_members is not None:
+        LOG.info(
+            "atlas fit rows (authoritative --atlas-members): %d",
+            atlas_idx.size,
+        )
+    else:
+        LOG.info("atlas fit rows (eligible leave_genus atlas): %d", atlas_idx.size)
+
+    if args.panel is not None:
+        if not args.panel.is_file():
+            LOG.error("missing panel %s", args.panel)
+            return 1
+        forbid = {
+            x.strip() for x in args.forbid_phase2_roles.split(",") if x.strip()
+        }
+        role_by = {
+            r["genome_id"]: r.get("phase2_role", "")
+            for r in csv.DictReader(open(args.panel), delimiter="\t")
+        }
+        meta_rows = list(csv.DictReader(open(args.metadata), delimiter="\t"))
+        bad = []
+        for i in atlas_idx.tolist():
+            gid = meta_rows[i].get("genome_id", "")
+            role = role_by.get(gid, "")
+            if role in forbid:
+                bad.append((meta_rows[i].get("cds_id", ""), gid, role))
+        if bad:
+            LOG.error(
+                "PCA fit includes forbidden phase2_role rows (first): %s",
+                bad[:5],
+            )
+            return 1
+        LOG.info(
+            "panel role check OK (forbid=%s); fit genomes=%d",
+            sorted(forbid),
+            len({meta_rows[i].get("genome_id", "") for i in atlas_idx.tolist()}),
+        )
 
     ranks = sorted({int(x.strip()) for x in args.ranks.split(",") if x.strip()})
     f7 = args.features_dir / "F7.npy"

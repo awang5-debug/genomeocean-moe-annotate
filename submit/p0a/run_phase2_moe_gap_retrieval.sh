@@ -79,7 +79,13 @@ run_view() {
   local TAG="$2"
   local PQ="${OUT_DIR}/${TAG}_per_query.tsv"
   local PRED="${OUT_DIR}/${TAG}_predictions.tsv"
-  echo ">>> retrieval view=${VIEW}"
+  local GENUS_ARGS=()
+  # Mirror DIAMOND-dev same-genus post-mask on development; confirmation atlas
+  # is development-only (genus-disjoint queries) so leave genus mask off.
+  if [[ "${ROLE}" == "development" ]]; then
+    GENUS_ARGS=(--exclude-same-genus)
+  fi
+  echo ">>> retrieval view=${VIEW} role=${ROLE} genus_mask=${ROLE}"
   "${PYTHON}" phase0/p0a/08_retrieval.py \
     --metadata "${META}" \
     --vectors "${VEC}" \
@@ -95,6 +101,7 @@ run_view() {
     --export-topk-neighbors \
     --fresh \
     --paired-common-pool \
+    "${GENUS_ARGS[@]}" \
     --output "${OUT_DIR}/${TAG}_metrics.tsv" \
     --per-query-output "${PQ}"
 
@@ -136,8 +143,33 @@ print(f"combined_rows={len(rows)}")
 PY
 
 EVAL_JSON="${OUT_DIR}/gap_moe_vs_bc3_eval.json"
-echo '{"role":"'"${EVAL_ROLE}"'","methods":{},"note":"stub for attach_gap_gate"}' > "${EVAL_JSON}"
+CLAIM_SCOPE="exploratory_gap_arm_only"
+if [[ "${ROLE}" == "confirmation" ]]; then
+  CLAIM_SCOPE="confirmation_gap_gate_only"
+fi
+echo ">>> write gap-arm eval stub (NOT a product decision input)"
+"${PYTHON}" - <<PY
+import json
+from pathlib import Path
+role = "${ROLE}"
+payload = {
+    "role": "${EVAL_ROLE}",
+    "methods": {},
+    "claim_scope": "${CLAIM_SCOPE}",
+    "exploratory_gap_arm_only": role == "development",
+    "product_decision_authorized": False,
+    "method_tags": ["MoE_gap", "BC3_aa"],
+    "notes": (
+        "Gap-subset MoE_gap/BC3_aa only. Do not alias to DIAMOND_MoE_BC3. "
+        "Development is exploratory; confirmation gap_gate is necessary but not "
+        "sufficient for product Pass (needs full-stack DIAMOND_MoE_BC3 predictions)."
+    ),
+}
+Path("${EVAL_JSON}").write_text(json.dumps(payload, indent=2) + "\n")
+print("wrote", "${EVAL_JSON}", "claim_scope=", payload["claim_scope"])
+PY
 
+echo "BANNER: claim_scope=${CLAIM_SCOPE}; MoE_gap is NOT product DIAMOND_MoE_BC3"
 echo ">>> attach gap_gate (MoE_gap vs BC3_aa)"
 "${PYTHON}" phase0/p0a/54_attach_gap_gate.py \
   --eval-json "${EVAL_JSON}" \
@@ -145,6 +177,23 @@ echo ">>> attach gap_gate (MoE_gap vs BC3_aa)"
   --candidate-methods MoE_gap \
   --control-method BC3_aa \
   --output "${OUT_DIR}/gap_moe_vs_bc3_eval.json"
+
+# Preserve claim-scope banners after attach overwrite
+"${PYTHON}" - <<PY
+import json
+from pathlib import Path
+p = Path("${OUT_DIR}/gap_moe_vs_bc3_eval.json")
+d = json.loads(p.read_text())
+d["claim_scope"] = "${CLAIM_SCOPE}"
+d["product_decision_authorized"] = False
+d["exploratory_gap_arm_only"] = ("${ROLE}" == "development")
+d["notes"] = (
+    "Gap-subset MoE_gap/BC3_aa only. Do not alias to DIAMOND_MoE_BC3. "
+    "Development is exploratory; confirmation gap_gate is necessary but not "
+    "sufficient for product Pass (needs full-stack DIAMOND_MoE_BC3 predictions)."
+)
+p.write_text(json.dumps(d, indent=2) + "\n")
+PY
 
 echo "=== MoE gap arm summary ==="
 "${PYTHON}" - <<PY
