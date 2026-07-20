@@ -64,7 +64,8 @@ echo ">>> align F1"
   --metadata "${META}" \
   --routing_dir "${MERGED}" \
   --model_name moe_f1_merged \
-  --output "${FEATURES}/F1.npy"
+  --output "${FEATURES}/F1.npy" \
+  --alignment_tsv "${FEATURES}/f1_alignment.tsv"
 
 echo ">>> align F3/F4/F5 (if present)"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/07_align_moe_views.py" \
@@ -101,6 +102,7 @@ echo ">>> verify (require extended F3–F7)"
   --routing-shards "${SHARDS}" \
   --routing-merged "${MERGED}" \
   --manifest "${FEATURES}/feature_manifest.json" \
+  --expected-shards "${N_SHARDS}" \
   --require-extended
 
 echo "=== Phase 2 MoE merge done ==="

@@ -8,7 +8,7 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --gres=gpu:GRTX2080TI:1
 #SBATCH --mem=64G
-#SBATCH --time=4:00:00
+#SBATCH --time=6:00:00
 #SBATCH --output=phase0/logs/p0a_phase2_moe_g_%A_%a.out
 #SBATCH --error=phase0/logs/p0a_phase2_moe_g_%A_%a.err
 #SBATCH --array=0-149
@@ -18,10 +18,13 @@
 # copies for eval_routing_fingerprint.py (expects *.fna + *.gff).
 #
 #   sbatch submit/p0a/run_phase2_moe_extract.sh
-#   # optional smoke: PHASE2_MOE_SMOKE=1 sbatch --array=0-1 ...
+#   # smoke (MUST override array to match):
+#   PHASE2_MOE_SMOKE=1 sbatch --array=0-1 submit/p0a/run_phase2_moe_extract.sh
 #
 # After array completes:
 #   sbatch submit/p0a/run_phase2_moe_merge.sh
+#
+# LRC prereqs: NEMO_SIF + MOE_CHECKPOINT (see submit/lib/moe_env.sh), es0 GPU.
 
 set -euo pipefail
 
