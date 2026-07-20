@@ -1,0 +1,19 @@
+{
+  "gap_confirm": {
+    "moe_correct_fraction": 0.3892156862745098,
+    "comp_correct_fraction": 0.507609710550887,
+    "n_gap_moe": 21420,
+    "n_gap_comp": 21420,
+    "disagreement": {
+      "both_correct": 6792,
+      "moe_only": 1545,
+      "comp_only": 4081,
+      "neither": 9002
+    },
+    "genome_mean_delta": -0.12644507786578552,
+    "ci_lo": -0.1361059077166736,
+    "ci_hi": -0.11678424801489742,
+    "source_predictions": "phase0/retrieval_phase2/gap_confirm/gap_moe_vs_bc3_predictions.tsv",
+    "source_eval": "phase0/retrieval_phase2/gap_confirm/gap_moe_vs_bc3_eval.json"
+  }
+}

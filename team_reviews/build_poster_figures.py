@@ -13,6 +13,7 @@ import numpy as np
 
 OUT = Path(__file__).resolve().parent / "poster_assets"
 REPO = Path(__file__).resolve().parent.parent
+DATA_CONFIRM = Path(__file__).resolve().parent / "poster_data_confirm.json"
 DATA = Path(__file__).resolve().parent / "poster_data.json"
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -71,11 +72,18 @@ def _bracket(ax, x0: float, x1: float, y: float, label: str, *, yoff: float = 0.
 
 
 def _gap_stats() -> dict:
-    """Load gap stats from poster_data.json or compute from predictions TSV."""
-    if DATA.is_file():
-        gap = json.loads(DATA.read_text()).get("gap_dev") or {}
-        if gap.get("disagreement"):
-            return gap
+    """Load sealed confirmation gap stats, else dev, else compute from predictions TSV."""
+    for path, keys in (
+        (DATA_CONFIRM, ("gap_confirm", "gap_dev")),
+        (DATA, ("gap_confirm", "gap_dev")),
+    ):
+        if not path.is_file():
+            continue
+        blob = json.loads(path.read_text())
+        for key in keys:
+            gap = blob.get(key) or {}
+            if gap.get("disagreement"):
+                return gap
 
     pred_path = REPO / "phase0/retrieval_phase2/gap_dev/gap_moe_vs_bc3_predictions.tsv"
     if not pred_path.is_file():
