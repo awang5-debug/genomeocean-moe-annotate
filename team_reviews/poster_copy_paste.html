@@ -153,6 +153,13 @@ Anthony Wang · Joint Genome Institute / Berkeley Lab · July 2026</div>
 • Protein sequence search (DIAMOND) — classical alignment as a strong reference
 
 Evaluations hold out related organisms (leave-genus) and remove near-identical mates so gains are not trivial homology shortcuts.</div>
+      <figure>
+        <img src="poster_assets/background_fig1_approach.png" alt="Annotation pipeline schematic" />
+        <figcaption>
+          <span class="figlabel">Background Fig. 1 —</span>
+          Shared nearest-neighbor annotation pipeline. Each query gene is embedded with one of three representations; the top atlas neighbors vote on a broad function label.
+        </figcaption>
+      </figure>
     </section>
 
     <section>
@@ -171,6 +178,13 @@ Evaluations hold out related organisms (leave-genus) and remove near-identical m
 Fingerprint methods are scored by top-10 annotation accuracy (true broad function among neighbors).
 
 Product test: run DIAMOND first; abstain when search is weak; measure precision among calls and coverage of the gene set on genomes never used for tuning. Separately, compare MoE versus composition on formal DIAMOND gap genes.</div>
+      <figure>
+        <img src="poster_assets/background_fig2_evaluation.png" alt="Evaluation design schematic" />
+        <figcaption>
+          <span class="figlabel">Background Fig. 2 —</span>
+          (A) Leave-genus holdout: query genomes are taxonomically separated from the training atlas. (B) DIAMOND-first selective annotation: call when search is strong, abstain when it is weak; gaps are tested separately with fingerprint methods.
+        </figcaption>
+      </figure>
     </section>
 
     <section>
@@ -192,7 +206,7 @@ Product test: run DIAMOND first; abstain when search is weak; measure precision 
         <img src="poster_assets/fig2_composition_plus_moe.png" alt="Absolute F1 and residual delta with confidence interval" />
         <figcaption>
           <span class="figlabel">Fig. 2 —</span>
-          Macro-averaged F1 for composition, MoE, and both combined (A; error bars show fold variation). Change from adding MoE to composition (B); the interval crosses zero.
+          Macro-averaged F1 for composition, MoE, and both combined (A; error bars show fold variation). Direct comparison of composition alone versus composition with MoE added (B): the two bars are nearly identical, indicating no established gain from adding MoE.
         </figcaption>
       </figure>
     </section>
@@ -230,7 +244,7 @@ On genes DIAMOND leaves as gaps, MoE still underperforms composition (accuracy d
         <img src="poster_assets/fig5_diamond_selective_pass.png" alt="Selective DIAMOND outcomes and MoE gap delta" />
         <figcaption>
           <span class="figlabel">Fig. 5 —</span>
-          Selective DIAMOND outcomes on sealed genomes: correct calls, incorrect calls, and abstentions (A). Composition’s accuracy advantage over MoE on formal DIAMOND gap genes, with confidence interval (B; development gap arm).
+          Selective DIAMOND outcomes on sealed genomes: correct calls, incorrect calls, and abstentions (A). On genes DIAMOND abstained on (“gaps”), composition annotates a larger share correctly than MoE routing (B; development gap arm, n ≈ 22k genes). After syncing LRC gap predictions, run <code>python team_reviews/extract_gap_rates.py</code> then rebuild for exact pooled rates.
         </figcaption>
       </figure>
     </section>
@@ -253,18 +267,29 @@ On genes DIAMOND leaves as gaps, MoE still underperforms composition (accuracy d
       <div class="copy">Next: seal the confirmation-panel gap comparison (same MoE-versus-composition test on held-out genomes); then decide whether any MoE follow-up is worth a new tip.
 
 Acknowledgements: [PLACEHOLDER — AW to fill names, compute support, GenomeOcean collaborators, and funding.]</div>
+      <figure>
+        <img src="poster_assets/nextstep_fig1_roadmap.png" alt="Product path vs MoE follow-up" />
+        <figcaption>
+          <span class="figlabel">Next-step Fig. 1 —</span>
+          Evidence supports a DIAMOND-first selective annotator as the product path. MoE routing remains a secondary research question, not a gap-filling layer under current results.
+        </figcaption>
+      </figure>
     </section>
 
     <section>
       <h2>Figure files</h2>
       <ul class="files">
+        <li><code>poster_assets/background_fig1_approach.png</code></li>
+        <li><code>poster_assets/background_fig2_evaluation.png</code></li>
         <li><code>poster_assets/fig1_moe_vs_composition.png</code></li>
         <li><code>poster_assets/fig2_composition_plus_moe.png</code></li>
         <li><code>poster_assets/fig3_sequence_search_reference.png</code></li>
         <li><code>poster_assets/fig4_moe_unique_wins.png</code></li>
         <li><code>poster_assets/fig5_diamond_selective_pass.png</code></li>
+        <li><code>poster_assets/nextstep_fig1_roadmap.png</code></li>
         <li>This page: <code>team_reviews/poster_copy_paste.html</code></li>
         <li>Regenerate: <code>python team_reviews/build_poster_figures.py</code></li>
+        <li>Gap rates from LRC: <code>python team_reviews/extract_gap_rates.py</code></li>
       </ul>
     </section>
   </main>
