@@ -397,6 +397,7 @@ def evaluate_view(
     ks: list[int],
     query_chunk: int,
     preprocessing: str = "standardize",
+    export_topk_neighbors: bool = False,
 ) -> tuple[dict[str, float | int], list[dict[str, str]]]:
     a_mat = feats[atlas_idx]
     q_mat = feats[query_idx]
@@ -466,9 +467,13 @@ def evaluate_view(
                 sim_vec, excluded, atlas_labels, q_label, max_k,
                 relevant_available=n_relevant_available,
             )
+            neighbor_ids = ""
+            if export_topk_neighbors:
+                nbr_idx, _ = topk_neighbor_indices(sim_vec, excluded, max_k)
+                neighbor_ids = ";".join(atlas_cds_ids[j] for j in nbr_idx)
             if nn == 0:
                 n_zero_neighbors += 1
-                per_query.append({
+                zero_row = {
                     "query_cds_id": q_row["cds_id"],
                     "identity_setting": identity,
                     "label_field": score_label,
@@ -477,7 +482,10 @@ def evaluate_view(
                     "n_postmask_available": str(n_avail),
                     "n_relevant_available": str(n_relevant),
                     "retrieval_preprocessing": preprocessing,
-                })
+                }
+                if export_topk_neighbors:
+                    zero_row["topk_neighbor_cds_ids"] = neighbor_ids
+                per_query.append(zero_row)
                 continue
             n_scored += 1
             if n_avail < max_k:
@@ -519,6 +527,8 @@ def evaluate_view(
                 "n_relevant_available": str(n_relevant),
                 "retrieval_preprocessing": preprocessing,
             }
+            if export_topk_neighbors:
+                row["topk_neighbor_cds_ids"] = neighbor_ids
             for k in ks:
                 row[f"hit_at_{k}"] = "1" if hit_flags[k] else "0"
                 row[f"precision_at_{k}"] = (
@@ -600,6 +610,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="Comma-separated view subset (e.g. F7,F2,BC3_aa). Default: all available.")
     p.add_argument("--paired-common-pool", action="store_true",
                    help="Intersect finite atlas/query rows across requested views.")
+    p.add_argument(
+        "--export-topk-neighbors", action="store_true",
+        help="Add topk_neighbor_cds_ids (semicolon-separated) to --per-query-output "
+             "for MoE win/harm case studies. Increases per-query TSV size.",
+    )
     args = p.parse_args(argv)
 
     if args.skip_single_views and not args.fuse_views.strip():
@@ -698,11 +713,28 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         LOG.info("view subset: %s", ", ".join(sorted(feature_views)))
 
+    # Explicit --query-ids-file defines the query population (eligible + labeled),
+    # ignoring split_policy — needed for Phase 2 DIAMOND-gap arms where gap CDS
+    # are not the Phase 0 split_leave_genus "query" set.
+    allowed_q: set[str] | None = None
+    if args.query_ids_file is not None:
+        if not args.query_ids_file.is_file():
+            LOG.error("--query-ids-file missing: %s", args.query_ids_file)
+            return 1
+        allowed_q = load_query_id_set(args.query_ids_file)
+        LOG.info(
+            "query-ids-file %s: %d ids (split filter disabled)",
+            args.query_ids_file, len(allowed_q),
+        )
+
     query_idx: list[int] = []
     for i, row in enumerate(rows):
         if row.get("eligible") != "True":
             continue
-        if row.get(split_col) != args.query_split:
+        if allowed_q is not None:
+            if row["cds_id"] not in allowed_q:
+                continue
+        elif row.get(split_col) != args.query_split:
             continue
         if not np.isfinite(f2[i]).all():
             continue
@@ -712,18 +744,8 @@ def main(argv: list[str] | None = None) -> int:
         if lbl in skip_labels:
             continue
         query_idx.append(i)
-
-    if args.query_ids_file is not None:
-        if not args.query_ids_file.is_file():
-            LOG.error("--query-ids-file missing: %s", args.query_ids_file)
-            return 1
-        allowed_q = load_query_id_set(args.query_ids_file)
-        before = len(query_idx)
-        query_idx = [i for i in query_idx if rows[i]["cds_id"] in allowed_q]
-        LOG.info(
-            "query-ids-file %s: %d → %d queries (file has %d ids)",
-            args.query_ids_file, before, len(query_idx), len(allowed_q),
-        )
+    if allowed_q is not None:
+        LOG.info("query-ids-file matched %d eligible labeled queries", len(query_idx))
 
     if not atlas_idx or not query_idx:
         LOG.error("empty atlas (%d) or queries (%d)", len(atlas_idx), len(query_idx))
@@ -848,6 +870,7 @@ def main(argv: list[str] | None = None) -> int:
                         view_atlas_rows, view_atlas_cds, view_atlas_labels,
                         args.label_field, family_map, args.label_field,
                         identity, ks, args.query_chunk, preprocessing,
+                        export_topk_neighbors=args.export_topk_neighbors,
                     )
                     for r in per_q:
                         r.update({
