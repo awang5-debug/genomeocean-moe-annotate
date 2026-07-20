@@ -131,18 +131,17 @@ def main():
 
     # Title band (keep template placeholders)
     fill(by["Title 35"], [
-        ("Coverage-aware functional annotation of microbial genes: "
-         "GenomeOcean MoE routing vs composition, and a DIAMOND-first Phase 2 product",
+        ("When do language-model routing signals help annotate microbial genes "
+         "and when is sequence search enough?",
          {"size": 24, "bold": True, "space_after": 0}),
     ])
     fill(by["Text Placeholder 51"], [
         ("Anthony Wang  ·  Joint Genome Institute / Berkeley Lab  ·  July 2026",
          {"size": 15, "space_after": 2}),
-        ("Phase 1C G1–G3 closeout + Phase 2 panel (150 genomes)  ·  "
-         "branch retrieval-based-pipeline-awang",
+        ("Phase 1C benchmark + Phase 2 sealed confirmation panel",
          {"size": 12, "color": MUTED, "space_after": 0}),
     ])
-    # Collapse the wide goal band — move goal into col1 summary to free vertical space
+    # Collapse template text placeholders; keep title/header only.
     hide(by["Text Placeholder 50"])
     for name, sh in list(by.items()):
         if name in {"Title 35", "Text Placeholder 51"}:
@@ -150,7 +149,7 @@ def main():
         if sh.has_text_frame:
             hide(sh)
 
-    # Geometry — equal columns; each block is an enclosed template-style card
+    # Geometry — equal columns.
     c = [1.25, 11.35, 21.45, 31.55]
     w = 9.55
     gap = 0.18
@@ -161,160 +160,132 @@ def main():
         cl, ct, cw, ch = section_card(slide, left, top, w, height, title)
         box(slide, cl, ct, cw, ch, lines, size=size)
 
-    # ========== COL 1 ==========
-    h1, h2, h3, h4 = 5.9, 5.5, 6.8, 5.7
+    # ========== COL 1: INTRO / BACKGROUND ==========
+    h1, h2, h3, h4 = 6.2, 7.0, 5.0, 7.8
     y = y0
-    card_box(c[0], y, h1, "CONTEXT", [
-        ("GenomeOcean MoE exposes routing fingerprints — which experts fire for each gene. "
-         "We test whether that geometry supports product-style functional annotation via "
-         "nearest-neighbor label transfer from a labeled atlas.",
+    card_box(c[0], y, h1, "INTRO", [
+        ("Microbial gene annotation still depends on finding related genes with known functions.",
          {"space_after": 5}),
-        ("Strong control: BC3_aa (20-D amino-acid composition). "
-         "Honest evaluation: leave_genus + hard identity (MMseqs cluster-70 mates removed).",
+        ("We tested GenomeOcean MoE routing fingerprints against amino-acid composition and DIAMOND sequence search.",
          {"space_after": 5}),
-        ("Phase 0–1 already answered replace-BC3-with-MoE = No. "
-         "Phase 1C asks whether geometry/residuals rescue that result; Phase 2 reframes "
-         "the product as DIAMOND-first with MoE only on formal gaps.",
+        ("Core question: where, if anywhere, does MoE add real value for product annotation?",
          {"space_after": 0}),
     ])
     y += h1 + gap
-    card_box(c[0], y, h2, "SUMMARY", [
-        ("G1 FAIL: F7_pca20 loses to BC3 on broad hit@10 "
-         "(0.7537 vs 0.8532; Δ=−0.0995).",
-         {"space_after": 5}),
-        ("G2 FAIL: concatenating F7_pca20 to BC3 does not establish residual lift "
-         "(Δ macro-F1=0.0049; CI includes 0).",
-         {"space_after": 5}),
-        ("G3 incomplete: DIAMOND is a strong sequence reference on family labels, "
-         "but 40% of queries lack full post-mask top-10 — descriptive only.",
-         {"space_after": 5}),
-        ("Implication: do not ship MoE routing as primary annotator; "
-         "pursue DIAMOND-first Phase 2 with MoE only on gaps (hypothesis).",
-         {"space_after": 0}),
+    card_box(c[0], y, h2, "BACKGROUND", [
+        ("Three representation families share one annotation rule: nearest-neighbor label transfer from a labeled atlas.",
+         {"space_after": 4}),
+        ("1) Amino-acid composition (BC3_aa).", {"space_after": 2}),
+        ("2) GenomeOcean MoE routing fingerprints.", {"space_after": 2}),
+        ("3) DIAMOND protein sequence search.", {"space_after": 5}),
+        ("Evaluation controls: leave_genus split and hard identity masking.", {"space_after": 0}),
     ])
     y += h2 + gap
-    card_box(c[0], y, h3, "RESEARCH QUESTIONS", [
-        ("1. Does frozen MoE routing (F7_pca20) beat BC3_aa under leave_genus · hard?",
-         {"space_after": 5}),
-        ("2. After BC3, does a linear PCA residual/sidecar probe add lift?",
-         {"space_after": 5}),
-        ("3. As a sequence reference, where does DIAMOND sit vs MoE/BC3 (family)?",
-         {"space_after": 5}),
-        ("4. Is there an MoE-only niche worth confirming on a sealed Phase 2 panel?",
-         {"space_after": 5}),
-        ("5. Can a DIAMOND-first selective annotator meet broad precision–coverage "
-         "with MoE only on DIAMOND gaps?",
-         {"space_after": 0}),
+    card_box(c[0], y, h3, "QUESTIONS", [
+        ("1. Does MoE beat composition?", {"space_after": 3}),
+        ("2. Does adding MoE to composition help?", {"space_after": 3}),
+        ("3. How strong is DIAMOND, and where is coverage missing?", {"space_after": 3}),
+        ("4. On DIAMOND gaps, does MoE beat composition?", {"space_after": 0}),
     ])
     y += h3 + gap
-    card_box(c[0], y, y_end - y, "PHASE 2 STATUS", [
-        ("Panel frozen: 150 genus-disjoint genomes (75/75). SHA 0ee71c34…",
-         {"space_after": 4}),
-        ("Extract: 575,500 CDS / 562,550 eligible.", {"space_after": 4}),
-        ("Labels + identity 90/70/50: done (all eligible have cluster_70).",
-         {"space_after": 4}),
-        ("DIAMOND-dev: running on LRC (leave_genus · hard · bitscore+qcov).",
-         {"space_after": 4}),
-        ("Next: calibrate → evaluate-dev → sealed confirm → gap MoE.",
+    card_box(c[0], y, y_end - y, "DATASETS", [
+        ("Phase 1C benchmark: 20-genome panel; 4 held-out query genomes; controls = leave_genus + hard identity.",
+         {"space_after": 5}),
+        ("Phase 2 product panel: 150 genomes (75 development / 75 sealed confirmation), genus-disjoint.",
+         {"space_after": 5}),
+        ("Phase 2 sealed DIAMOND confirm passed precision-coverage.",
          {"space_after": 0}),
     ])
 
-    # ========== COL 2: METHODS (one tall enclosed card) ==========
+    # ========== COL 2: METHODS (with reserved white space) ==========
     cl, ct, cw, ch = section_card(slide, c[1], y0, w, y_end - y0, "METHODS")
-    box(slide, cl, ct, cw, ch, [
-        ("Phase 1C panel: 20 reference genomes.", {"bold": True, "space_after": 3}),
-        ("Primary metric: retrieval hit@10. Paired Δ = method − BC3 with CIs. "
-         "Confirmatory MoE view: F7_pca20. Control: BC3_aa.",
-         {"space_after": 7}),
-        ("G1 geometry gate: leave_genus · hard · broad · n≥500. "
-         "Pass requires Δ>0 and CI_lo>0 (plus preregistered sign test).",
-         {"space_after": 7}),
-        ("G2 residual probe: leave-one-genome CV; fold-fit PCA-20; "
-         "balanced multinomial logistic regression; endpoint broad macro-F1. "
-         "Compare BC3 vs F7_pca20 vs concat(BC3, F7_pca20).",
-         {"space_after": 7}),
-        ("G3 DIAMOND reference: blastp vs same leave_genus family atlas; "
-         "over-fetch 1000 targets; post-mask to top-10. "
-         "Descriptive reference — not a MoE Pass gate. Incomplete if many "
-         "queries have <10 post-mask neighbors.",
-         {"space_after": 7}),
-        ("Win/harm (exploratory): MoE-only vs BC3-only contrasts on F7_pca20; "
-         "multi-metric wins counted per genome. Tip AW/2026-07-17 = planning/"
-         "coding for DIAMOND→MoE→BC3 — not a product lock.",
-         {"space_after": 7}),
-        ("Phase 2 gap rule (prereg): abstain OR post-mask < k OR bitscore/cover "
-         "below development-locked thresholds. MoE/GO Pass needs "
-         "gap_gate.beats_bc3 and confirmation CI_lo>0.",
-         {"space_after": 7}),
-        ("Family metrics are supporting only. Confirmatory product endpoint "
-         "for Phase 2 is broad precision–coverage.",
-         {"space_after": 0}),
+    methods_text_h = ch * 0.46
+    box(slide, cl, ct, cw, methods_text_h, [
+        ("Phase 1C metrics:", {"bold": True, "space_after": 3}),
+        ("• G1: broad top-10 retrieval accuracy under leave_genus + hard identity.", {"space_after": 2}),
+        ("• G2: macro-F1 residual probe (composition vs MoE vs composition+MoE).", {"space_after": 2}),
+        ("• G3: family-level DIAMOND reference with post-mask neighbor checks.", {"space_after": 5}),
+        ("Phase 2 product metric:", {"bold": True, "space_after": 3}),
+        ("• Sealed-panel broad precision and coverage for selective DIAMOND.", {"space_after": 2}),
+        ("• Gap-arm comparison on DIAMOND-abstained genes: MoE vs composition.", {"space_after": 2}),
+        ("• Report disagreement counts and genome-clustered confidence interval.", {"space_after": 0}),
     ], size=12)
+    # Reserved white space for user-added methods figure.
+    reserved_top = ct + methods_text_h + 0.24
+    reserved_h = ch - methods_text_h - 0.24
+    reserve = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE,
+        Inches(cl), Inches(reserved_top), Inches(cw), Inches(reserved_h),
+    )
+    reserve.fill.solid()
+    reserve.fill.fore_color.rgb = WHITE
+    reserve.line.color.rgb = BORDER
+    reserve.line.dash_style = 5
+    reserve.line.width = Pt(1.25)
+    tf = reserve.text_frame
+    tf.clear()
+    p = tf.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
+    _run(p, "Reserved for methods figure", size=14, bold=True, color=MUTED)
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
 
-    # ========== COL 3: RESULTS (one enclosed card; figures inside) ==========
-    cl, ct, cw, ch = section_card(slide, c[2], y0, w, y_end - y0, "RESULTS — PHASE 1C")
-    # Pack four figures + captions inside the card
-    fig_h = 4.85
-    cap_h = 0.72
-    yy = ct
-    for img, caption in [
-        (ASSETS / "poster_g1_hit10.png",
-         "G1 FAIL. No MoE view beat BC3; genome W/L/T = 0/4/0."),
-        (ASSETS / "poster_g2_residual.png",
-         "G2 FAIL. Concat macro-F1 0.1908 vs BC3 0.1860; CI includes 0."),
-        (ASSETS / "poster_g3_diamond.png",
-         "G3 incomplete. DIAMOND hit@10=0.918 (family); not a Pass gate."),
-        (ASSETS / "poster_winharm.png",
-         "Win/harm exploratory niche — multi-metric MoE wins on 4/4 genomes."),
-    ]:
-        pic(slide, img, cl, yy, cw, fig_h)
-        yy += fig_h + 0.02
-        box(slide, cl, yy, cw, cap_h, [
-            (caption, {"size": 10, "color": MUTED, "space_after": 0}),
-        ], size=10)
-        yy += cap_h + 0.08
-
-    # ========== COL 4 ==========
-    h_c, h_n = 8.0, 8.0
+    # ========== COL 3: RESULTS (top) ==========
+    h_r1, h_r2, h_r3 = 8.8, 8.8, 8.8
     y = y0
-    card_box(c[3], y, h_c, "CONCLUSIONS", [
-        ("Frozen GenomeOcean MoE routing should not replace BC3_aa as a primary "
-         "functional annotator under leave_genus · hard.",
-         {"space_after": 6}),
-        ("Geometry (G1) and residual (G2) probes both Fail; DIAMOND (G3) shows "
-         "sequence search can be strong but is incomplete here and is not a MoE gate.",
-         {"space_after": 6}),
-        ("An exploratory MoE-only niche exists (win/harm; 4/4 genomes) and motivates "
-         "a Phase 2 confirmation arm — it does not reverse G1 Fail.",
-         {"space_after": 6}),
-        ("Product reframing: DIAMOND-first selective annotation; MoE (F7_pca20) "
-         "only on formal DIAMOND gaps; BC3 as fallback. Tip = planning/coding only.",
+    cl, ct, cw, ch = section_card(slide, c[2], y, w, h_r1, "RESULT 1 — COMPOSITION BEATS MOE")
+    pic(slide, ASSETS / "fig1_moe_vs_composition.png", cl, ct, cw, ch - 0.85)
+    box(slide, cl, ct + ch - 0.8, cw, 0.8, [
+        ("Pooled top-10 accuracy: composition 0.85 vs MoE 0.75; composition wins on every query genome.",
+         {"size": 10, "color": MUTED, "space_after": 0}),
+    ], size=10)
+    y += h_r1 + gap
+    cl, ct, cw, ch = section_card(slide, c[2], y, w, h_r2, "RESULT 2 — NO RESIDUAL LIFT")
+    pic(slide, ASSETS / "fig2_composition_plus_moe.png", cl, ct, cw, ch - 0.85)
+    box(slide, cl, ct + ch - 0.8, cw, 0.8, [
+        ("Macro-F1: composition 0.186, MoE 0.073, composition+MoE 0.191 (Δ +0.005, not established).",
+         {"size": 10, "color": MUTED, "space_after": 0}),
+    ], size=10)
+    y += h_r2 + gap
+    cl, ct, cw, ch = section_card(slide, c[2], y, w, y_end - y, "RESULT 3 — DIAMOND STRONG BUT INCOMPLETE")
+    pic(slide, ASSETS / "fig3_sequence_search_reference.png", cl, ct, cw, ch - 0.85)
+    box(slide, cl, ct + ch - 0.8, cw, 0.8, [
+        ("Family top-10: DIAMOND 0.92 vs composition 0.31 vs MoE 0.05; 40% of queries lacked full usable neighbors.",
+         {"size": 10, "color": MUTED, "space_after": 0}),
+    ], size=10)
+
+    # ========== COL 4: RESULTS + CONCLUSIONS ==========
+    h4a, h4b, h4c, h4d = 7.3, 7.8, 6.0, 4.9
+    y = y0
+    cl, ct, cw, ch = section_card(slide, c[3], y, w, h4a, "RESULT 4 — MOE NICHE IS LIMITED")
+    pic(slide, ASSETS / "fig4_moe_unique_wins.png", cl, ct, cw, ch - 0.82)
+    box(slide, cl, ct + ch - 0.78, cw, 0.78, [
+        ("Disagreements: composition-only 787 vs MoE-only 283; MoE has a niche but remains smaller.",
+         {"size": 10, "color": MUTED, "space_after": 0}),
+    ], size=10)
+    y += h4a + gap
+    cl, ct, cw, ch = section_card(slide, c[3], y, w, h4b, "RESULT 5 — PHASE 2 SEALED CONFIRMATION")
+    pic(slide, ASSETS / "fig5_diamond_selective_pass.png", cl, ct, cw, ch - 0.98)
+    box(slide, cl, ct + ch - 0.92, cw, 0.92, [
+        ("Selective DIAMOND: ~0.98 precision at ~0.85 coverage (pass). Gap genes (n=21,420): MoE 39% vs composition 51%; Δ(MoE−comp) ≈ −0.13, CI excludes 0.",
+         {"size": 10, "color": MUTED, "space_after": 0}),
+    ], size=10)
+    y += h4b + gap
+    card_box(c[3], y, h4c, "CONCLUSIONS", [
+        ("1. MoE routing does not beat amino-acid composition for held-out nearest-neighbor annotation.",
+         {"space_after": 4}),
+        ("2. Adding MoE to composition does not establish residual lift.",
+         {"space_after": 4}),
+        ("3. DIAMOND-first selective annotation is the strongest product path.",
+         {"space_after": 4}),
+        ("4. On DIAMOND gap genes, composition beats MoE under current rules.",
          {"space_after": 0}),
-    ])
-    y += h_c + gap
-    card_box(c[3], y, h_n, "NEXT STEPS", [
-        ("1. Finish DIAMOND-dev on the 150-genome panel; lock calibration on "
-         "development only.",
+    ], size=11.5)
+    y += h4c + gap
+    card_box(c[3], y, h4d, "NEXT STEPS / ACKNOWLEDGEMENTS", [
+        ("Gap confirmation is complete; any further MoE work needs a new hypothesis, not product placement above composition.",
          {"space_after": 5}),
-        ("2. Evaluate-dev: broad precision–coverage; freeze gap_rule_sha256.",
-         {"space_after": 5}),
-        ("3. One-shot DIAMOND-confirm on sealed 75 genomes (no retune).",
-         {"space_after": 5}),
-        ("4. MoE/GO-hidden only on formal gaps; attach gap_gate vs BC3 "
-         "(requires CI_lo>0 for Pass).",
-         {"space_after": 5}),
-        ("5. Coder’s summary → reviewer critique before any product wording.",
-         {"space_after": 0}),
-    ])
-    y += h_n + gap
-    card_box(c[3], y, y_end - y, "ACKNOWLEDGEMENTS", [
-        ("[PLACEHOLDER — AW to fill]", {"bold": True, "space_after": 6}),
-        ("We thank ________________ for guidance; ________________ for LRC/Dori "
-         "compute and support; and ________________ for GenomeOcean / routing "
-         "collaboration. Funding: ________________.",
-         {"space_after": 6}),
-        ("Institutional DOE/JGI contract text remains in the template footer.",
-         {"size": 11, "color": MUTED, "space_after": 0}),
+        ("Acknowledgements: [AW to fill names, compute support, collaborators, funding].",
+         {"size": 11, "space_after": 0}),
     ])
 
     while len(prs.slides) > 1:
