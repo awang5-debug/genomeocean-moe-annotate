@@ -53,22 +53,26 @@ def _grid_y(ax):
     ax.tick_params(length=3.2, width=0.85)
 
 
-def _panel(ax, letter: str):
-    """Panel letter flush with the left edge of each subfigure."""
-    ax.text(
-        0.0, 1.03, letter,
-        transform=ax.transAxes,
-        fontsize=12, fontweight="bold",
-        va="bottom", ha="left",
-        clip_on=False,
+def _stamp_panels(fig, axes) -> None:
+    """Place A/B at the left edge of each subfigure (includes y-axis label area)."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    for i, ax in enumerate(axes):
+        letter = chr(ord("A") + i)
+        bbox = ax.get_tightbbox(renderer).transformed(fig.transFigure.inverted())
+        fig.text(
+            bbox.x0, min(bbox.y1 + 0.008, 0.998), letter,
+            fontsize=12, fontweight="bold", va="bottom", ha="left",
+        )
+
+
+def _note_box(fig, x: float, y: float, text: str, *, ha: str = "center") -> None:
+    """Separate annotation box in figure coordinates (avoids cramming on axes)."""
+    fig.text(
+        x, y, text, ha=ha, va="center", fontsize=9.5, color="#333333",
+        linespacing=1.35,
+        bbox=dict(boxstyle="round,pad=0.45", facecolor="#F7F9FB", edgecolor="#D0D5DA", lw=0.8),
     )
-
-
-def _bracket(ax, x0: float, x1: float, y: float, label: str, *, yoff: float = 0.012):
-    """Horizontal bracket between two bar centres with a label above."""
-    h = yoff * 0.45
-    ax.plot([x0, x0, x1, x1], [y, y + h, y + h, y], color="#444444", lw=1.0, zorder=4)
-    ax.text((x0 + x1) / 2, y + h + 0.003, label, ha="center", va="bottom", fontsize=9, zorder=4)
 
 
 def _gap_stats() -> dict:
@@ -151,7 +155,6 @@ def fig1_composition_beats_moe():
     ax.set_ylim(0, 1.0)
     ax.axvline(3.5, color="#D5DAE0", lw=1.0, ls=":")
     _grid_y(ax)
-    _panel(ax, "A")
 
     ax = axes[1]
     y = np.arange(len(short))
@@ -163,7 +166,6 @@ def fig1_composition_beats_moe():
     ax.invert_yaxis()
     ax.xaxis.grid(True, color=GRID, lw=0.85)
     ax.set_axisbelow(True)
-    _panel(ax, "B")
 
     fig.legend(
         handles=[
@@ -175,15 +177,16 @@ def fig1_composition_beats_moe():
         bbox_to_anchor=(0.5, 1.02),
     )
     fig.tight_layout(rect=[0, 0, 1, 0.92], w_pad=2.2)
+    _stamp_panels(fig, axes)
     fig.savefig(OUT / "fig1_moe_vs_composition.png")
     plt.close(fig)
 
 
 def fig2_no_residual_lift():
-    """Single panel: three representations with labelled pairwise differences."""
-    fig, ax = plt.subplots(figsize=(5.8, 4.2))
+    """Single panel with delta annotations in separate boxes below the bars."""
+    fig, ax = plt.subplots(figsize=(6.4, 4.4))
 
-    labels = ["Composition", "MoE", "Composition\n+ MoE"]
+    labels = ["Composition", "MoE", "Comp. + MoE"]
     vals = np.array([0.186, 0.073, 0.191])
     yerr = np.array([0.028, 0.012, 0.027])
     colors = [COMP, MOE, BOTH]
@@ -195,15 +198,13 @@ def fig2_no_residual_lift():
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
     ax.set_ylabel("Macro-averaged F1")
-    ax.set_ylim(0, 0.34)
+    ax.set_ylim(0, 0.32)
     _grid_y(ax)
 
-    top = vals + yerr
-    ymax = top.max() + 0.02
-    _bracket(ax, 0, 2, ymax, "Δ = +0.005", yoff=0.014)
-    _bracket(ax, 0, 1, top[0] + 0.038, "Δ = −0.113", yoff=0.010)
+    fig.subplots_adjust(bottom=0.30)
+    _note_box(fig, 0.27, 0.11, "Composition → MoE\nΔ = −0.113")
+    _note_box(fig, 0.73, 0.11, "Composition → Comp. + MoE\nΔ = +0.005")
 
-    fig.tight_layout()
     fig.savefig(OUT / "fig2_composition_plus_moe.png")
     plt.close(fig)
 
@@ -224,10 +225,9 @@ def fig3_sequence_search_ceiling():
     ax.set_ylabel("Top-10 family accuracy")
     ax.set_ylim(0, 1.0)
     _grid_y(ax)
-    _panel(ax, "A")
 
     ax = axes[1]
-    cats = ["≥10 usable\nneighbors", "<10 usable\nneighbors"]
+    cats = ["≥10 neighbors", "<10 neighbors"]
     vals = np.array([4525, 3072]) / 7597.0
     colors = [DIAMOND, WARN]
     x = np.arange(len(cats))
@@ -237,9 +237,9 @@ def fig3_sequence_search_ceiling():
     ax.set_ylabel("Fraction of query genes")
     ax.set_ylim(0, 1.0)
     _grid_y(ax)
-    _panel(ax, "B")
 
     fig.tight_layout(w_pad=2.2)
+    _stamp_panels(fig, axes)
     fig.savefig(OUT / "fig3_sequence_search_reference.png")
     plt.close(fig)
 
@@ -262,7 +262,6 @@ def fig4_agreement_and_niche():
     ax.invert_yaxis()
     ax.xaxis.grid(True, color=GRID, lw=0.85)
     ax.set_axisbelow(True)
-    _panel(ax, "A")
 
     ax = axes[1]
     genomes = ["C. cres.", "L. plant.", "S. aur.", "S. pneum."]
@@ -278,7 +277,6 @@ def fig4_agreement_and_niche():
     ax.invert_yaxis()
     ax.xaxis.grid(True, color=GRID, lw=0.85)
     ax.set_axisbelow(True)
-    _panel(ax, "B")
 
     fig.legend(
         handles=[
@@ -290,6 +288,7 @@ def fig4_agreement_and_niche():
         bbox_to_anchor=(0.72, 1.02),
     )
     fig.tight_layout(rect=[0, 0, 1, 0.92], w_pad=2.2)
+    _stamp_panels(fig, axes)
     fig.savefig(OUT / "fig4_moe_unique_wins.png")
     plt.close(fig)
 
@@ -297,7 +296,7 @@ def fig4_agreement_and_niche():
 def fig5_product_and_gaps():
     """Panel B: gap-gene disagreement — MoE helps on some genes, composition on more."""
     fig, axes = plt.subplots(
-        1, 2, figsize=(7.4, 4.0), gridspec_kw={"width_ratios": [1.05, 1.15]},
+        1, 2, figsize=(8.4, 4.5), gridspec_kw={"width_ratios": [1.0, 1.3]},
     )
 
     ax = axes[0]
@@ -315,34 +314,25 @@ def fig5_product_and_gaps():
     ax.set_ylabel("Fraction of genes")
     ax.set_ylim(0, 1.0)
     _grid_y(ax)
-    _panel(ax, "A")
 
     ax = axes[1]
     gap = _gap_stats()
     disagree = gap.get("disagreement") or {}
     if disagree:
-        bar_labels = ["Both correct", "MoE only", "Comp. only", "Neither"]
+        bar_labels = ["Both", "MoE only", "Comp. only", "Neither"]
         keys = ["both_correct", "moe_only", "comp_only", "neither"]
         vals = np.array([disagree.get(k, 0) for k in keys])
         colors = [BOTH, MOE, COMP, NEITHER]
         y = np.arange(len(bar_labels))
-        ax.barh(y, vals, height=0.62, color=colors, zorder=2)
+        ax.barh(y, vals, height=0.55, color=colors, zorder=2)
         ax.set_yticks(y)
         ax.set_yticklabels(bar_labels)
-        ax.set_xlabel("Number of DIAMOND gap genes")
-        ax.set_xlim(0, max(vals) * 1.12)
+        ax.set_xlabel("Gap genes (DIAMOND abstained)")
+        ax.set_xlim(0, max(vals) * 1.15)
         ax.invert_yaxis()
         ax.xaxis.grid(True, color=GRID, lw=0.85)
         ax.set_axisbelow(True)
-
-        moe_rate = gap.get("moe_correct_fraction")
-        comp_rate = gap.get("comp_correct_fraction")
-        if moe_rate is not None and comp_rate is not None:
-            note = (
-                f"Overall: MoE {moe_rate:.0%} correct, "
-                f"composition {comp_rate:.0%} correct"
-            )
-            ax.text(0.0, -0.14, note, transform=ax.transAxes, fontsize=8.5, color="#5A6570")
+        ax.tick_params(axis="y", pad=6)
     else:
         ax.text(
             0.5, 0.5,
@@ -355,9 +345,9 @@ def fig5_product_and_gaps():
         ax.set_yticks([])
         for spine in ax.spines.values():
             spine.set_visible(False)
-    _panel(ax, "B")
 
-    fig.tight_layout(w_pad=2.4)
+    fig.tight_layout(w_pad=3.0)
+    _stamp_panels(fig, axes)
     fig.savefig(OUT / "fig5_diamond_selective_pass.png")
     plt.close(fig)
 
@@ -417,7 +407,6 @@ def background_fig2_evaluation():
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
-    _panel(ax, "A")
     _schematic_box(ax, (0.05, 0.35), 0.38, 0.40, "Training atlas\n(related genera)", fc="#E8F0F3")
     _schematic_box(ax, (0.57, 0.35), 0.38, 0.40, "Query genomes\nheld-out genus", fc="#F5E8E4")
     ax.text(0.50, 0.12, "Leave-genus split: queries cannot borrow labels from close relatives",
@@ -427,7 +416,6 @@ def background_fig2_evaluation():
     ax.set_xlim(0, 1)
     ax.set_ylim(0, 1)
     ax.axis("off")
-    _panel(ax, "B")
     _schematic_box(ax, (0.06, 0.52), 0.88, 0.18, "DIAMOND search on query gene", fc="#DCEADF")
     _schematic_box(ax, (0.06, 0.22), 0.40, 0.18, "Strong hit → call", fc="#E8F0F3")
     _schematic_box(ax, (0.54, 0.22), 0.40, 0.18, "Weak hit → abstain (gap)", fc="#F5E8E4")
@@ -437,6 +425,7 @@ def background_fig2_evaluation():
             ha="center", fontsize=9, color="#4A5560")
 
     fig.tight_layout(w_pad=1.5)
+    _stamp_panels(fig, axes)
     fig.savefig(OUT / "background_fig2_evaluation.png")
     plt.close(fig)
 
