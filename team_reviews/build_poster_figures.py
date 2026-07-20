@@ -196,12 +196,15 @@ def fig2_no_residual_lift():
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
     ax.set_ylabel("Macro-averaged F1")
-    ax.set_ylim(0, 0.46)
     _grid_y(ax)
 
-    # Staggered heights so bracket lines and labels do not cross.
-    _bracket(ax, 0, 1, 0.38, "Δ = −0.113", h=0.011)
-    _bracket(ax, 0, 2, 0.21, "Δ = +0.005", h=0.011)
+    tops = vals + yerr
+    pad, gap = 0.035, 0.09
+    y_lo = float(tops.max()) + pad
+    y_hi = y_lo + gap
+    ax.set_ylim(0, y_hi + gap + 0.06)
+    _bracket(ax, 0, 1, y_hi, "Δ = −0.113", h=0.010)
+    _bracket(ax, 0, 2, y_lo, "Δ = +0.005", h=0.010)
 
     fig.tight_layout()
     fig.savefig(OUT / "fig2_composition_plus_moe.png")
@@ -273,15 +276,16 @@ def fig4_agreement_and_niche():
     ax.set_yticks(y)
     ax.set_yticklabels(genomes)
     ax.set_xlabel("Number of genes")
+    ax.set_xlim(0, 320)
     ax.invert_yaxis()
     ax.xaxis.grid(True, color=GRID, lw=0.85)
     ax.set_axisbelow(True)
     axes[1].legend(
-        frameon=False, loc="lower right", fontsize=9,
-        handlelength=1.2, handletextpad=0.5, borderaxespad=0.4,
+        frameon=False, loc="center left", bbox_to_anchor=(1.02, 0.5), fontsize=9,
+        handlelength=1.2, handletextpad=0.5, borderaxespad=0.0,
     )
 
-    fig.tight_layout(w_pad=2.2)
+    fig.tight_layout(w_pad=2.2, rect=(0, 0, 0.90, 1))
     _stamp_panels(fig, axes)
     fig.savefig(OUT / "fig4_moe_unique_wins.png")
     plt.close(fig)
