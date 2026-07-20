@@ -66,12 +66,15 @@ def _stamp_panels(fig, axes) -> None:
         )
 
 
-def _note_box(fig, x: float, y: float, text: str, *, ha: str = "center") -> None:
-    """Separate annotation box in figure coordinates (avoids cramming on axes)."""
-    fig.text(
-        x, y, text, ha=ha, va="center", fontsize=9.5, color="#333333",
-        linespacing=1.35,
-        bbox=dict(boxstyle="round,pad=0.45", facecolor="#F7F9FB", edgecolor="#D0D5DA", lw=0.8),
+def _bracket(ax, x0: float, x1: float, y: float, label: str, *, h: float = 0.010):
+    """Bracket between two bar centres; label sits above the bracket line."""
+    ax.plot(
+        [x0, x0, x1, x1], [y, y + h, y + h, y],
+        color="#444444", lw=1.0, zorder=4, clip_on=False,
+    )
+    ax.text(
+        (x0 + x1) / 2, y + h + 0.006, label,
+        ha="center", va="bottom", fontsize=9, zorder=4, clip_on=False,
     )
 
 
@@ -155,6 +158,10 @@ def fig1_composition_beats_moe():
     ax.set_ylim(0, 1.0)
     ax.axvline(3.5, color="#D5DAE0", lw=1.0, ls=":")
     _grid_y(ax)
+    axes[0].legend(
+        frameon=False, loc="upper right", fontsize=9,
+        handlelength=1.2, handletextpad=0.5, borderaxespad=0.4,
+    )
 
     ax = axes[1]
     y = np.arange(len(short))
@@ -167,24 +174,15 @@ def fig1_composition_beats_moe():
     ax.xaxis.grid(True, color=GRID, lw=0.85)
     ax.set_axisbelow(True)
 
-    fig.legend(
-        handles=[
-            plt.Rectangle((0, 0), 1, 1, color=MOE),
-            plt.Rectangle((0, 0), 1, 1, color=COMP),
-        ],
-        labels=["MoE routing", "Amino-acid composition"],
-        frameon=False, loc="upper center", ncol=2,
-        bbox_to_anchor=(0.5, 1.02),
-    )
-    fig.tight_layout(rect=[0, 0, 1, 0.92], w_pad=2.2)
+    fig.tight_layout(w_pad=2.2)
     _stamp_panels(fig, axes)
     fig.savefig(OUT / "fig1_moe_vs_composition.png")
     plt.close(fig)
 
 
 def fig2_no_residual_lift():
-    """Single panel with delta annotations in separate boxes below the bars."""
-    fig, ax = plt.subplots(figsize=(6.4, 4.4))
+    """Single panel with bracket annotations for pairwise differences."""
+    fig, ax = plt.subplots(figsize=(6.2, 4.6))
 
     labels = ["Composition", "MoE", "Comp. + MoE"]
     vals = np.array([0.186, 0.073, 0.191])
@@ -198,13 +196,14 @@ def fig2_no_residual_lift():
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
     ax.set_ylabel("Macro-averaged F1")
-    ax.set_ylim(0, 0.32)
+    ax.set_ylim(0, 0.46)
     _grid_y(ax)
 
-    fig.subplots_adjust(bottom=0.30)
-    _note_box(fig, 0.27, 0.11, "Composition → MoE\nΔ = −0.113")
-    _note_box(fig, 0.73, 0.11, "Composition → Comp. + MoE\nΔ = +0.005")
+    # Staggered heights so bracket lines and labels do not cross.
+    _bracket(ax, 0, 1, 0.38, "Δ = −0.113", h=0.011)
+    _bracket(ax, 0, 2, 0.21, "Δ = +0.005", h=0.011)
 
+    fig.tight_layout()
     fig.savefig(OUT / "fig2_composition_plus_moe.png")
     plt.close(fig)
 
@@ -277,17 +276,12 @@ def fig4_agreement_and_niche():
     ax.invert_yaxis()
     ax.xaxis.grid(True, color=GRID, lw=0.85)
     ax.set_axisbelow(True)
-
-    fig.legend(
-        handles=[
-            plt.Rectangle((0, 0), 1, 1, color=MOE),
-            plt.Rectangle((0, 0), 1, 1, color=COMP),
-        ],
-        labels=["MoE only", "Composition only"],
-        frameon=False, loc="upper center", ncol=2,
-        bbox_to_anchor=(0.72, 1.02),
+    axes[1].legend(
+        frameon=False, loc="lower right", fontsize=9,
+        handlelength=1.2, handletextpad=0.5, borderaxespad=0.4,
     )
-    fig.tight_layout(rect=[0, 0, 1, 0.92], w_pad=2.2)
+
+    fig.tight_layout(w_pad=2.2)
     _stamp_panels(fig, axes)
     fig.savefig(OUT / "fig4_moe_unique_wins.png")
     plt.close(fig)
