@@ -125,7 +125,9 @@
     <div class="note">
       <strong>How to use:</strong> Copy each dashed text box into your template.
       Place each PNG from <code>poster_assets/</code> with its caption underneath (paper style: plot first, interpretation below — nothing conclusive is drawn inside the figure).
-      Regenerate plots with <code>python team_reviews/build_poster_figures.py</code>.
+      Regenerate plots with <code>python team_reviews/build_poster_figures.py</code>
+      (600&nbsp;DPI PNG + vector SVG). Poster narrative (600–800 words):
+      <code>poster_narrative.html</code>.
     </div>
 
     <div class="story">
@@ -288,7 +290,8 @@ Acknowledgements: [PLACEHOLDER — AW to fill names, compute support, GenomeOcea
         <li><code>poster_assets/fig5_diamond_selective_pass.png</code></li>
         <li><code>poster_assets/nextstep_fig1_roadmap.png</code></li>
         <li>This page: <code>team_reviews/poster_copy_paste.html</code></li>
-        <li>Regenerate: <code>python team_reviews/build_poster_figures.py</code></li>
+        <li>Poster narrative (600–800 words): <code>poster_narrative.html</code></li>
+        <li>Regenerate: <code>python team_reviews/build_poster_figures.py</code> (600&nbsp;DPI PNG + SVG)</li>
         <li>Gap rates from LRC: <code>python team_reviews/extract_gap_rates.py</code></li>
       </ul>
     </section>
@@ -297,6 +300,7 @@ Acknowledgements: [PLACEHOLDER — AW to fill names, compute support, GenomeOcea
   <footer>
     Open via browser from <code>team_reviews/</code> so relative image paths resolve.
     Plots contain axes and legends only; captions carry interpretation. Numbers match locked study results.
+    PNG figures export at 600&nbsp;DPI; matching SVG files support lossless zoom in PowerPoint or print.
   </footer>
 </body>
 </html>

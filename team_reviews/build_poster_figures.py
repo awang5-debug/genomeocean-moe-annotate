@@ -17,6 +17,10 @@ DATA_CONFIRM = Path(__file__).resolve().parent / "poster_data_confirm.json"
 DATA = Path(__file__).resolve().parent / "poster_data.json"
 OUT.mkdir(parents=True, exist_ok=True)
 
+# Poster print: 42×36 in template; figures often span ~8–12 in wide — 600 DPI ≈ 4800–7200 px.
+FIGURE_DPI = 200
+SAVE_DPI = 600
+
 plt.rcParams.update({
     "font.family": "sans-serif",
     "font.sans-serif": ["DejaVu Sans", "Helvetica", "Arial"],
@@ -28,10 +32,14 @@ plt.rcParams.update({
     "xtick.labelsize": 9.5,
     "ytick.labelsize": 9.5,
     "legend.fontsize": 9.5,
-    "figure.dpi": 150,
-    "savefig.dpi": 240,
+    "figure.dpi": FIGURE_DPI,
+    "savefig.dpi": SAVE_DPI,
     "savefig.bbox": "tight",
     "savefig.pad_inches": 0.15,
+    "path.effects": [],  # crisp vector strokes when saving SVG/PDF
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
+    "svg.fonttype": "none",
 })
 
 MOE = "#1F4E5F"
@@ -51,6 +59,17 @@ def _grid_y(ax):
     ax.yaxis.grid(True, color=GRID, lw=0.85, zorder=0)
     ax.set_axisbelow(True)
     ax.tick_params(length=3.2, width=0.85)
+
+
+def _save_fig(fig, stem: str) -> None:
+    """Write publication-grade PNG (600 DPI) and vector SVG for zoom-safe posters."""
+    png = OUT / f"{stem}.png"
+    svg = OUT / f"{stem}.svg"
+    fig.savefig(
+        png, dpi=SAVE_DPI, facecolor="white", edgecolor="none",
+        metadata={"Software": "matplotlib"},
+    )
+    fig.savefig(svg, format="svg", facecolor="white", edgecolor="none")
 
 
 def _stamp_panels(fig, axes) -> None:
@@ -176,7 +195,7 @@ def fig1_composition_beats_moe():
 
     fig.tight_layout(w_pad=2.2)
     _stamp_panels(fig, axes)
-    fig.savefig(OUT / "fig1_moe_vs_composition.png")
+    _save_fig(fig, "fig1_moe_vs_composition")
     plt.close(fig)
 
 
@@ -207,7 +226,7 @@ def fig2_no_residual_lift():
     _bracket(ax, 0, 2, y_lo, "Δ = +0.005", h=0.010)
 
     fig.tight_layout()
-    fig.savefig(OUT / "fig2_composition_plus_moe.png")
+    _save_fig(fig, "fig2_composition_plus_moe")
     plt.close(fig)
 
 
@@ -242,7 +261,7 @@ def fig3_sequence_search_ceiling():
 
     fig.tight_layout(w_pad=2.2)
     _stamp_panels(fig, axes)
-    fig.savefig(OUT / "fig3_sequence_search_reference.png")
+    _save_fig(fig, "fig3_sequence_search_reference")
     plt.close(fig)
 
 
@@ -287,7 +306,7 @@ def fig4_agreement_and_niche():
 
     fig.tight_layout(w_pad=2.2, rect=(0, 0, 0.90, 1))
     _stamp_panels(fig, axes)
-    fig.savefig(OUT / "fig4_moe_unique_wins.png")
+    _save_fig(fig, "fig4_moe_unique_wins")
     plt.close(fig)
 
 
@@ -346,7 +365,7 @@ def fig5_product_and_gaps():
 
     fig.tight_layout(w_pad=3.0)
     _stamp_panels(fig, axes)
-    fig.savefig(OUT / "fig5_diamond_selective_pass.png")
+    _save_fig(fig, "fig5_diamond_selective_pass")
     plt.close(fig)
 
 
@@ -394,7 +413,7 @@ def background_fig1_approach():
     _schematic_box(ax, (8.9, 2.35), 1.0, 0.7, "Function\nlabel", fc="#F0F4F7")
     ax.text(5.0, 0.25, "Same neighbor → label transfer rule for all three representation families",
             ha="center", fontsize=9, color="#4A5560")
-    fig.savefig(OUT / "background_fig1_approach.png")
+    _save_fig(fig, "background_fig1_approach")
     plt.close(fig)
 
 
@@ -424,7 +443,7 @@ def background_fig2_evaluation():
 
     fig.tight_layout(w_pad=1.5)
     _stamp_panels(fig, axes)
-    fig.savefig(OUT / "background_fig2_evaluation.png")
+    _save_fig(fig, "background_fig2_evaluation")
     plt.close(fig)
 
 
@@ -448,7 +467,7 @@ def nextstep_fig1_roadmap():
     _schematic_box(ax, (0.52, 0.28), 0.30, 0.20, "Gap genes:\ncomposition > MoE", fc="#F5E8E4", ec=WARN)
     ax.text(0.50, 0.08, "Current evidence supports DIAMOND-first annotation; MoE follow-up needs a new hypothesis",
             ha="center", fontsize=9.5, color="#4A5560")
-    fig.savefig(OUT / "nextstep_fig1_roadmap.png")
+    _save_fig(fig, "nextstep_fig1_roadmap")
     plt.close(fig)
 
 
@@ -467,9 +486,13 @@ def main():
         print("  gap disagreement:", gap["disagreement"])
     else:
         print("  note: run team_reviews/extract_gap_rates.py on LRC for Fig. 5B data")
-    for p in sorted(OUT.glob("*.png")):
-        if p.name.startswith(("fig", "background_", "nextstep_")):
-            print(f"  {p.name}")
+    for p in sorted(OUT.glob("fig*.png")):
+        print(f"  {p.name} ({p.stat().st_size // 1024} KB)")
+    for p in sorted(OUT.glob("background_*.png")):
+        print(f"  {p.name} ({p.stat().st_size // 1024} KB)")
+    for p in sorted(OUT.glob("nextstep_*.png")):
+        print(f"  {p.name} ({p.stat().st_size // 1024} KB)")
+    print(f"  (+ matching .svg at vector resolution; PNG saved at {SAVE_DPI} DPI)")
 
 
 if __name__ == "__main__":

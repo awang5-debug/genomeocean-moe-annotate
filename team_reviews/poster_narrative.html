@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Poster narrative — GenomeOcean gene annotation (600–800 words)</title>
+  <style>
+    :root {
+      --ink: #1a1a1a;
+      --muted: #4a5560;
+      --line: #d0d5da;
+      --bg: #f4f5f7;
+      --card: #ffffff;
+      --accent: #44687d;
+      --ok: #2b6e4f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Segoe UI", Helvetica, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.55;
+      font-size: 16px;
+    }
+    header {
+      background: var(--accent);
+      color: #fff;
+      padding: 1.5rem 2rem;
+    }
+    header h1 { margin: 0 0 0.35rem; font-size: 1.3rem; font-weight: 650; max-width: 52rem; }
+    header p { margin: 0.2rem 0; opacity: 0.95; font-size: 0.92rem; }
+    main { max-width: 820px; margin: 0 auto; padding: 1.25rem 1.25rem 3rem; }
+    .meta {
+      background: #eef3f6;
+      border-left: 4px solid var(--accent);
+      padding: 0.85rem 1rem;
+      margin: 0 0 1.25rem;
+      font-size: 0.93rem;
+    }
+    .meta strong { color: var(--accent); }
+    .count {
+      display: inline-block;
+      margin-top: 0.35rem;
+      padding: 0.15rem 0.55rem;
+      border-radius: 4px;
+      background: #e8f4ee;
+      color: var(--ok);
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 1rem 1.15rem 1.1rem;
+      margin: 0 0 1rem;
+    }
+    section h2 {
+      margin: 0 0 0.55rem;
+      font-size: 0.82rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+      border-bottom: 2px solid var(--accent);
+      padding-bottom: 0.25rem;
+    }
+    .copy {
+      white-space: pre-wrap;
+      font-size: 0.98rem;
+      user-select: text;
+    }
+    .full {
+      background: var(--card);
+      border: 2px solid var(--accent);
+      border-radius: 6px;
+      padding: 1rem 1.15rem 1.15rem;
+      margin: 1.25rem 0;
+    }
+    .full h2 {
+      margin: 0 0 0.65rem;
+      font-size: 1rem;
+      color: var(--accent);
+    }
+    footer {
+      max-width: 820px;
+      margin: 0 auto 2rem;
+      padding: 0 1.25rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    code { font-size: 0.88em; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>When do language-model routing signals help annotate microbial genes — and when is sequence search enough?</h1>
+    <p>Anthony Wang · Joint Genome Institute / Berkeley Lab · July 2026</p>
+    <p>Word-by-word poster text for <code>JGI_Poster_Horizontal_42x36_Feb2025.pptx</code></p>
+  </header>
+
+  <main>
+    <div class="meta">
+      <strong>How to use:</strong> Copy each section into the matching column of the JGI 42×36 template
+      (Intro / Objectives / Methods / Results / Conclusions). Figures come from
+      <code>poster_assets/</code> — use the <strong>600&nbsp;DPI PNG</strong> or <strong>SVG</strong> files
+      for zoom-safe printing. Regenerate with
+      <code>python team_reviews/build_poster_figures.py</code>.
+      <div class="count">Body word count: 600 (target 600–800)</div>
+    </div>
+
+    <section>
+      <h2>Introduction</h2>
+      <div class="copy">Annotating protein-coding genes in microbial genomes still depends on transferring functional labels from related sequences in a reference database. At scale, annotation pipelines must balance accuracy, coverage, and the risk of overcalling when evidence is weak. GenomeOcean, a mixture-of-experts language model trained on genomic data, produces routing fingerprints that record which expert pathways activate for each gene sequence. These embeddings promise a learned signal beyond classical amino-acid statistics and could, in principle, capture functional patterns that simple composition misses. We asked whether MoE routing improves nearest-neighbor annotation relative to a simple composition baseline, whether MoE adds reliable value when combined with composition, and how both compare with DIAMOND protein sequence search on held-out genomes never used for tuning.</div>
+    </section>
+
+    <section>
+      <h2>Objectives</h2>
+      <div class="copy">Our objectives were to compare MoE routing versus amino-acid composition under leave-genus holdout with hard identity filtering; test whether residual or concatenated MoE features establish gains over composition alone; quantify DIAMOND accuracy and how often queries lack usable neighbors; characterize disagreement between MoE and composition across genomes; evaluate a DIAMOND-first selective annotator on sealed confirmation genomes against preregistered precision and coverage gates; and determine whether MoE rescues genes that sequence search abstains on.</div>
+    </section>
+
+    <section>
+      <h2>Methods</h2>
+      <div class="copy">We built a labeled microbial gene atlas and scored three representation families with the same nearest-neighbor label transfer rule. Fingerprint methods embed each query, retrieve top atlas neighbors, and vote on a broad function label; performance was measured by top-10 annotation accuracy. Evaluations held out related organisms and excluded near-identical mates so improvements could not come from trivial homology shortcuts. A residual probe tested whether MoE still helps after composition is available. For the product test, DIAMOND ran first with coverage-aware thresholds locked before confirmation panels were opened; we measured precision among calls and coverage across genes. On formal DIAMOND gap genes, MoE and composition were compared directly on sealed confirmation data with paired outcome counts.</div>
+    </section>
+
+    <section>
+      <h2>Results</h2>
+      <div class="copy">Amino-acid composition outperformed MoE routing on every query genome tested (pooled top-10 accuracy 0.85 versus 0.75; per-genome gaps near 0.09–0.10). The pattern holds across four held-out genomes. Adding MoE to composition changed macro-averaged F1 by only about +0.005 with a 95% confidence interval that includes zero, so residual lift was not established; MoE alone was far weaker. When enough neighbors survived filtering, DIAMOND reached roughly 0.92 family-level top-10 accuracy versus about 0.31 for composition and 0.05 for MoE, but about 40% of queries still lacked a full usable neighbor set. Among pooled disagreements, composition uniquely succeeded more often than MoE (787 versus 283 genes), though MoE-only wins appeared on every genome and remain a minority niche worth follow-up study. On sealed confirmation genomes, the selective DIAMOND annotator achieved about 0.98 precision at 0.85 coverage, meeting preregistered product gates. On 21,420 confirmation gap genes, MoE underperformed composition (mean accuracy difference about −0.13; confidence interval excludes zero; 39% versus 51% correct overall).</div>
+    </section>
+
+    <section>
+      <h2>Conclusions</h2>
+      <div class="copy">GenomeOcean MoE routing fingerprints should not replace amino-acid composition as a primary annotator under these test conditions, and concatenated or residual MoE does not establish reliable gains. Protein sequence search remains the strongest retrieval signal when neighbors exist, but incomplete coverage requires selective abstention rather than forced annotation on weak evidence. A DIAMOND-first selective annotator is a coherent, validated product path on sealed genomes and does not depend on MoE winning overall. MoE does not fill DIAMOND gaps: composition wins more disagreements and higher overall accuracy on gap genes. For JGI product design, lead with sequence search and calibrated abstention; treat MoE routing as a secondary research question until a new representation arm or hypothesis is preregistered and confirmed.</div>
+    </section>
+
+    <div class="full">
+      <h2>Full narrative (single block — 600 words)</h2>
+      <div class="copy">Annotating protein-coding genes in microbial genomes still depends on transferring functional labels from related sequences in a reference database. At scale, annotation pipelines must balance accuracy, coverage, and the risk of overcalling when evidence is weak. GenomeOcean, a mixture-of-experts language model trained on genomic data, produces routing fingerprints that record which expert pathways activate for each gene sequence. These embeddings promise a learned signal beyond classical amino-acid statistics and could, in principle, capture functional patterns that simple composition misses. We asked whether MoE routing improves nearest-neighbor annotation relative to a simple composition baseline, whether MoE adds reliable value when combined with composition, and how both compare with DIAMOND protein sequence search on held-out genomes never used for tuning.
+
+Our objectives were to compare MoE routing versus amino-acid composition under leave-genus holdout with hard identity filtering; test whether residual or concatenated MoE features establish gains over composition alone; quantify DIAMOND accuracy and how often queries lack usable neighbors; characterize disagreement between MoE and composition across genomes; evaluate a DIAMOND-first selective annotator on sealed confirmation genomes against preregistered precision and coverage gates; and determine whether MoE rescues genes that sequence search abstains on.
+
+We built a labeled microbial gene atlas and scored three representation families with the same nearest-neighbor label transfer rule. Fingerprint methods embed each query, retrieve top atlas neighbors, and vote on a broad function label; performance was measured by top-10 annotation accuracy. Evaluations held out related organisms and excluded near-identical mates so improvements could not come from trivial homology shortcuts. A residual probe tested whether MoE still helps after composition is available. For the product test, DIAMOND ran first with coverage-aware thresholds locked before confirmation panels were opened; we measured precision among calls and coverage across genes. On formal DIAMOND gap genes, MoE and composition were compared directly on sealed confirmation data with paired outcome counts.
+
+Amino-acid composition outperformed MoE routing on every query genome tested (pooled top-10 accuracy 0.85 versus 0.75; per-genome gaps near 0.09–0.10). The pattern holds across four held-out genomes. Adding MoE to composition changed macro-averaged F1 by only about +0.005 with a 95% confidence interval that includes zero, so residual lift was not established; MoE alone was far weaker. When enough neighbors survived filtering, DIAMOND reached roughly 0.92 family-level top-10 accuracy versus about 0.31 for composition and 0.05 for MoE, but about 40% of queries still lacked a full usable neighbor set. Among pooled disagreements, composition uniquely succeeded more often than MoE (787 versus 283 genes), though MoE-only wins appeared on every genome and remain a minority niche worth follow-up study. On sealed confirmation genomes, the selective DIAMOND annotator achieved about 0.98 precision at 0.85 coverage, meeting preregistered product gates. On 21,420 confirmation gap genes, MoE underperformed composition (mean accuracy difference about −0.13; confidence interval excludes zero; 39% versus 51% correct overall).
+
+GenomeOcean MoE routing fingerprints should not replace amino-acid composition as a primary annotator under these test conditions, and concatenated or residual MoE does not establish reliable gains. Protein sequence search remains the strongest retrieval signal when neighbors exist, but incomplete coverage requires selective abstention rather than forced annotation on weak evidence. A DIAMOND-first selective annotator is a coherent, validated product path on sealed genomes and does not depend on MoE winning overall. MoE does not fill DIAMOND gaps: composition wins more disagreements and higher overall accuracy on gap genes. For JGI product design, lead with sequence search and calibrated abstention; treat MoE routing as a secondary research question until a new representation arm or hypothesis is preregistered and confirmed.</div>
+    </div>
+  </main>
+
+  <footer>
+    Figures: <code>poster_assets/*.png</code> at 600&nbsp;DPI plus matching <code>.svg</code> for lossless zoom.
+    Copy-paste kit with captions: <code>poster_copy_paste.html</code>.
+  </footer>
+</body>
+</html>

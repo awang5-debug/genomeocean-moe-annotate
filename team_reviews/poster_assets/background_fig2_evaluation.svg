@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="587.200781pt" height="272.1936pt" viewBox="0 0 587.200781 272.1936" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-07-20T01:50:44.627762</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.1, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 272.1936 
+L 587.200781 272.1936 
+L 587.200781 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 95.315114 183.342 
+L 153.506608 183.342 
+Q 156.569318 183.342 156.569318 178.6116 
+L 156.569318 84.0036 
+Q 156.569318 79.2732 153.506608 79.2732 
+L 95.315114 79.2732 
+Q 92.252403 79.2732 92.252403 84.0036 
+L 92.252403 178.6116 
+Q 92.252403 183.342 95.315114 183.342 
+z
+" clip-path="url(#p07914761f7)" style="fill: #e8f0f3; stroke: #5a6b78; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 174.94558 183.342 
+L 233.137074 183.342 
+Q 236.199784 183.342 236.199784 178.6116 
+L 236.199784 84.0036 
+Q 236.199784 79.2732 233.137074 79.2732 
+L 174.94558 79.2732 
+Q 171.882869 79.2732 171.882869 84.0036 
+L 171.882869 178.6116 
+Q 171.882869 183.342 174.94558 183.342 
+z
+" clip-path="url(#p07914761f7)" style="fill: #f5e8e4; stroke: #5a6b78; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif" transform="translate(92.681603 128.074446)">Training atlas</text>
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif" transform="translate(85.658283 139.477043)">(related genera)</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif" transform="translate(166.216483 128.074075)">Query genomes</text>
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif" transform="translate(168.249335 139.476672)">held-out genus</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle; fill: #4a5560" x="164.226094" y="233.0112" transform="rotate(-0 164.226094 233.0112)">Leave-genus split: queries cannot borrow labels from close relatives</text>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_4">
+    <path d="M 432.779641 139.624489 
+Q 415.985154 152.594151 400.25253 164.743784 
+" clip-path="url(#pcc5faeb6cf)" style="fill: none; stroke: #6b7c88; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 405.518477 163.70947 
+L 400.25253 164.743784 
+L 402.584647 159.910438 
+z
+" clip-path="url(#pcc5faeb6cf)" style="fill: #6b7c88; stroke: #6b7c88; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 435.942547 139.624489 
+Q 452.737033 152.594151 468.469658 164.743784 
+" clip-path="url(#pcc5faeb6cf)" style="fill: none; stroke: #6b7c88; stroke-width: 1.2; stroke-linecap: round"/>
+    <path d="M 466.137541 159.910438 
+L 468.469658 164.743784 
+L 463.203711 163.70947 
+z
+" clip-path="url(#pcc5faeb6cf)" style="fill: #6b7c88; stroke: #6b7c88; stroke-width: 1.2; stroke-linecap: round"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 366.981469 143.1336 
+L 501.740719 143.1336 
+Q 504.803429 143.1336 504.803429 138.4032 
+L 504.803429 95.8296 
+Q 504.803429 91.0992 501.740719 91.0992 
+L 366.981469 91.0992 
+Q 363.918759 91.0992 363.918759 95.8296 
+L 363.918759 138.4032 
+Q 363.918759 143.1336 366.981469 143.1336 
+z
+" clip-path="url(#pcc5faeb6cf)" style="fill: #dceadf; stroke: #5a6b78; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 366.981469 214.0896 
+L 428.235673 214.0896 
+Q 431.298384 214.0896 431.298384 209.3592 
+L 431.298384 166.7856 
+Q 431.298384 162.0552 428.235673 162.0552 
+L 366.981469 162.0552 
+Q 363.918759 162.0552 363.918759 166.7856 
+L 363.918759 209.3592 
+Q 363.918759 214.0896 366.981469 214.0896 
+z
+" clip-path="url(#pcc5faeb6cf)" style="fill: #e8f0f3; stroke: #5a6b78; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 440.486514 214.0896 
+L 501.740719 214.0896 
+Q 504.803429 214.0896 504.803429 209.3592 
+L 504.803429 166.7856 
+Q 504.803429 162.0552 501.740719 162.0552 
+L 440.486514 162.0552 
+Q 437.423804 162.0552 437.423804 166.7856 
+L 437.423804 209.3592 
+Q 437.423804 214.0896 440.486514 214.0896 
+z
+" clip-path="url(#pcc5faeb6cf)" style="fill: #f5e8e4; stroke: #5a6b78; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle" x="434.361094" y="119.584545" transform="rotate(-0 434.361094 119.584545)">DIAMOND search on query gene</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle" x="397.608571" y="190.540545" transform="rotate(-0 397.608571 190.540545)">Strong hit → call</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle" x="471.113616" y="190.540545" transform="rotate(-0 471.113616 190.540545)">Weak hit → abstain (gap)</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle; fill: #4a5560" x="434.361094" y="247.2024" transform="rotate(-0 434.361094 247.2024)">Product test: precision among calls and coverage across genes</text>
+   </g>
+  </g>
+  <g id="text_8">
+   <text style="font-weight: 700; font-size: 12px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: start" x="11.678906" y="19.917187" transform="rotate(-0 11.678906 19.917187)">A</text>
+  </g>
+  <g id="text_9">
+   <text style="font-weight: 700; font-size: 12px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: start" x="292.895156" y="19.917187" transform="rotate(-0 292.895156 19.917187)">B</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p07914761f7">
+   <rect x="87.658338" y="24.8736" width="153.135511" height="236.52"/>
+  </clipPath>
+  <clipPath id="pcc5faeb6cf">
+   <rect x="357.793338" y="24.8736" width="153.135511" height="236.52"/>
+  </clipPath>
+ </defs>
+</svg>
