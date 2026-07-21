@@ -8,7 +8,7 @@ F4: top-2 expert-pair histogram per layer
 F5: layer-to-layer top-1 transition counts + per-layer top-1 entropy
 
 Phase 1 pooling modes (parameter to views_from_token_block):
-  mean, max, meanmax, tertile, slide_max
+  mean, max, meanmax, tertile, slide_max, entropy_weighted
 """
 
 from __future__ import annotations
@@ -30,8 +30,10 @@ F9_WINDOW_DIM = F1_DIM
 F9_DIM = len(F9_WINDOW_BP) * F9_WINDOW_DIM  # 288
 SLIDE_WINDOW_BP = 300
 
-PoolingMode = Literal["mean", "max", "meanmax", "tertile", "slide_max"]
-POOLING_MODES: tuple[str, ...] = ("mean", "max", "meanmax", "tertile", "slide_max")
+PoolingMode = Literal["mean", "max", "meanmax", "tertile", "slide_max", "entropy_weighted"]
+POOLING_MODES: tuple[str, ...] = (
+    "mean", "max", "meanmax", "tertile", "slide_max", "entropy_weighted",
+)
 POOLING_MODES_NON_MEAN: tuple[str, ...] = tuple(p for p in POOLING_MODES if p != "mean")
 # NPZ / feature-matrix keys written by GPU extract and read by merge/align (f1_max, …).
 POOLING_F1_NPZ_KEYS: tuple[str, ...] = tuple(f"f1_{p}" for p in POOLING_MODES_NON_MEAN)
@@ -43,6 +45,7 @@ F1_DIM_BY_POOLING: dict[str, int] = {
     "meanmax": F1_DIM * 2,
     "tertile": F1_DIM * 3,
     "slide_max": F1_DIM,
+    "entropy_weighted": F1_DIM,
 }
 
 
@@ -85,6 +88,18 @@ def _tertile_slices(n_tokens: int) -> list[slice]:
     return [slice(bounds[i], bounds[i + 1]) for i in range(3)]
 
 
+def _token_entropy_weights(probs_layer: np.ndarray, eps: float = 1e-12) -> np.ndarray:
+    """Soft weights ∝ exp(-H) for each token from one layer's (T, E) router probs."""
+    p = np.clip(probs_layer.astype(np.float64), eps, None)
+    p = p / p.sum(axis=1, keepdims=True)
+    h = -np.sum(p * np.log(p), axis=1)
+    w = np.exp(-h)
+    s = w.sum()
+    if s <= 0:
+        return np.full(probs_layer.shape[0], 1.0 / max(probs_layer.shape[0], 1), dtype=np.float64)
+    return w / s
+
+
 def f1_from_token_block(
     token_probs: np.ndarray,
     n_layers: int = N_LAYERS,
@@ -110,8 +125,16 @@ def f1_from_token_block(
 
     probs64 = token_probs.astype(np.float64)
 
-    if pooling == "tertile":
+    if pooling == "entropy_weighted":
+        # Per-layer: weight tokens by routing sharpness (low entropy → higher weight).
         parts: list[np.ndarray] = []
+        for layer in range(L):
+            w = _token_entropy_weights(probs64[layer])
+            parts.append((probs64[layer] * w[:, None]).sum(axis=0))
+        return np.concatenate(parts).astype(np.float32)
+
+    if pooling == "tertile":
+        parts = []
         for sl in _tertile_slices(T):
             block = probs64[:, sl, :]
             if block.shape[1] == 0:
@@ -127,7 +150,6 @@ def f1_from_token_block(
         ):
             return probs64.mean(axis=1).reshape(-1).astype(np.float32)
         window_means: list[np.ndarray] = []
-        g_len = max(1, gene_end - gene_start + 1)
         step = max(1, SLIDE_WINDOW_BP // 2)
         for w_start in range(gene_start, gene_end + 1, step):
             w_end = min(gene_end, w_start + SLIDE_WINDOW_BP - 1)

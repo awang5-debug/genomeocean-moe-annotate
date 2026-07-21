@@ -11,7 +11,7 @@ import numpy as np
 MOE_VIEW_NAMES = (
     "F1", "F2", "F3", "F4", "F5", "F7", "F9",
     "F9_300", "F9_600", "F9_900",
-    "F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max",
+    "F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max", "F7_entropy_weighted",
 )
 
 # Additional matrices written by Phase 1C geometry / ablation scripts.
@@ -72,7 +72,7 @@ class MoEFeatures:
             return _load(name)
 
         extra: dict[str, np.ndarray] = {}
-        for v in ("F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max"):
+        for v in ("F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max", "F7_entropy_weighted"):
             if requested is not None and v.upper() not in requested:
                 continue
             arr = _load(v)

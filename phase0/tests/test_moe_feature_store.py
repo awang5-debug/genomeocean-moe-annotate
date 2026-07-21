@@ -15,13 +15,13 @@ from lib.moe_feature_store import MoEFeatures  # noqa: E402
 def test_matrix_finds_pooling_views_case_insensitive(tmp_path: Path) -> None:
     n, d = 5, 96 + 716
     f2 = np.ones((n, 96), dtype=np.float32)
-    for name in ("F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max"):
+    for name in ("F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max", "F7_entropy_weighted"):
         np.save(tmp_path / f"{name}.npy", np.ones((n, d), dtype=np.float32))
     np.save(tmp_path / "F2.npy", f2)
     np.save(tmp_path / "F7.npy", np.ones((n, d), dtype=np.float32))
 
     moe = MoEFeatures.load(tmp_path, n_rows=n)
-    for name in ("F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max"):
+    for name in ("F7_max", "F7_meanmax", "F7_tertile", "F7_slide_max", "F7_entropy_weighted"):
         assert name in moe.available_moe_views()
         mat = moe.matrix(name)
         assert mat.shape == (n, d)

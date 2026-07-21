@@ -60,6 +60,7 @@ MOE_VIEWS: dict[str, str] = {
     "F7_meanmax": "moe",
     "F7_tertile": "moe",
     "F7_slide_max": "moe",
+    "F7_entropy_weighted": "moe",
     "F9": "moe",
     "F9_300": "moe",
     "F9_600": "moe",
