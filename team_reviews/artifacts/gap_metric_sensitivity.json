@@ -1,0 +1,149 @@
+{
+  "beats_rule": "genome_mean_delta > 0 AND ci_lo > 0 (54_attach_gap_gate)",
+  "claim_boundary": "Supporting sensitivity only. Primary product endpoint remains broad precision\u2013coverage. No MoE Pass from A. Incomplete runs must not strengthen the sealed MoE-gap Fail.",
+  "code_commit": "6765fcbafba60f77e6572fc5b9908218e8fbcc2f",
+  "definitions": {
+    "broad_mv_k10": {
+      "bc3_correct_rate": 0.507609710550887,
+      "counts": {
+        "both": 6792,
+        "comp_only": 4081,
+        "moe_only": 1545,
+        "neither": 9002
+      },
+      "definition_id": "broad_mv_k10",
+      "gate": {
+        "beats_bc3": false,
+        "ci_hi": -0.11678424801489742,
+        "ci_lo": -0.1361059077166736,
+        "genome_mean_delta": -0.12644507786578552,
+        "n_gap": 21420,
+        "n_genomes": 74,
+        "status": "ok",
+        "wording": "does_not_beat_bc3"
+      },
+      "label_field": "broad",
+      "moe_correct_rate": 0.3892156862745098,
+      "moe_only_ids_sha256": "a9446e79f60d8346aa0493aa3d98556043ffbb4b814091f75bd5cc6b0234f54b",
+      "n_bc3_correct": 10873,
+      "n_evaluable": 21420,
+      "n_moe_correct": 8337,
+      "n_moe_only": 1545,
+      "source": "sealed_predictions",
+      "status": "ok"
+    },
+    "family_mv_k10": {
+      "definition_id": "family_mv_k10",
+      "family_mode": "family_retrieval",
+      "gate": {
+        "beats_bc3": false,
+        "status": "incomplete"
+      },
+      "n_evaluable": 0,
+      "reason": "family_per_query_missing",
+      "status": "incomplete"
+    },
+    "hit_at_10": {
+      "bc3_correct_rate": 0.7805322128851541,
+      "counts": {
+        "both": 13091,
+        "comp_only": 3628,
+        "moe_only": 1422,
+        "neither": 3279
+      },
+      "definition_id": "hit_at_10",
+      "gate": {
+        "beats_bc3": false,
+        "ci_hi": -0.0943031439279978,
+        "ci_lo": -0.1160952754691491,
+        "genome_mean_delta": -0.10519920969857345,
+        "n_gap": 21420,
+        "n_genomes": 74,
+        "status": "ok",
+        "wording": "does_not_beat_bc3"
+      },
+      "label_field": "broad",
+      "moe_correct_rate": 0.6775443510737629,
+      "moe_only_ids_sha256": "ce4a8ec95c270256c4372d1e9166eeb926d296cef4ecef9a3deb76e51f45dfcf",
+      "n_bc3_correct": 16719,
+      "n_evaluable": 21420,
+      "n_missing_column_pairs": 0,
+      "n_moe_correct": 14513,
+      "n_moe_only": 1422,
+      "source": "per_query_broad",
+      "status": "ok"
+    },
+    "precision_at_10_ge_0.5": {
+      "bc3_correct_rate": 0.4331932773109244,
+      "continuous_mean_bc3": 0.3958263305322202,
+      "continuous_mean_moe": 0.2620541549953331,
+      "counts": {
+        "both": 4321,
+        "comp_only": 4958,
+        "moe_only": 1403,
+        "neither": 10738
+      },
+      "definition_id": "precision_at_10_ge_0.5",
+      "gate": {
+        "beats_bc3": false,
+        "ci_hi": -0.1623569261936194,
+        "ci_lo": -0.18217735794916845,
+        "genome_mean_delta": -0.17226714207139393,
+        "n_gap": 21420,
+        "n_genomes": 74,
+        "status": "ok",
+        "wording": "does_not_beat_bc3"
+      },
+      "label_field": "broad",
+      "moe_correct_rate": 0.2672268907563025,
+      "moe_only_ids_sha256": "00c718b9092121c797da565fc1908e1b8ba17b37f0b3c1675d71a67fa82e66bd",
+      "n_bc3_correct": 9279,
+      "n_evaluable": 21420,
+      "n_missing_column_pairs": 0,
+      "n_moe_correct": 5724,
+      "n_moe_only": 1403,
+      "source": "per_query_broad",
+      "status": "ok"
+    }
+  },
+  "family_mode": "family_retrieval",
+  "gap_n": 21424,
+  "generated_at": "2026-07-21T22:27:16Z",
+  "incomplete_reasons": [
+    "family_mv_k10",
+    "unequal_n_evaluable_across_defs"
+  ],
+  "k": 10,
+  "provenance": {
+    "bc3_family_per_query_sha256": null,
+    "bc3_per_query_sha256": "972aca38a40136c23fc5c1393eb9716ba67c3df1e3eed69f8e92f15ace21494a",
+    "family_labels_sha256": null,
+    "gap_ids_sha256": "3e5d332724369e88d3345f78698cbe6cf27e85280e222585c04d15be1d7e4a20",
+    "metadata_sha256": "3af87e031896f2657889accdbf024d1a6a71d4c800c267479ef13312621144e6",
+    "moe_family_per_query_sha256": null,
+    "moe_per_query_sha256": "9b67c3ddcdd0d0add7d30878119617de9d01aef74a5274794fd21f063f735f58",
+    "sealed_predictions_sha256": "d07e1fea4019a8c194782ba0c269f09406c1c64022768e6a04b0c408c9925740"
+  },
+  "replicate_check_broad_mv": {
+    "n_agree": 21420,
+    "n_disagree": 0,
+    "n_missing_neighbor_replicate": 0,
+    "status": "ok"
+  },
+  "rescue_overlap": {
+    "broad_mv_k10_vs_family_mv_k10": {
+      "broad_conditional_niche_language": true,
+      "jaccard": 0.0
+    },
+    "broad_mv_k10_vs_hit_at_10": {
+      "broad_conditional_niche_language": true,
+      "jaccard": 0.07538963392533526
+    },
+    "broad_mv_k10_vs_precision_at_10_ge_0.5": {
+      "broad_conditional_niche_language": true,
+      "jaccard": 0.42003853564547206
+    }
+  },
+  "status": "incomplete",
+  "strengthen_sealed_fail_allowed": false
+}
