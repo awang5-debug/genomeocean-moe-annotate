@@ -154,24 +154,16 @@ def fig6_rescue_when_both_fail(enrich: dict, confirm: dict) -> None:
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
     ax.set_ylabel("Number of genes")
-    ax.set_ylim(0, max(vals) * 1.22)
+    ax.set_ylim(0, max(vals) * 1.18)
     _grid_y(ax)
     for bar, v in zip(bars, vals):
         ax.text(
             bar.get_x() + bar.get_width() / 2, v + max(vals) * 0.03,
             f"{int(v):,}", ha="center", va="bottom", fontsize=10, fontweight="bold",
         )
-    ax.text(
-        0.02, 0.96,
-        f"Pooled rescue rate = {pooled:.1%}\n"
-        f"Genome-mean rescue = {genome_mean:.1%}",
-        transform=ax.transAxes, ha="left", va="top", fontsize=9.5,
-        color="#33404A",
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="#F7F9FB", edgecolor="#D5DAE0"),
-    )
     ax.set_title(
         "When DIAMOND and composition both fail\n"
-        f"(n = {n_fail:,} gap genes)",
+        f"(n = {n_fail:,})   ·   pooled {pooled:.1%}   ·   genome-mean {genome_mean:.1%}",
         fontsize=11, pad=10,
     )
 
@@ -190,23 +182,15 @@ def fig6_rescue_when_both_fail(enrich: dict, confirm: dict) -> None:
     ax.set_yticks(y)
     ax.set_yticklabels([lab for lab, _, _ in order])
     ax.set_xlabel("Number of DIAMOND-gap genes")
-    ax.set_xlim(0, max(vals) * 1.18)
+    ax.set_xlim(0, max(vals) * 1.22)
     ax.invert_yaxis()
     _grid_x(ax)
     for yi, v in zip(y, vals):
-        ax.text(v + max(vals) * 0.02, yi, f"{int(v):,}", va="center", fontsize=10)
+        ax.text(v + max(vals) * 0.025, yi, f"{int(v):,}", va="center", fontsize=10)
     ax.set_title(
         "All DIAMOND-gap outcomes\n"
-        f"(n = {int(sum(vals)):,})",
+        f"(n = {int(sum(vals)):,})   ·   MoE niche = MoE only   ·   double failure = Neither",
         fontsize=11, pad=10,
-    )
-    ax.legend(
-        handles=[
-            Patch(facecolor=MOE, label="MoE niche = MoE only"),
-            Patch(facecolor=NEITHER, label="Double failure = Neither"),
-        ],
-        frameon=False, loc="lower right", fontsize=9.5,
-        handlelength=1.1, handletextpad=0.45,
     )
 
     fig.tight_layout(w_pad=3.2)
@@ -416,25 +400,21 @@ def fig9_length_phenotype_localized(enrich: dict, tier1: dict) -> None:
     ax.set_xticks(x)
     ax.set_xticklabels(labs)
     ax.set_ylabel("Mean protein length (aa)")
-    ax.set_ylim(0, max(means) * 1.28)
+    label_pad = max(means) * 0.045
+    ax.set_ylim(0, max(means) + label_pad + max(means) * 0.18)
     _grid_y(ax)
     for bar, v in zip(bars, means):
         ax.text(
-            bar.get_x() + bar.get_width() / 2, v + max(means) * 0.03,
+            bar.get_x() + bar.get_width() / 2, v + label_pad,
             f"{v:.0f}", ha="center", va="bottom", fontsize=11, fontweight="bold",
+            zorder=3,
         )
     delta = float(q3["genome_mean_delta"])
     ci_lo, ci_hi = float(q3["ci_lo"]), float(q3["ci_hi"])
-    ax.text(
-        0.5, 0.95,
-        f"Genome-mean Δ = {delta:+.0f} aa\n"
-        f"95% CI [{ci_lo:.0f}, {ci_hi:.0f}]",
-        transform=ax.transAxes, ha="center", va="top", fontsize=10,
-        color="#33404A",
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="#F7F9FB", edgecolor="#D5DAE0"),
-    )
+    # Stats live in the title — never overlap bar value labels.
     ax.set_title(
-        "Length: MoE only vs Neither\n(composition-fail gaps)",
+        "Length: MoE only vs Neither  (composition-fail gaps)\n"
+        f"Genome-mean Δ = {delta:+.0f} aa   ·   95% CI [{ci_lo:.0f}, {ci_hi:.0f}]",
         fontsize=11, pad=10,
     )
 
@@ -462,13 +442,21 @@ def fig9_length_phenotype_localized(enrich: dict, tier1: dict) -> None:
     ax.set_xlabel("Length Δ (MoE only − Neither), aa")
     ax.invert_yaxis()
     _grid_x(ax)
+    # Legend outside axes (below), clear of bars and CI whiskers.
     ax.legend(
         handles=[
             Patch(facecolor=RESCUE, label="CI excludes 0"),
             Patch(facecolor=COMP, label="CI includes 0"),
         ],
-        frameon=False, loc="lower right", fontsize=9.5,
-        handlelength=1.1, handletextpad=0.45,
+        frameon=False,
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.28),
+        ncol=2,
+        fontsize=9.5,
+        handlelength=1.1,
+        handletextpad=0.45,
+        columnspacing=1.4,
+        borderaxespad=0.0,
     )
     ax.set_title(
         "Length Δ within each phenotype\n"
@@ -476,7 +464,7 @@ def fig9_length_phenotype_localized(enrich: dict, tier1: dict) -> None:
         fontsize=11, pad=10,
     )
 
-    fig.tight_layout(w_pad=3.2)
+    fig.tight_layout(w_pad=3.2, rect=(0, 0.10, 1, 1))
     _stamp(fig, axes)
     _save(fig, "fig9_length_phenotype_localized")
     plt.close(fig)
