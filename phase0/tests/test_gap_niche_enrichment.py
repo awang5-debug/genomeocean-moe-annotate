@@ -164,6 +164,49 @@ def test_primary_contrast_is_moe_only_vs_neither():
         assert any(h.get("contrast") == "moe_only_vs_neither" for h in decision["hypotheses"])
 
 
+def test_positive_entropy_delta_does_not_open_arm():
+    """Q1 high-entropy MoE rescues must not promote H_entropy_sharp_rescue / B."""
+    q1_pri = {
+        "status": "ok",
+        "genome_mean_delta": 0.005,
+        "ci_lo": 0.003,
+        "ci_hi": 0.007,
+        "ci_excludes_0": True,
+        "n_genomes_with_both": 74,
+        "per_genome": {"gA": {"delta": 0.004}, "gB": {"delta": 0.006}},
+    }
+    q2_pri = {"status": "incomplete"}
+    q3_pri = {
+        "status": "ok",
+        "genome_mean_delta": 20.0,
+        "ci_lo": 5.0,
+        "ci_hi": 35.0,
+        "ci_excludes_0": True,
+        "n_genomes_with_both": 2,
+        "per_genome": {"gA": {"delta": 15.0}, "gB": {"delta": 25.0}},
+    }
+    q1_sec = {
+        "status": "ok",
+        "genome_mean_delta": 0.01,
+        "ci_lo": 0.005,
+        "ci_hi": 0.015,
+        "ci_excludes_0": True,
+        "n_genomes_with_both": 2,
+        "per_genome": {"gA": {"delta": 0.01}, "gB": {"delta": 0.01}},
+    }
+    q5 = {
+        "gA": {"moe_only": 10, "neither": 10, "comp_only": 10, "both": 0},
+        "gB": {"moe_only": 8, "neither": 8, "comp_only": 8, "both": 0},
+    }
+    rescue = {"pooled_moe_rescue_rate": 0.5}
+    decision = gap_niche.decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5, rescue)
+    assert decision["decision"] == "niche_hypotheses"
+    assert not any(h["id"] == "H_entropy_sharp_rescue" for h in decision["hypotheses"])
+    assert not any(h["id"] == "H_entropy_vs_comp_only" for h in decision["hypotheses"])
+    assert any(h["id"] == "H_length_rescue" for h in decision["hypotheses"])
+    assert decision["pursue_entropy_weighted_arm"] is False
+
+
 def test_secondary_entropy_alone_does_not_open_arm():
     """B2 regression: Comp-only entropy hyp must not set pursue_entropy_weighted_arm."""
     q1_pri = {"status": "incomplete", "n_genomes_with_both": 0}

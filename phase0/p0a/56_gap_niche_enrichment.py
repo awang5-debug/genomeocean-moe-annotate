@@ -502,6 +502,11 @@ def composition_fail_rescue_summary(counts, q5):
 
 
 def _same_sign_replication(enrichment, prefer_negative=False, prefer_positive=False):
+    """Require ≥2-genome replication in the requested direction.
+
+    ``ci_excludes_0`` alone is not enough when a direction is locked: a CI entirely
+    above 0 must not promote a low-entropy (prefer_negative) hypothesis.
+    """
     if enrichment.get("n_genomes_with_both", 0) < 2:
         return False
     delta = enrichment.get("genome_mean_delta")
@@ -511,12 +516,25 @@ def _same_sign_replication(enrichment, prefer_negative=False, prefer_positive=Fa
     deltas = [v.get("delta") for v in per.values() if v.get("delta") is not None]
     if len(deltas) < 2:
         return False
+    lo = enrichment.get("ci_lo")
+    hi = enrichment.get("ci_hi")
+    ci_neg = lo is not None and hi is not None and hi < 0
+    ci_pos = lo is not None and hi is not None and lo > 0
+    if prefer_negative:
+        if ci_neg:
+            return True
+        return delta < 0 and all(d < 0 for d in deltas)
+    if prefer_positive:
+        if ci_pos:
+            return True
+        return delta > 0 and all(d > 0 for d in deltas)
+    # Direction unlocked (e.g. length): CI exclusion of 0 or same-sign ≥2 genomes.
     if enrichment.get("ci_excludes_0"):
         return True
-    if prefer_negative or delta < 0:
-        return delta < 0 and all(d < 0 for d in deltas)
-    if prefer_positive or delta > 0:
-        return delta > 0 and all(d > 0 for d in deltas)
+    if delta < 0:
+        return all(d < 0 for d in deltas)
+    if delta > 0:
+        return all(d > 0 for d in deltas)
     return False
 
 
