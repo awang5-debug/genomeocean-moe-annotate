@@ -1,22 +1,24 @@
 # Phase 2 next arms — prereg addendum (P0)
 
 **Date:** 2026-07-21  
-**Status:** **AMENDED for tip** (B1–B5 from critical review) — awaiting science-lead tip line  
+**Status:** **TIPPED** (B1–B5 locked) — LRC Workstream A authorized  
 **Parent prereg:** `phase0/reports/phase2_coverage_aware_preregistration.md`  
 **Sealed MoE-on-gaps closeout:** `team_reviews/2026-07-21_gap_niche_tier1_d2_seal_acceptance.md`  
-**Critical review of draft:** `team_reviews/2026-07-21_coder_reply_post_closeout_plan_critical_review.md`
+**Critical review of draft:** `team_reviews/2026-07-21_coder_reply_post_closeout_plan_critical_review.md`  
+**Code commit at tip:** `7ab4f18` (63 + tests + submit present)
 
 ---
 
 ## Tip line (science lead)
 
 ```text
-Tip: _______________  Date: _______________
+Tip: AW  Date: 2026-07-21
 Authorize: P0 addendum WITH amendments B1–B5 (this file)
-Authorize LRC Workstream A after 63 + tests + path preflight: yes / no
+Authorize LRC Workstream A after 63 + tests + path preflight: YES
 Family mode: (b) CPU family-field retrieval, min_family_atlas=5
-  [alternate only if tipped: (a) family_mv_k10_on_broad_neighbors]
+  [mode (a) NOT tipped — do not use family_mv_k10_on_broad_neighbors]
 k=10 only; beats_bc3 = 54 CI rule; no MoE Pass from A; no entropy/D1/panel growth
+Locked defs: broad_mv_k10, hit_at_10, precision_at_10_ge_0.5, family_mv_k10
 ```
 
 ---

@@ -72,12 +72,13 @@ python phase0/p0a/08_retrieval.py ... \
 
 ---
 
-## Tip handoff (science lead)
+## Tip handoff
 
-1. Tip addendum tip-line in `2026-07-21_phase2_next_arms_prereg_addendum.md`.  
-2. Coder/LRC: preflight paths → family CPU retrieval if needed → `sbatch run_gap_metric_sensitivity.sh` → sync `team_reviews/artifacts/`.  
-3. Parallel only: DIAMOND_BC3 stitch checklist — **no B confirm seal until A sync**.  
-4. **Do not:** entropy GPU, D1, panel growth, metric Pass from A.
+**TIPPED 2026-07-21 (AW):** P0 addendum WITH B1–B5; LRC A = YES; family mode **(b)** only.
+
+1. LRC: preflight paths → family CPU retrieval if needed → `FAMILY_MODE=family_retrieval sbatch submit/p0a/run_gap_metric_sensitivity.sh` → sync `team_reviews/artifacts/`.  
+2. Parallel only: DIAMOND_BC3 stitch checklist — **no B confirm seal until A sync**.  
+3. **Do not:** entropy GPU, D1, panel growth, metric Pass from A.
 
 ---
 
