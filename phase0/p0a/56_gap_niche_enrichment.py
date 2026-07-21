@@ -382,6 +382,11 @@ def enrich_continuous(rows, field, pos=PRIMARY_POS, neg=PRIMARY_NEG, genomes_min
             "n_pos": len(d[pos]), "n_neg": len(d[neg]),
         }
     mean, lo, hi = _genome_t_ci(deltas)
+    n_pos_sign = sum(1 for d in deltas if d > 0)
+    n_neg_sign = sum(1 for d in deltas if d < 0)
+    # Pooled gene-level means (descriptive; primary inference is genome-mean delta).
+    all_pos = [v for g in by_g for v in by_g[g][pos]]
+    all_neg = [v for g in by_g for v in by_g[g][neg]]
     return {
         "field": field,
         "contrast": "{} - {}".format(pos, neg),
@@ -391,9 +396,13 @@ def enrich_continuous(rows, field, pos=PRIMARY_POS, neg=PRIMARY_NEG, genomes_min
         "ci_hi": hi,
         "ci_excludes_0": (lo is not None and hi is not None and (lo > 0 or hi < 0)),
         "replicates_ge_2": len(deltas) >= genomes_min,
+        "n_genomes_delta_positive": n_pos_sign,
+        "n_genomes_delta_negative": n_neg_sign,
+        "pos_pooled_mean": (sum(all_pos) / len(all_pos)) if all_pos else None,
+        "neg_pooled_mean": (sum(all_neg) / len(all_neg)) if all_neg else None,
+        "n_pos_genes": len(all_pos),
+        "n_neg_genes": len(all_neg),
         "per_genome": per_genome,
-        "n_pos_genes": sum(len(by_g[g][pos]) for g in by_g),
-        "n_neg_genes": sum(len(by_g[g][neg]) for g in by_g),
         "status": "ok" if deltas else "incomplete",
     }
 
@@ -545,6 +554,7 @@ def decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5_counts, rescue):
         return {
             "decision": "no_multi_genome_niche",
             "hypotheses": [],
+            "secondary_notes": [],
             "pursue_entropy_weighted_arm": False,
             "rationale": (
                 "MoE-only rescues (DIAMOND fail ∩ composition fail ∩ MoE success) "
@@ -589,16 +599,29 @@ def decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5_counts, rescue):
 
     if len(hyps) < 3 and q1_sec.get("status") == "ok" and _same_sign_replication(
             q1_sec, prefer_negative=True):
-        hyps.append({
-            "id": "H_entropy_vs_comp_only",
+        # Specificity footnote only — not a co-equal niche hypothesis (reviewer C3).
+        secondary_entropy_note = {
+            "id": "footnote_entropy_vs_comp_only",
             "statement": (
-                "On DIAMOND gaps, MoE-only rescues also show lower routing entropy than "
-                "Comp-only wins (specificity vs composition-unique successes)."
+                "Secondary only: MoE-only vs Comp-only routing entropy "
+                "(genome_mean_delta={:.6g}, CI=[{}, {}]). Not a primary niche; "
+                "does not open Workstream B."
+            ).format(
+                q1_sec.get("genome_mean_delta"),
+                q1_sec.get("ci_lo"),
+                q1_sec.get("ci_hi"),
             ),
-            # Specificity only — must NOT open Workstream B by itself.
             "supports_entropy_weighted_arm": False,
             "contrast": "moe_only_vs_comp_only",
-        })
+            "enrichment": {
+                "genome_mean_delta": q1_sec.get("genome_mean_delta"),
+                "ci_lo": q1_sec.get("ci_lo"),
+                "ci_hi": q1_sec.get("ci_hi"),
+                "n_genomes_with_both": q1_sec.get("n_genomes_with_both"),
+            },
+        }
+    else:
+        secondary_entropy_note = None
 
     hyps = hyps[:3]
     # Gate B solely on primary Q1 (MoE-only vs Neither), never secondary alone.
@@ -612,6 +635,7 @@ def decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5_counts, rescue):
         return {
             "decision": "no_multi_genome_niche",
             "hypotheses": [],
+            "secondary_notes": [secondary_entropy_note] if secondary_entropy_note else [],
             "pursue_entropy_weighted_arm": False,
             "rationale": (
                 "MoE rescues exist across genomes (pooled rescue rate among composition-fail "
@@ -622,12 +646,70 @@ def decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5_counts, rescue):
     return {
         "decision": "niche_hypotheses",
         "hypotheses": hyps,
+        "secondary_notes": [secondary_entropy_note] if secondary_entropy_note else [],
         "pursue_entropy_weighted_arm": pursue,
         "rationale": (
             "≤3 hypotheses meet preregistered replication rules on the primary "
-            "rescue contrast (MoE-only vs Neither) and/or secondary specificity."
+            "rescue contrast (MoE-only vs Neither). Secondary entropy vs Comp-only "
+            "is recorded as a footnote only."
         ),
     }
+
+
+def _fmt_enrich_continuous(block, title):
+    lines = ["", "## {}".format(title), ""]
+    if not block:
+        lines.append("- status=missing")
+        return lines
+    lines.append(
+        "- status={} contrast={} genome_mean_delta={} CI=[{}, {}] excludes_0={} "
+        "genomes={} delta_pos_genomes={} delta_neg_genomes={}".format(
+            block.get("status"), block.get("contrast"), block.get("genome_mean_delta"),
+            block.get("ci_lo"), block.get("ci_hi"), block.get("ci_excludes_0"),
+            block.get("n_genomes_with_both"),
+            block.get("n_genomes_delta_positive"),
+            block.get("n_genomes_delta_negative"),
+        )
+    )
+    lines.append(
+        "- pooled means: pos={} (n={}) neg={} (n={})".format(
+            block.get("pos_pooled_mean"), block.get("n_pos_genes"),
+            block.get("neg_pooled_mean"), block.get("n_neg_genes"),
+        )
+    )
+    return lines
+
+
+def _fmt_enrich_binary(block, title):
+    lines = ["", "## {}".format(title), ""]
+    if not block:
+        lines.append("- status=missing")
+        return lines
+    lines.append(
+        "- status={} contrast={} genome_mean_delta={} CI=[{}, {}] excludes_0={} genomes={}".format(
+            block.get("status"), block.get("contrast"), block.get("genome_mean_delta"),
+            block.get("ci_lo"), block.get("ci_hi"), block.get("ci_excludes_0"),
+            block.get("n_genomes_with_both"),
+        )
+    )
+    return lines
+
+
+def _fmt_enrich_categorical(block, title):
+    lines = ["", "## {}".format(title), ""]
+    if not block:
+        lines.append("- status=missing")
+        return lines
+    lines.append("- status={} contrast={}".format(block.get("status"), block.get("contrast")))
+    for level, info in sorted((block.get("levels") or {}).items()):
+        lines.append(
+            "- `{}`: n_pos={} n_neg={} pos_fraction={} genome_mean_pos_fraction={} "
+            "interpretable={}".format(
+                level, info.get("n_pos"), info.get("n_neg"), info.get("pos_fraction"),
+                info.get("genome_mean_pos_fraction"), info.get("interpretable"),
+            )
+        )
+    return lines
 
 
 def render_md(payload):
@@ -644,7 +726,8 @@ def render_md(payload):
         "## Claim boundary",
         "",
         "Overall gap gate remains Fail (MoE trails composition on all gaps). "
-        "This report quantifies the MoE-only niche among composition-fail gaps only.",
+        "This report quantifies the MoE-only niche among composition-fail gaps only. "
+        "Length niche is provisional until effect size + confounders (Q2/Q4/GC) are shown.",
         "",
     ]
     if payload.get("status") != "ok":
@@ -683,19 +766,59 @@ def render_md(payload):
                 c.get("comp_only", 0), c.get("both", 0),
             )
         )
-    lines.extend(["", "## Primary contrast (MoE-only vs Neither) — Q1 entropy", ""])
-    q1 = payload.get("enrichments", {}).get("q1_routing_entropy_vs_neither", {})
-    lines.append(
-        "- status={} contrast={} genome_mean_delta={} CI=[{}, {}] excludes_0={} genomes={}".format(
-            q1.get("status"), q1.get("contrast"), q1.get("genome_mean_delta"),
-            q1.get("ci_lo"), q1.get("ci_hi"), q1.get("ci_excludes_0"),
-            q1.get("n_genomes_with_both"),
-        )
-    )
+
+    enr = payload.get("enrichments") or {}
+    lines.extend(_fmt_enrich_continuous(
+        enr.get("q1_routing_entropy_vs_neither"),
+        "Q1 routing entropy (MoE-only vs Neither)",
+    ))
+    lines.extend(_fmt_enrich_continuous(
+        enr.get("q1_routing_entropy_vs_comp_only"),
+        "Q1 routing entropy (MoE-only vs Comp-only) — secondary / footnote only",
+    ))
+    lines.extend(_fmt_enrich_binary(
+        enr.get("q2_multidomain_vs_neither"),
+        "Q2 multidomain (MoE-only vs Neither)",
+    ))
+    lines.extend(_fmt_enrich_categorical(
+        enr.get("q2_broad_label_vs_neither"),
+        "Q2 broad_label (MoE-only vs Neither)",
+    ))
+    lines.extend(_fmt_enrich_continuous(
+        enr.get("q3_aa_length_vs_neither"),
+        "Q3 aa_length (MoE-only vs Neither) — provisional length niche",
+    ))
+    lines.extend(_fmt_enrich_continuous(
+        enr.get("q3_gc_content_vs_neither"),
+        "Q3 gc_content (MoE-only vs Neither)",
+    ))
+    lines.extend(_fmt_enrich_categorical(
+        enr.get("q4_gap_phenotype_vs_neither"),
+        "Q4 gap_phenotype (MoE-only vs Neither)",
+    ))
+    q4j = payload.get("q4_phenotype_join") or {}
+    if q4j:
+        lines.extend([
+            "",
+            "## Q4 phenotype join provenance",
+            "",
+            "- n_gap_genes: {}".format(q4j.get("n_gap_genes")),
+            "- n_joined_from_diamond: {}".format(q4j.get("n_joined_from_diamond")),
+            "- derivation: {}".format(q4j.get("derivation")),
+            "- phenotype_counts: {}".format(q4j.get("phenotype_counts")),
+        ])
+
     lines.extend(["", "## Hypotheses / stop", ""])
     lines.append(payload.get("decision", {}).get("rationale", ""))
     for h in payload.get("decision", {}).get("hypotheses", []):
         lines.append("- **{}** [{}]: {}".format(h["id"], h.get("contrast", ""), h["statement"]))
+    notes = payload.get("decision", {}).get("secondary_notes") or []
+    if notes:
+        lines.extend(["", "### Secondary footnotes (not co-equal niches)", ""])
+        for n in notes:
+            if not n:
+                continue
+            lines.append("- {}: {}".format(n.get("id"), n.get("statement")))
     lines.append("")
     lines.append(
         "**Pursue entropy-weighted representation arm:** {}".format(

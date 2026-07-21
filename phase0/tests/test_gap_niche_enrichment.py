@@ -215,6 +215,8 @@ def test_secondary_entropy_alone_does_not_open_arm():
     q1_sec = {
         "status": "ok",
         "genome_mean_delta": -0.5,
+        "ci_lo": -0.8,
+        "ci_hi": -0.2,
         "ci_excludes_0": True,
         "n_genomes_with_both": 2,
         "per_genome": {
@@ -228,7 +230,10 @@ def test_secondary_entropy_alone_does_not_open_arm():
     }
     rescue = {"pooled_moe_rescue_rate": 0.5}
     decision = gap_niche.decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5, rescue)
-    assert any(h["id"] == "H_entropy_vs_comp_only" for h in decision["hypotheses"])
+    assert decision["decision"] == "no_multi_genome_niche"
+    assert not any(h.get("id") == "H_entropy_vs_comp_only" for h in decision["hypotheses"])
+    notes = decision.get("secondary_notes") or []
+    assert any(n and n.get("id") == "footnote_entropy_vs_comp_only" for n in notes)
     assert decision["pursue_entropy_weighted_arm"] is False
 
 
