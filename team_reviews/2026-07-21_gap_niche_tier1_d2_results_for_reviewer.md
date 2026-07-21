@@ -25,30 +25,22 @@ Do not expand the panel to chase MoE rescues.
 
 ---
 
-## Provenance blocker (must fix before sealing this note as evidence)
+## Provenance (sealed on Dori)
 
-| Path on Dori | Current state |
-|--------------|---------------|
-| `team_reviews/artifacts/` | README only — **JSON/MD missing** |
-| `phase0/reports/gap_niche_enrichment.*` | `missing_predictions` stubs |
-| Job log `p0a_gap_tier1_d2_24176061.out` | Absent on Dori |
+Synced 2026-07-21 from LRC job **24176061** into `team_reviews/artifacts/`. Independently verified:
 
-**Sync is blocking for provenance**, not optional. Until then: accept the **stop decision**; do **not** treat coder-reported +35 aa / tertile tables as sealed project truth.
+| Check | Value |
+|-------|------:|
+| counts both / moe_only / comp_only / neither | 6792 / 1545 / 4081 / 9002 |
+| rescue rate | 0.146 |
+| length Δ (CI) | +35.3 [14.9, 55.8] |
+| entropy Δ vs Neither | +0.005 |
+| oracle_lift_vs_bc3 | 0.072 |
+| C2 harm overall / short / mid / long | 0.375 / 0.497 / 0.311 / 0.360 |
+| pursue_entropy_weighted_arm | false |
+| a_snapshot_source | in_memory |
 
-### LRC → Dori sync (run on LRC)
-
-```bash
-cd /global/scratch/users/awang5/genomeocean-moe-j
-scp team_reviews/artifacts/gap_niche_enrichment.json \
-    team_reviews/artifacts/gap_niche_enrichment.md \
-    team_reviews/artifacts/gap_niche_tier1_d2.json \
-    team_reviews/artifacts/gap_niche_tier1_d2.md \
-    phase0/logs/p0a_gap_tier1_d2_24176061.out \
-    awang5@jgi-interactive05.jgi.lbl.gov:/clusterfs/jgi/groups/gentech/homes/awang5/genomeocean-moe-j/team_reviews/artifacts/
-```
-
-Dori interactive login: `ssh awang5@jgi-interactive05.jgi.lbl.gov`
-After sync, commit `team_reviews/artifacts/` on Dori and this file becomes the sealed closeout record.
+Dori login: `ssh awang5@jgi-interactive05.jgi.lbl.gov`
 
 ---
 

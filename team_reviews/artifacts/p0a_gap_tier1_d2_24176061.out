@@ -1,0 +1,14 @@
+host=n0052.lr7 job=24176061 python=/global/software/rocky-8.x86_64/python-3.11.6/python-3.11.6/python/3.11.6-gcc/bin/python3.11
+wrote phase0/reports/gap_niche_enrichment.json
+wrote phase0/reports/gap_niche_enrichment.md
+decision: niche_hypotheses
+pursue_entropy_weighted_arm: False
+wrote phase0/reports/gap_niche_tier1_d2.json
+wrote phase0/reports/gap_niche_tier1_d2.md
+a_snapshot_source in_memory
+oracle_lift_vs_bc3 0.07212885154061624
+c2_overall_harm 0.37533339464729143
+length_delta 35.34415851854235 CI 14.865824270235073 55.82249276684963 means 376.6466019417476 288.1676294156854
+A report: /global/scratch/users/awang5/genomeocean-moe-j/phase0/reports/gap_niche_enrichment.md
+Tier1/D2: /global/scratch/users/awang5/genomeocean-moe-j/phase0/reports/gap_niche_tier1_d2.md
+Synced: /global/scratch/users/awang5/genomeocean-moe-j/team_reviews/artifacts/
