@@ -480,6 +480,15 @@ def main():
     background_fig1_approach()
     background_fig2_evaluation()
     nextstep_fig1_roadmap()
+    # Sealed MoE-niche panels (DIAMOND ∩ composition fail)
+    niche = Path(__file__).resolve().parent / "build_niche_poster_figures.py"
+    if niche.is_file():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("niche_poster_figs", niche)
+        mod = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(mod)
+        mod.main()
     print("wrote figures to", OUT)
     gap = _gap_stats()
     if gap.get("disagreement"):
