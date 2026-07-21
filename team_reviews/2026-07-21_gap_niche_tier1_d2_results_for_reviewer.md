@@ -84,12 +84,12 @@ Secondary entropy vs Comp-only remains a footnote only.
 
 **Do not** ship “prefer MoE on long proteins.”
 
-If LRC numbers survive sync:
+Verified against synced JSON:
 
-- Overall Δ(aa_length) MoE-only − Neither ≈ **+35 aa** (means ~377 vs ~288; CI claimed to exclude 0) — **not tiny**, but  
-- Signal appears **concentrated in `postmask_shortfall`**, not a uniform length effect across phenotypes  
+- Overall Δ(aa_length) MoE-only − Neither ≈ **+35 aa** (means ~377 vs ~288; CI excludes 0; 74 genomes) — **not tiny**, but  
+- Signal appears **concentrated in `postmask_shortfall`** (within-phenotype Δ≈+28, CI excludes 0); other phenotypes NS  
 - **Q2 multidomain was empty / untested** on this metadata — cannot claim independence from domain architecture  
-- Length is **not a routing safety signal**: claimed short-tertile MoE harm ~**0.50**, long ~**0.36**, mid ~**0.31** (safest band is mid, not long)
+- Length is **not a routing safety signal**: short-tertile MoE harm ~**0.50**, long ~**0.36**, mid ~**0.31** (safest band is mid, not long)
 
 **Honest label:** phenotype-localized association (mainly postmask shortfall); multidomain untested; **not** a general length niche and **not** a policy covariate.
 
@@ -122,7 +122,8 @@ If LRC numbers survive sync:
 
 | File | Role |
 |------|------|
-| **This file** | Decision + corrected stop math + sync blocker |
-| `2026-07-21_gap_niche_tier1_d2_results_critical_review.md` | Reviewer critique |
-| `team_reviews/artifacts/gap_niche_*` | **Must sync** — sealed numbers |
-| `team_reviews/artifacts/p0a_gap_tier1_d2_24176061.out` | **Must sync** — job log |
+| **This file** | Decision + absolute help/harm stop math |
+| `2026-07-21_gap_niche_tier1_d2_results_critical_review.md` | Reviewer critique (pre-sync) |
+| `2026-07-21_gap_niche_tier1_d2_seal_acceptance.md` | Reviewer seal acceptance |
+| `team_reviews/artifacts/gap_niche_*` | Sealed numbers (JSON/MD) |
+| `team_reviews/artifacts/p0a_gap_tier1_d2_24176061.out` | Sealed job log |
