@@ -59,18 +59,28 @@ def _tertile(length, lo, hi):
     return "long"
 
 
-def build_rows(predictions, metadata, diamond_per_query, panel=None):
+def build_rows(
+    predictions,
+    metadata,
+    diamond_per_query,
+    panel=None,
+    f5=None,
+    cds_ids=None,
+):
+    """Build gene rows + in-memory Workstream A payload (same inputs as Tier 1)."""
     payload = gap_niche.run_analysis(
         predictions,
         metadata=metadata,
         diamond_per_query=diamond_per_query,
         panel=panel,
-        f5=None,
-        cds_ids=None,
+        f5=f5,
+        cds_ids=cds_ids,
     )
-    if payload.get("status") not in ("ok", None) and payload.get("status") == "panel_mismatch":
+    if payload.get("status") == "panel_mismatch":
         return payload, []
-    # Rebuild gene table the same way as enrichment
+    # run_analysis omits status on success; mark ok so F1 prefers in-memory.
+    if payload.get("status") is None:
+        payload["status"] = "ok"
     moe, comp, pred_meta = gap_niche._load_gap_methods(predictions)
     strata = gap_niche._disagreement_strata(moe, comp)
     cds_meta = gap_niche._load_metadata(metadata)
@@ -80,7 +90,8 @@ def build_rows(predictions, metadata, diamond_per_query, panel=None):
             meta["gap_phenotype"] = diamond_pheno[qid]
         elif not meta.get("gap_phenotype"):
             meta["gap_phenotype"] = "unknown_fail_closed"
-    rows = gap_niche.build_gene_table(strata, pred_meta, cds_meta, {})
+    entropy_map = gap_niche._load_entropy_by_cds(f5, cds_ids) if f5 and cds_ids else {}
+    rows = gap_niche.build_gene_table(strata, pred_meta, cds_meta, entropy_map)
     return payload, rows
 
 
@@ -120,14 +131,27 @@ def c2_harm_by_length(rows):
     lengths = [r["aa_length"] for r in rows if isinstance(r.get("aa_length"), float)]
     lo, hi = _length_tertile_bounds(lengths)
     by_t = defaultdict(lambda: {"comp_correct": 0, "moe_wrong_among_them": 0})
+    n_comp_correct = 0
+    n_moe_wrong = 0
     for r in rows:
         if r["stratum"] not in ("both", "comp_only"):
             continue
+        n_comp_correct += 1
+        if r["stratum"] == "comp_only":
+            n_moe_wrong += 1
         t = _tertile(r.get("aa_length"), lo, hi)
         by_t[t]["comp_correct"] += 1
         if r["stratum"] == "comp_only":
             by_t[t]["moe_wrong_among_them"] += 1
-    out = {"tertile_bounds_aa": {"lo": lo, "hi": hi}, "by_tertile": {}}
+    out = {
+        "tertile_bounds_aa": {"lo": lo, "hi": hi},
+        "overall": {
+            "n_comp_correct": n_comp_correct,
+            "n_moe_wrong": n_moe_wrong,
+            "moe_harm_rate": (n_moe_wrong / n_comp_correct) if n_comp_correct else None,
+        },
+        "by_tertile": {},
+    }
     for t, d in by_t.items():
         n = d["comp_correct"]
         out["by_tertile"][t] = {
@@ -245,6 +269,7 @@ def render_md(payload):
         "",
         "**Generated:** {}".format(payload.get("generated_at")),
         "**Status:** {}".format(payload.get("status")),
+        "**A snapshot source:** {}".format(payload.get("a_snapshot_source", "")),
         "",
         "Length niche remains **provisional**. No D1 / entropy GPU / product Pass.",
         "",
@@ -254,8 +279,14 @@ def render_md(payload):
     d2 = payload.get("d2_oracle") or {}
     for k, v in d2.items():
         lines.append("- {}: {}".format(k, v))
-    lines.extend(["", "## C2 harm among composition-correct gaps (by length tertile)", ""])
+    lines.extend(["", "## C2 harm among composition-correct gaps", ""])
     c2 = payload.get("c2_harm") or {}
+    ov = c2.get("overall") or {}
+    lines.append(
+        "- overall: n_comp_correct={} n_moe_wrong={} moe_harm_rate={}".format(
+            ov.get("n_comp_correct"), ov.get("n_moe_wrong"), ov.get("moe_harm_rate"),
+        )
+    )
     lines.append("- tertile bounds (aa): {}".format(c2.get("tertile_bounds_aa")))
     for t, d in sorted((c2.get("by_tertile") or {}).items()):
         lines.append(
@@ -302,12 +333,60 @@ def render_md(payload):
                 b.get("pos_pooled_mean"), b.get("neg_pooled_mean"),
             )
         )
+
+    # C3: compact genome map (all genomes; sorted by rescue rate)
+    c3 = payload.get("c3_genome_map") or {}
+    lines.extend([
+        "",
+        "## C3 per-genome rescue × mean length",
+        "",
+        "| genome | moe_only | neither | rescue_rate | mean_len_moe | mean_len_neither | delta_len |",
+        "|--------|--------:|--------:|------------:|-------------:|-----------------:|----------:|",
+    ])
+    ranked = sorted(
+        c3.items(),
+        key=lambda kv: (
+            -(kv[1].get("rescue_rate") or -1),
+            kv[0],
+        ),
+    )
+    for g, d in ranked:
+        lines.append(
+            "| {} | {} | {} | {} | {} | {} | {} |".format(
+                g,
+                d.get("moe_only"),
+                d.get("neither"),
+                "{:.4f}".format(d["rescue_rate"]) if d.get("rescue_rate") is not None else "",
+                "{:.1f}".format(d["mean_aa_length_moe_only"])
+                if d.get("mean_aa_length_moe_only") is not None else "",
+                "{:.1f}".format(d["mean_aa_length_neither"])
+                if d.get("mean_aa_length_neither") is not None else "",
+                "{:.1f}".format(d["delta_mean_length"])
+                if d.get("delta_mean_length") is not None else "",
+            )
+        )
+
     lines.extend(["", "## C1 case study counts", ""])
     c1 = payload.get("c1_case_studies") or {}
     for s, cases in (c1.get("cases") or {}).items():
         lines.append("- {}: n={}".format(s, len(cases)))
     lines.append("")
     return "\n".join(lines)
+
+
+def _prefer_a_snapshot(fresh_a, enrichment_json_path):
+    """Prefer in-memory A; use disk only if fresh rebuild is not ok (reviewer F1)."""
+    if fresh_a.get("status") == "ok":
+        return fresh_a, "in_memory"
+    if enrichment_json_path and os.path.isfile(enrichment_json_path):
+        try:
+            with open(enrichment_json_path) as f:
+                disk_a = json.load(f)
+            if disk_a.get("status") == "ok":
+                return disk_a, "disk_fallback_fresh_not_ok"
+        except Exception:
+            pass
+    return fresh_a, "in_memory_incomplete"
 
 
 def main(argv=None):
@@ -322,10 +401,12 @@ def main(argv=None):
         default="phase0/diamond_phase2/confirm/diamond_per_query.tsv",
     )
     p.add_argument("--panel", default="phase0/data/phase2_panel_genomes.tsv")
+    p.add_argument("--f5", default="phase0/features_phase2/F5.npy")
+    p.add_argument("--cds-ids", default="phase0/cds_phase2/cds_metadata.tsv")
     p.add_argument(
         "--enrichment-json",
         default="phase0/reports/gap_niche_enrichment.json",
-        help="Optional prior A JSON to embed as snapshot",
+        help="Disk A used only if in-memory rebuild is not status=ok",
     )
     p.add_argument("--out-json", default="phase0/reports/gap_niche_tier1_d2.json")
     p.add_argument("--out-md", default="phase0/reports/gap_niche_tier1_d2.md")
@@ -341,34 +422,33 @@ def main(argv=None):
     meta = args.metadata if os.path.isfile(args.metadata) else None
     diamond = args.diamond_per_query if os.path.isfile(args.diamond_per_query) else None
     panel = args.panel if os.path.isfile(args.panel) else None
+    f5 = args.f5 if args.f5 and os.path.isfile(args.f5) else None
+    cds_ids = args.cds_ids if args.cds_ids and os.path.isfile(args.cds_ids) else None
 
+    exit_code = 0
     if not os.path.isfile(args.predictions):
         payload = {
             "generated_at": _utc_now(),
             "status": "missing_predictions",
             "decision_note": "Run on LRC with Phase 2 gap predictions.",
         }
+        exit_code = 1
     else:
-        a_payload, rows = build_rows(args.predictions, meta, diamond, panel)
-        if a_payload.get("status") == "panel_mismatch":
-            payload = a_payload
+        a_fresh, rows = build_rows(
+            args.predictions, meta, diamond, panel, f5=f5, cds_ids=cds_ids,
+        )
+        if a_fresh.get("status") == "panel_mismatch":
+            payload = a_fresh
+            exit_code = 1
         else:
-            # Prefer fresh A enrichments from this rebuild; merge file if present
-            if os.path.isfile(args.enrichment_json):
-                try:
-                    with open(args.enrichment_json) as f:
-                        disk_a = json.load(f)
-                    if disk_a.get("status") == "ok":
-                        a_payload = disk_a
-                except Exception:
-                    pass
-            # Multidomain as string key for within-stratum
+            a_payload, a_src = _prefer_a_snapshot(a_fresh, args.enrichment_json)
             for r in rows:
                 r["multidomain_str"] = "multidomain" if r.get("multidomain") else "single_domain"
             payload = {
                 "generated_at": _utc_now(),
                 "status": "ok",
                 "predictions": args.predictions,
+                "a_snapshot_source": a_src,
                 "from_enrichment_a": {
                     "counts": a_payload.get("counts"),
                     "composition_fail_rescue": a_payload.get("composition_fail_rescue"),
@@ -406,7 +486,6 @@ def main(argv=None):
             dst = os.path.join(sync, name)
             with open(src) as fsrc, open(dst, "w") as fdst:
                 fdst.write(fsrc.read())
-        # Also sync A report if present
         for name in ("gap_niche_enrichment.json", "gap_niche_enrichment.md"):
             src = os.path.join("phase0/reports", name)
             if os.path.isfile(src):
@@ -416,9 +495,14 @@ def main(argv=None):
 
     print("wrote", args.out_json)
     print("wrote", args.out_md)
+    print("a_snapshot_source", payload.get("a_snapshot_source", payload.get("status")))
     if payload.get("status") == "ok":
         d2 = payload.get("d2_oracle") or {}
         print("oracle_lift_vs_bc3", d2.get("oracle_lift_vs_bc3"))
+        print(
+            "c2_overall_harm",
+            (payload.get("c2_harm") or {}).get("overall", {}).get("moe_harm_rate"),
+        )
         q3 = ((payload.get("from_enrichment_a") or {}).get("enrichments") or {}).get(
             "q3_aa_length_vs_neither"
         ) or {}
@@ -427,7 +511,7 @@ def main(argv=None):
             "CI", q3.get("ci_lo"), q3.get("ci_hi"),
             "means", q3.get("pos_pooled_mean"), q3.get("neg_pooled_mean"),
         )
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":
