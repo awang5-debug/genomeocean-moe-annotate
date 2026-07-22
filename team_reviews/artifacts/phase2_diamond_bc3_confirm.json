@@ -1,0 +1,122 @@
+{
+  "DIAMOND_BC3": {
+    "broad": {
+      "coverage": 0.9999684263702955,
+      "n_called": 126684,
+      "n_correct": 115595,
+      "n_eligible": 126688,
+      "precision": 0.9124672413248713
+    },
+    "family_supporting": {
+      "coverage": 0.0,
+      "n_called": 0,
+      "n_eligible": 0,
+      "precision": null
+    },
+    "n": 126688,
+    "remote_le_35_broad": {
+      "coverage": 0.0,
+      "n_called": 0,
+      "n_eligible": 0,
+      "precision": null
+    }
+  },
+  "DIAMOND_only": {
+    "broad": {
+      "coverage": 0.8498121369032584,
+      "n_called": 107661,
+      "n_correct": 105973,
+      "n_eligible": 126688,
+      "precision": 0.9843211562218445
+    },
+    "family_supporting": {
+      "coverage": 0.0,
+      "n_called": 0,
+      "n_eligible": 0,
+      "precision": null
+    },
+    "n": 126688,
+    "remote_le_35_broad": {
+      "coverage": 0.0,
+      "n_called": 0,
+      "n_eligible": 0,
+      "precision": null
+    }
+  },
+  "calibration_sha256": "365aa510fbbc58a7e7edc9ed2ad52d597eee37ee16a445a6debbfae6d402fbf0",
+  "claim": "phase2_diamond_bc3_confirm",
+  "claim_boundary": "Workstream B seals literal DIAMOND selective + BC3 on formal gaps. Does not reopen MoE-on-gaps. Does not authorize MoE product Pass. Family labels remain supporting / parallel hygiene.",
+  "code_commit": "bda473edc19c0ff38fc71168375a0090cb67516a",
+  "confirmation_eval_sha256": "c112a902a206feb69816c0c5721980c4c26557f157bb000a35ab55bcc2aa4b3d",
+  "decision": {
+    "moe_arm_authorized": false,
+    "product_recommendation": "DIAMOND_BC3",
+    "rationale": "DIAMOND\u2192BC3 meets broad precision\u2013coverage gate.",
+    "status": "pass"
+  },
+  "decision_sha256": "5eb5fcdf2d344fd434c261cfb9f46938ce48bc9309966cbaae9175455f7c8911",
+  "family_is_supporting_only": true,
+  "forbidden": [
+    "entropy_gpu",
+    "length_D1",
+    "panel_expansion",
+    "moe_pass_from_A",
+    "all_def_fail_strengthened_until_family_complete"
+  ],
+  "generated_utc": "2026-07-22T00:56:22Z",
+  "locked_threshold": 0.333333,
+  "methods_present": [
+    "DIAMOND",
+    "DIAMOND_BC3"
+  ],
+  "n_gap_queries": 21424,
+  "n_genomes_with_gap": 74,
+  "power_status": "powered",
+  "predictions_sha256": "f91c881c9ed5e777396714ac7a28f4f2ad559c1de7225135990f868258b1c26e",
+  "remote_identity_supporting": {
+    "DIAMOND_BC3_remote_le_35_broad": {
+      "coverage": 0.0,
+      "n_called": 0,
+      "n_eligible": 0,
+      "precision": null
+    },
+    "DIAMOND_only_remote_le_35_broad": {
+      "coverage": 0.0,
+      "n_called": 0,
+      "n_eligible": 0,
+      "precision": null
+    },
+    "note": "Supporting only. Empty/null when max_atlas_identity absent on DIAMOND rows (not a Fail)."
+  },
+  "role": "confirmation",
+  "stitch_provenance": {
+    "bc3_gap_predictions_sha256": "dfc3f505d051c1579020f9e186c8af69c35e6ee1467c88e1d6e7c98424e378cf",
+    "bc3_method": "BC3_aa",
+    "claim_boundary": "Workstream B packaging only. Does not reopen MoE-on-gaps. Family supporting metrics remain optional.",
+    "code_commit": "bda473edc19c0ff38fc71168375a0090cb67516a",
+    "diamond_predictions_sha256": "ce18d573f85d3f1778defeca6fcf74e336171c3a055538320fbaad2816301b5e",
+    "generated_utc": "2026-07-22T00:56:18Z",
+    "output_sha256": "f91c881c9ed5e777396714ac7a28f4f2ad559c1de7225135990f868258b1c26e",
+    "policy": "DIAMOND selective call when abstain=0; else BC3_aa on gap; else abstain",
+    "stats": {
+      "n_bc3_rows": 21420,
+      "n_diamond_queries": 126688,
+      "n_gap_missing_bc3": 4,
+      "n_output_rows": 253376,
+      "n_stack_abstain": 4,
+      "n_stack_bc3_fill": 19023,
+      "n_stack_diamond_call": 107661
+    }
+  },
+  "target_broad_coverage": 0.2,
+  "target_broad_precision": 0.85,
+  "vs_DIAMOND_only": {
+    "DIAMOND_BC3_broad_coverage": 0.9999684263702955,
+    "DIAMOND_BC3_broad_precision": 0.9124672413248713,
+    "DIAMOND_only_broad_coverage": 0.8498121369032584,
+    "DIAMOND_only_broad_precision": 0.9843211562218445,
+    "coverage_lift_bc3_minus_only": 0.15015628946703707,
+    "precision_delta_bc3_minus_only": -0.07185391489697313
+  },
+  "workstream": "B"
+}
