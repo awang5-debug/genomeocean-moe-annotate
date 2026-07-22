@@ -15,13 +15,15 @@
 # Example:
 #   PHASE2_STAGES=hygiene,win-harm sbatch submit/p0a/run_phase2_coverage_annotator.sh
 # Core: hygiene,win-harm,panel,diamond-diag,calibrate,bind-dev,bind-confirm,
-#       hidden-lock,lock-moe-view,evaluate-dev,evaluate-confirm,attach-gap-gate,
-#       decision
+#       stitch-bc3,hidden-lock,lock-moe-view,evaluate-dev,evaluate-confirm,
+#       attach-gap-gate,decision,seal-bc3
 # Optional after tipped MoE addendum: moe-gap-dev,moe-gap-confirm
 # Heavy extraction (GPU / DIAMOND jobs): diamond-dev,diamond-confirm,hidden-dev,
 #   proteinlm-ref,hidden-confirm — use dedicated submit scripts:
 #   submit/p0a/run_phase2_diamond_dev.sh
 #   submit/p0a/run_phase2_diamond_confirm.sh
+# Workstream B seal (preferred one-shot):
+#   submit/p0a/run_diamond_bc3_confirm_seal.sh
 # Wire prediction TSVs via env vars below for calibrate/bind/evaluate stages.
 # Typical DIAMOND-dev follow-on:
 #   PHASE2_STAGES=calibrate,bind-dev,evaluate-dev
@@ -30,6 +32,10 @@
 # Typical DIAMOND-confirm follow-on (no retune):
 #   PHASE2_STAGES=bind-confirm,evaluate-confirm
 #   PHASE2_CONFIRM_PREDICTIONS=phase0/diamond_phase2/confirm/diamond_predictions.tsv
+# Typical DIAMOND_BC3 Workstream B package:
+#   PHASE2_STAGES=bind-confirm,stitch-bc3,evaluate-confirm,decision,seal-bc3
+#   PHASE2_CONFIRM_PREDICTIONS=phase0/diamond_phase2/confirm/diamond_predictions.tsv
+#   PHASE2_BC3_GAP_PREDICTIONS=phase0/retrieval_phase2/gap_confirm/BC3_aa_predictions.tsv
 
 set -euo pipefail
 
@@ -144,6 +150,21 @@ if has_stage bind-confirm; then
     export PHASE2_BOUND_CONFIRM_PREDICTIONS="${BOUND}"
 fi
 
+if has_stage stitch-bc3; then
+    echo "=== stitch-bc3: literal DIAMOND_BC3 stack (Workstream B) ==="
+    BOUND="${PHASE2_BOUND_CONFIRM_PREDICTIONS:-phase0/diamond_phase2/confirm/diamond_predictions_bound.tsv}"
+    BC3="${PHASE2_BC3_GAP_PREDICTIONS:-phase0/retrieval_phase2/gap_confirm/BC3_aa_predictions.tsv}"
+    STACK="${PHASE2_STACK_PREDICTIONS:-phase0/diamond_phase2/confirm/diamond_bc3_stack_predictions.tsv}"
+    require_file "${BOUND}"
+    require_file "${BC3}"
+    "${PYTHON}" phase0/p0a/65_stitch_diamond_bc3.py \
+        --diamond-predictions "${BOUND}" \
+        --bc3-gap-predictions "${BC3}" \
+        --output "${STACK}"
+    export PHASE2_BOUND_CONFIRM_PREDICTIONS="${STACK}"
+    export PHASE2_CONFIRM_PREDICTIONS="${STACK}"
+fi
+
 if has_stage hidden-lock; then
     echo "=== hidden-lock: freeze GO-hidden + protein-LM specs ==="
     MOE_VIEW_ARGS=()
@@ -238,13 +259,33 @@ fi
 if has_stage decision; then
     require_file phase0/reports/phase2_coverage_annotator_confirmation.json
     WH_ARGS=()
-    if [ -f phase0/reports/moe_win_harm_audit.json ]; then
+    # MoE tip gate only when MoE stack methods are present (not Workstream B alone).
+    if [ -f phase0/reports/moe_win_harm_audit.json ] && \
+       grep -q '"DIAMOND_MoE_BC3"' phase0/reports/phase2_coverage_annotator_confirmation.json 2>/dev/null; then
         WH_ARGS=(--win-harm-json phase0/reports/moe_win_harm_audit.json --require-moe-arm-tip)
     fi
     "${PYTHON}" phase0/p0a/48_phase2_decision.py \
         --confirmation-json phase0/reports/phase2_coverage_annotator_confirmation.json \
         "${WH_ARGS[@]}" \
         --output phase0/reports/phase2_coverage_decision.md
+fi
+
+if has_stage seal-bc3; then
+    echo "=== seal-bc3: Workstream B confirmation package ==="
+    require_file phase0/reports/phase2_coverage_annotator_confirmation.json
+    require_file phase0/reports/phase2_coverage_decision.json
+    STITCH_PROV="${PHASE2_STACK_PREDICTIONS:-phase0/diamond_phase2/confirm/diamond_bc3_stack_predictions.tsv}"
+    STITCH_PROV="${STITCH_PROV%.tsv}.provenance.json"
+    PROV_ARGS=()
+    if [ -f "${STITCH_PROV}" ]; then
+        PROV_ARGS=(--stitch-provenance "${STITCH_PROV}")
+    fi
+    "${PYTHON}" phase0/p0a/66_seal_diamond_bc3_confirm.py \
+        --confirmation-json phase0/reports/phase2_coverage_annotator_confirmation.json \
+        --decision-json phase0/reports/phase2_coverage_decision.json \
+        "${PROV_ARGS[@]}" \
+        --output phase0/reports/phase2_diamond_bc3_confirm.md \
+        --team-reviews-copy team_reviews/artifacts/phase2_diamond_bc3_confirm.md
 fi
 
 echo "Phase 2 requested stages complete: ${REQUESTED_STAGES}"
