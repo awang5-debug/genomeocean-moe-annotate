@@ -202,5 +202,6 @@ def test_seal_package_vs_diamond_only(tmp_path: Path) -> None:
     pkg = json.loads(out.with_suffix(".json").read_text())
     assert pkg["decision"]["product_recommendation"] == "DIAMOND_BC3"
     assert abs(pkg["vs_DIAMOND_only"]["coverage_lift_bc3_minus_only"] - 0.27) < 1e-9
-    assert "MoE-on-gaps" in pkg["claim_boundary"]
+    assert "default gap filler" in pkg["claim_boundary"]
+    assert pkg["seal_completeness"]["external_packaging_complete"] is False
     assert out.is_file()

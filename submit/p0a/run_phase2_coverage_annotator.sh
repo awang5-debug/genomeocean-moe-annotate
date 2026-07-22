@@ -274,16 +274,21 @@ if has_stage seal-bc3; then
     echo "=== seal-bc3: Workstream B confirmation package ==="
     require_file phase0/reports/phase2_coverage_annotator_confirmation.json
     require_file phase0/reports/phase2_coverage_decision.json
-    STITCH_PROV="${PHASE2_STACK_PREDICTIONS:-phase0/diamond_phase2/confirm/diamond_bc3_stack_predictions.tsv}"
-    STITCH_PROV="${STITCH_PROV%.tsv}.provenance.json"
+    STACK_TSV="${PHASE2_STACK_PREDICTIONS:-phase0/diamond_phase2/confirm/diamond_bc3_stack_predictions.tsv}"
+    STITCH_PROV="${STACK_TSV%.tsv}.provenance.json"
     PROV_ARGS=()
     if [ -f "${STITCH_PROV}" ]; then
         PROV_ARGS=(--stitch-provenance "${STITCH_PROV}")
+    fi
+    STACK_ARGS=()
+    if [ -f "${STACK_TSV}" ]; then
+        STACK_ARGS=(--stack-predictions "${STACK_TSV}")
     fi
     "${PYTHON}" phase0/p0a/66_seal_diamond_bc3_confirm.py \
         --confirmation-json phase0/reports/phase2_coverage_annotator_confirmation.json \
         --decision-json phase0/reports/phase2_coverage_decision.json \
         "${PROV_ARGS[@]}" \
+        "${STACK_ARGS[@]}" \
         --output phase0/reports/phase2_diamond_bc3_confirm.md \
         --team-reviews-copy team_reviews/artifacts/phase2_diamond_bc3_confirm.md
 fi

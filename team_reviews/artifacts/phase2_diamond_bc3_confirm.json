@@ -43,10 +43,18 @@
       "precision": null
     }
   },
+  "bc3_fill_stratum": {
+    "n_correct": 9622,
+    "n_fill": 19023,
+    "note": "BC3-on-gaps fill precision. Overall DIAMOND_BC3 precision is DIAMOND-carried; do not read pooled stack prec as gap-fill quality.",
+    "precision": 0.5058087578194816,
+    "source": "derived_from_n_called_delta",
+    "status": "ok"
+  },
   "calibration_sha256": "365aa510fbbc58a7e7edc9ed2ad52d597eee37ee16a445a6debbfae6d402fbf0",
   "claim": "phase2_diamond_bc3_confirm",
-  "claim_boundary": "Workstream B seals literal DIAMOND selective + BC3 on formal gaps. Does not reopen MoE-on-gaps. Does not authorize MoE product Pass. Family labels remain supporting / parallel hygiene.",
-  "code_commit": "bda473edc19c0ff38fc71168375a0090cb67516a",
+  "claim_boundary": "Workstream B seals literal DIAMOND selective + BC3 on formal gaps. MoE is not authorized as the default gap filler (product). Complementary MoE niche characterization remains an open non-product research question \u2014 this seal does not mean MoE research is finished. Family labels remain supporting / parallel.",
+  "code_commit": "3e782be48aadcb1e85602bdc53fd04408dc3a013",
   "confirmation_eval_sha256": "c112a902a206feb69816c0c5721980c4c26557f157bb000a35ab55bcc2aa4b3d",
   "decision": {
     "moe_arm_authorized": false,
@@ -61,9 +69,10 @@
     "length_D1",
     "panel_expansion",
     "moe_pass_from_A",
-    "all_def_fail_strengthened_until_family_complete"
+    "all_def_fail_strengthened_until_family_complete",
+    "moe_as_default_gap_filler"
   ],
-  "generated_utc": "2026-07-22T00:56:22Z",
+  "generated_utc": "2026-07-22T04:02:54Z",
   "locked_threshold": 0.333333,
   "methods_present": [
     "DIAMOND",
@@ -86,28 +95,17 @@
       "n_eligible": 0,
       "precision": null
     },
-    "note": "Supporting only. Empty/null when max_atlas_identity absent on DIAMOND rows (not a Fail)."
+    "note": "Supporting only. Empty/null when max_atlas_identity absent on DIAMOND rows (OK for broad-gate Pass; not sufficient for external_packaging_complete)."
   },
   "role": "confirmation",
-  "stitch_provenance": {
-    "bc3_gap_predictions_sha256": "dfc3f505d051c1579020f9e186c8af69c35e6ee1467c88e1d6e7c98424e378cf",
-    "bc3_method": "BC3_aa",
-    "claim_boundary": "Workstream B packaging only. Does not reopen MoE-on-gaps. Family supporting metrics remain optional.",
-    "code_commit": "bda473edc19c0ff38fc71168375a0090cb67516a",
-    "diamond_predictions_sha256": "ce18d573f85d3f1778defeca6fcf74e336171c3a055538320fbaad2816301b5e",
-    "generated_utc": "2026-07-22T00:56:18Z",
-    "output_sha256": "f91c881c9ed5e777396714ac7a28f4f2ad559c1de7225135990f868258b1c26e",
-    "policy": "DIAMOND selective call when abstain=0; else BC3_aa on gap; else abstain",
-    "stats": {
-      "n_bc3_rows": 21420,
-      "n_diamond_queries": 126688,
-      "n_gap_missing_bc3": 4,
-      "n_output_rows": 253376,
-      "n_stack_abstain": 4,
-      "n_stack_bc3_fill": 19023,
-      "n_stack_diamond_call": 107661
-    }
+  "seal_completeness": {
+    "bc3_fill_stratum_reported": true,
+    "broad_gate_pass": true,
+    "external_packaging_complete": false,
+    "note": "external_packaging_complete stays false until remote-identity join (and family supporting when required for E) exist.",
+    "remote_identity_populated": false
   },
+  "stitch_provenance": null,
   "target_broad_coverage": 0.2,
   "target_broad_precision": 0.85,
   "vs_DIAMOND_only": {

@@ -39,11 +39,93 @@ def _method_block(methods: dict, *names: str) -> dict | None:
     return None
 
 
+def bc3_fill_stratum(
+    diamond_broad: dict,
+    stack_broad: dict,
+    stitch_prov: dict | None,
+    *,
+    stack_rows: list[dict] | None = None,
+) -> dict:
+    """Precision among BC3 gap fills (reviewer C4 honesty).
+
+    Prefer row-level ``stack_source=bc3_gap`` when provided; else derive from
+    ``(stack_n_correct - diamond_n_correct) / n_stack_bc3_fill``.
+    """
+    n_fill = None
+    n_correct = None
+    source = "derived_from_eval_counts"
+
+    if stack_rows is not None:
+        fills = [
+            r for r in stack_rows
+            if r.get("method") == "DIAMOND_BC3"
+            and str(r.get("stack_source", "")).strip() == "bc3_gap"
+            and str(r.get("abstain", "")).lower() not in {"1", "true", "yes"}
+            and (r.get("predicted_broad_label") or "").strip()
+            and (r.get("true_broad_label") or "").strip()
+        ]
+        n_fill = len(fills)
+        n_correct = sum(
+            1 for r in fills
+            if r.get("predicted_broad_label") == r.get("true_broad_label")
+        )
+        source = "stack_source_bc3_gap_rows"
+
+    if n_fill is None:
+        stats = (stitch_prov or {}).get("stats") or {}
+        n_fill = stats.get("n_stack_bc3_fill")
+        d_ok = diamond_broad.get("n_correct")
+        s_ok = stack_broad.get("n_correct")
+        if n_fill is None:
+            # Fallback: coverage lift ≈ BC3 fills among called rows
+            d_called = diamond_broad.get("n_called")
+            s_called = stack_broad.get("n_called")
+            if isinstance(d_called, (int, float)) and isinstance(s_called, (int, float)):
+                n_fill = int(s_called) - int(d_called)
+                source = "derived_from_n_called_delta"
+        if (
+            isinstance(n_fill, (int, float))
+            and n_fill > 0
+            and isinstance(d_ok, (int, float))
+            and isinstance(s_ok, (int, float))
+        ):
+            n_correct = int(s_ok) - int(d_ok)
+            n_fill = int(n_fill)
+        else:
+            return {
+                "status": "incomplete",
+                "n_fill": n_fill,
+                "n_correct": None,
+                "precision": None,
+                "source": source,
+                "note": "Missing stitch fill count or method n_correct.",
+            }
+
+    prec = (n_correct / n_fill) if n_fill else None
+    return {
+        "status": "ok" if n_fill and n_correct is not None else "incomplete",
+        "n_fill": n_fill,
+        "n_correct": n_correct,
+        "precision": prec,
+        "source": source,
+        "note": (
+            "BC3-on-gaps fill precision. Overall DIAMOND_BC3 precision is "
+            "DIAMOND-carried; do not read pooled stack prec as gap-fill quality."
+        ),
+    }
+
+
+def _remote_empty(block: dict | None) -> bool:
+    b = (block or {}).get("remote_le_35_broad") or {}
+    return not b.get("n_eligible")
+
+
 def build_package(
     *,
     confirm: dict,
     decision: dict,
     stitch_prov: dict | None,
+    stack_rows: list[dict] | None = None,
 ) -> dict:
     methods = confirm.get("methods") or {}
     diamond = _method_block(methods, "DIAMOND", "DIAMOND_only", "DIAMOND_blastp")
@@ -76,6 +158,11 @@ def build_package(
             float(stack_broad["precision"]) - float(diamond_broad["precision"])
         )
 
+    fill = bc3_fill_stratum(
+        diamond_broad, stack_broad, stitch_prov, stack_rows=stack_rows,
+    )
+    remote_empty = _remote_empty(diamond) and _remote_empty(stack)
+
     return {
         "claim": "phase2_diamond_bc3_confirm",
         "workstream": "B",
@@ -95,12 +182,25 @@ def build_package(
         "DIAMOND_only": diamond,
         "DIAMOND_BC3": stack,
         "vs_DIAMOND_only": vs,
+        "bc3_fill_stratum": fill,
         "remote_identity_supporting": {
             "DIAMOND_only_remote_le_35_broad": diamond_remote,
             "DIAMOND_BC3_remote_le_35_broad": stack_remote,
             "note": (
                 "Supporting only. Empty/null when max_atlas_identity absent on "
-                "DIAMOND rows (not a Fail)."
+                "DIAMOND rows (OK for broad-gate Pass; not sufficient for "
+                "external_packaging_complete)."
+            ),
+        },
+        "seal_completeness": {
+            "broad_gate_pass": decision.get("status") == "pass"
+            and decision.get("product_recommendation") == "DIAMOND_BC3",
+            "bc3_fill_stratum_reported": fill.get("status") == "ok",
+            "remote_identity_populated": not remote_empty,
+            "external_packaging_complete": False,
+            "note": (
+                "external_packaging_complete stays false until remote-identity "
+                "join (and family supporting when required for E) exist."
             ),
         },
         "family_is_supporting_only": confirm.get("family_is_supporting_only", True),
@@ -112,8 +212,10 @@ def build_package(
         },
         "claim_boundary": (
             "Workstream B seals literal DIAMOND selective + BC3 on formal gaps. "
-            "Does not reopen MoE-on-gaps. Does not authorize MoE product Pass. "
-            "Family labels remain supporting / parallel hygiene."
+            "MoE is not authorized as the default gap filler (product). "
+            "Complementary MoE niche characterization remains an open "
+            "non-product research question — this seal does not mean MoE "
+            "research is finished. Family labels remain supporting / parallel."
         ),
         "forbidden": [
             "entropy_gpu",
@@ -121,6 +223,7 @@ def build_package(
             "panel_expansion",
             "moe_pass_from_A",
             "all_def_fail_strengthened_until_family_complete",
+            "moe_as_default_gap_filler",
         ],
     }
 
@@ -128,6 +231,8 @@ def build_package(
 def render_md(pkg: dict) -> str:
     vs = pkg.get("vs_DIAMOND_only") or {}
     dec = pkg.get("decision") or {}
+    fill = pkg.get("bc3_fill_stratum") or {}
+    comp = pkg.get("seal_completeness") or {}
     lines = [
         "# Phase 2 DIAMOND_BC3 confirmation seal (Workstream B)",
         "",
@@ -156,6 +261,22 @@ def render_md(pkg: dict) -> str:
         "",
         f"Targets: prec ≥ `{pkg.get('target_broad_precision')}` at "
         f"cov ≥ `{pkg.get('target_broad_coverage')}`",
+        "",
+        "## BC3-fill stratum (honesty)",
+        "",
+        f"- n_fill: `{fill.get('n_fill')}`  ",
+        f"- n_correct: `{fill.get('n_correct')}`  ",
+        f"- precision: `{_fmt(fill.get('precision'))}`  ",
+        f"- source: `{fill.get('source')}`  ",
+        "",
+        fill.get("note") or "",
+        "",
+        "## Seal completeness",
+        "",
+        f"- broad_gate_pass: `{comp.get('broad_gate_pass')}`  ",
+        f"- bc3_fill_stratum_reported: `{comp.get('bc3_fill_stratum_reported')}`  ",
+        f"- remote_identity_populated: `{comp.get('remote_identity_populated')}`  ",
+        f"- external_packaging_complete: `{comp.get('external_packaging_complete')}`  ",
         "",
         "## Decision rationale",
         "",
@@ -206,6 +327,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional 65 stitch .provenance.json",
     )
     p.add_argument(
+        "--stack-predictions",
+        type=Path,
+        default=None,
+        help="Optional stitched TSV for row-level bc3_fill precision",
+    )
+    p.add_argument(
         "--output",
         type=Path,
         default=Path("phase0/reports/phase2_diamond_bc3_confirm.md"),
@@ -230,6 +357,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.stitch_provenance and args.stitch_provenance.is_file():
         stitch_prov = json.loads(args.stitch_provenance.read_text())
 
+    stack_rows = None
+    if args.stack_predictions and args.stack_predictions.is_file():
+        import csv
+        with open(args.stack_predictions) as f:
+            stack_rows = list(csv.DictReader(f, delimiter="\t"))
+
     methods = confirm.get("methods") or {}
     if "DIAMOND_BC3" not in methods:
         LOG.error("confirmation JSON missing method DIAMOND_BC3 — run stitch+evaluate first")
@@ -238,15 +371,25 @@ def main(argv: list[str] | None = None) -> int:
         LOG.error("confirmation JSON missing DIAMOND_only baseline method")
         return 1
 
-    pkg = build_package(confirm=confirm, decision=decision, stitch_prov=stitch_prov)
+    pkg = build_package(
+        confirm=confirm,
+        decision=decision,
+        stitch_prov=stitch_prov,
+        stack_rows=stack_rows,
+    )
     pkg["confirmation_eval_sha256"] = file_sha256(args.confirmation_json)
     pkg["decision_sha256"] = file_sha256(args.decision_json)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(render_md(pkg))
     args.output.with_suffix(".json").write_text(json.dumps(pkg, indent=2, sort_keys=True) + "\n")
-    LOG.info("wrote %s status=%s rec=%s", args.output, pkg["decision"]["status"],
-             pkg["decision"]["product_recommendation"])
+    LOG.info(
+        "wrote %s status=%s rec=%s bc3_fill_prec=%s",
+        args.output,
+        pkg["decision"]["status"],
+        pkg["decision"]["product_recommendation"],
+        (pkg.get("bc3_fill_stratum") or {}).get("precision"),
+    )
 
     copy_raw = (args.team_reviews_copy or "").strip()
     if copy_raw and copy_raw.lower() not in {"none", "-", "skip"}:
