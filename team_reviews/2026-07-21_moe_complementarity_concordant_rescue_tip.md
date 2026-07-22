@@ -110,19 +110,23 @@ Statistics: genome-mean deltas + CI when ≥3 genomes; else same-sign ≥2 genom
 
 | Check | Floor | If unmet |
 |-------|------:|----------|
-| `n(R_concordant)` | ≥ 50 | `underpowered_concordant` — niches descriptive only |
+| `n(R_concordant)` | ≥ 50 | `underpowered_concordant`; descriptive only; **`hypotheses=[]` / `underpowered_stop`** |
 | Categorical level n | ≥ 20 | no interpretive wording |
 | Genomes with concordant + Neither | ≥ 2 (≥3 for t-CI) | no multi-genome niche claim |
+
+Expected `|R_concordant| ≈ J(|A|+|B|)/(1+J) ≈ **~208**` from sealed counts (not Jaccard×1545).
 
 ---
 
 ## 5. Controls
 
-1. Neither (primary)  
-2. Absolute help/harm (MoE-only vs Comp-only counts under each def)  
-3. `R_broad_only` must not be sold as concordant niches  
-4. D2 oracle ceiling (reuse)  
-5. `product_pass_authorized=false` always; `pursue_entropy_weighted_arm=false` always
+1. Neither(broad) — primary  
+2. **Neither_concordant** = Neither(broad) ∩ Neither(hit) — secondary; control-fragile if primary signals vanish  
+3. Absolute help/harm + **concordant help vs Comp-only harm**  
+4. `R_broad_only` must not be sold as concordant niches  
+5. D2 oracle ceiling (reuse)  
+6. `product_pass_authorized=false`; `pursue_entropy_weighted_arm=false` always  
+7. Q2 multidomain **incomplete** until Phase2 Pfam/domain flags (no silent Δ=0)
 
 ---
 
