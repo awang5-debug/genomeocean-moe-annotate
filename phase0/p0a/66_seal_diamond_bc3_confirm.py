@@ -162,6 +162,17 @@ def build_package(
         diamond_broad, stack_broad, stitch_prov, stack_rows=stack_rows,
     )
     remote_empty = _remote_empty(diamond) and _remote_empty(stack)
+    broad_gate_pass = (
+        decision.get("status") == "pass"
+        and decision.get("product_recommendation") == "DIAMOND_BC3"
+    )
+    remote_populated = not remote_empty
+    fill_ok = fill.get("status") == "ok"
+    # External packaging complete once Pass + BC3-fill honesty + remote stratum
+    # are populated. Family supporting remains optional for E (parallel).
+    external_packaging_complete = bool(
+        broad_gate_pass and fill_ok and remote_populated
+    )
 
     return {
         "claim": "phase2_diamond_bc3_confirm",
@@ -193,14 +204,15 @@ def build_package(
             ),
         },
         "seal_completeness": {
-            "broad_gate_pass": decision.get("status") == "pass"
-            and decision.get("product_recommendation") == "DIAMOND_BC3",
-            "bc3_fill_stratum_reported": fill.get("status") == "ok",
-            "remote_identity_populated": not remote_empty,
-            "external_packaging_complete": False,
+            "broad_gate_pass": broad_gate_pass,
+            "bc3_fill_stratum_reported": fill_ok,
+            "remote_identity_populated": remote_populated,
+            "external_packaging_complete": external_packaging_complete,
             "note": (
-                "external_packaging_complete stays false until remote-identity "
-                "join (and family supporting when required for E) exist."
+                "external_packaging_complete requires broad_gate_pass, "
+                "bc3_fill_stratum_reported, and remote_identity_populated "
+                "(via 68_join_remote_identity + reseal). Family supporting "
+                "is optional / parallel for Workstream E."
             ),
         },
         "family_is_supporting_only": confirm.get("family_is_supporting_only", True),

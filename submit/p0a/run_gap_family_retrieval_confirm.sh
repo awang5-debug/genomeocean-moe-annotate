@@ -38,13 +38,21 @@ GAP_IDS="${REPO_DIR}/phase0/diamond_phase2/confirm/gap_query_ids.tsv"
 OUT_DIR="${REPO_DIR}/phase0/retrieval_phase2/gap_confirm/family"
 mkdir -p phase0/logs "${OUT_DIR}"
 
-HMMER="${REPO_DIR}/phase0/labels/family_labels_hmmer.tsv"
+HMMER_PHASE2="${REPO_DIR}/phase0/labels_phase2/family_labels_hmmer.tsv"
+HMMER_PHASE1="${REPO_DIR}/phase0/labels/family_labels_hmmer.tsv"
+HMMER=""
+if [[ -f "${HMMER_PHASE2}" ]]; then
+  HMMER="${HMMER_PHASE2}"
+elif [[ -f "${HMMER_PHASE1}" ]]; then
+  HMMER="${HMMER_PHASE1}"
+  echo "WARN: using Phase1 HMMER labels — prefer labels_phase2 after run_phase2_traditional_labels.sh"
+fi
 FAM_ARGS=()
-if [[ -f "${HMMER}" ]]; then
+if [[ -n "${HMMER}" ]]; then
   FAM_ARGS=(--family-labels "${HMMER}")
   echo "family_labels=${HMMER}"
 else
-  echo "WARN: ${HMMER} missing — using primary_family_label from metadata if present"
+  echo "WARN: no HMMER family labels — using primary_family_label from metadata if present"
 fi
 
 for f in "${META}" "${VEC}" "${PANEL}" "${FEATURES}/F2.npy" "${FEATURES}/F7_pca20.npy" \
