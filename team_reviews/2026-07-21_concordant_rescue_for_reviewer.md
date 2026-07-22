@@ -55,10 +55,15 @@ Claim boundary now states complementarity remains an open non-product question.
 **Goal:** Where does MoE help when **DIAMOND and composition both fail**, under definitions that **agree**?
 
 ```text
-Universe: confirmation DIAMOND gaps
 R_concordant = MoE-only(broad_mv_k10) ∩ MoE-only(hit_at_10)
 Primary contrast: R_concordant vs Neither(broad_mv_k10)
+Secondary (always report): Neither_concordant = Neither(broad) ∩ Neither(hit);
+  R_concordant vs Neither_concordant — if primary signals vanish, label control-fragile
 Also report: R_triple (+ precision@10), R_broad_only (metric-fragile), help/harm, D2
+Concordant help vs Comp-only harm: n(R_concordant) vs n(Comp-only broad)
+Expected |R_concordant| ≈ J(|A|+|B|)/(1+J) ≈ 208 (not Jaccard×1545)
+Underpowered => decision=underpowered_stop and hypotheses=[]
+Q2 multidomain = incomplete until Phase2 Pfam/domain flags exist
 ```
 
 **Multi-metric (no cherry-pick):** broad MV, hit@10, precision@10≥0.5; family incomplete until Phase2 labels.
@@ -92,7 +97,9 @@ Also report: R_triple (+ precision@10), R_broad_only (metric-fragile), help/harm
 
 **LRC outputs (after run):** `team_reviews/artifacts/moe_concordant_rescue_dossier.{json,md}`
 
-Expected order-of-magnitude: Jaccard ≈ 0.075 × 1545 MoE-only ⇒ concordant n may be ~100 — floors may bind; underpowered is an allowed honest outcome.
+Expected order-of-magnitude: from sealed counts (1545 broad MoE-only, 1422 hit MoE-only, J≈0.075),
+`|A∩B| ≈ J(|A|+|B|)/(1+J) ≈ **~208**` — floors (`≥50`) likely **powered**, not underpowered.
+(Do **not** use Jaccard×1545 ≈100.)
 
 ---
 

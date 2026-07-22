@@ -16,10 +16,14 @@ Authorize: concordant MoE-rescue complementarity dossier (non-product)
 Universe: sealed confirmation DIAMOND gaps
 Primary value set: R_concordant = MoE-only(broad_mv_k10) ∩ MoE-only(hit_at_10)
 Primary contrast: R_concordant vs Neither(broad_mv_k10)
+Amend: also report R_concordant vs Neither(broad)∩Neither(hit);
+concordant help/harm vs Comp-only; underpowered => no niche hyp IDs;
+expected |R_concordant| ~200 (not Jaccard×1545).
 Report also: precision@10∩, help/harm, Q1–Q5 niches, power floors
 FORBID: MoE product Pass, DIAMOND_MoE_BC3, D1, entropy GPU, panel expansion
 Entropy: descriptive tertiles on ALL levels; do NOT reopen entropy-weighted arm
 Primary metrics: unweighted locked defs; purity/confidence = supporting only
+LRC authorized after 67 A1–A3 patch
 ```
 
 ---
@@ -76,6 +80,10 @@ R_broad_only = MoE-only(broad) \ MoE-only(hit)                 # metric-fragile 
 ```
 
 **Primary niche contrast:** `R_concordant` vs **Neither under `broad_mv_k10`**.
+
+**Secondary control (always report):**  
+`Neither_concordant = Neither(broad) ∩ Neither(hit)`; contrast `R_concordant` vs `Neither_concordant`.  
+If primary Q1–Q5 signals are not replicated, label niches **control-fragile**.
 
 **Primary retrieval / vote path:** **unweighted** locked defs (same as Workstream A).  
 Confidence / `topk_broad_purity` = supporting stratum only.

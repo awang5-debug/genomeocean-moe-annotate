@@ -218,6 +218,12 @@ def test_concordant_sets_power_and_non_pass(tmp_path: Path):
     assert pkg["sets"]["n_concordant"] == 59
     assert pkg["sets"]["n_broad_only_fragile"] == 1
     assert pkg["sets"]["n_neither_broad"] == 60
+    # Neither on hit matches Neither on broad in this fixture (except fragile edge)
+    assert pkg["sets"]["n_neither_concordant"] >= 1
+    assert "niches_secondary_neither_concordant" in pkg
+    assert pkg["niches_secondary_neither_concordant"]["contrast"].startswith(
+        "R_concordant vs Neither_concordant"
+    )
     assert pkg["status"] == "powered"
     assert pkg["product_pass_authorized"] is False
     assert pkg["pursue_entropy_weighted_arm"] is False
@@ -229,10 +235,20 @@ def test_concordant_sets_power_and_non_pass(tmp_path: Path):
     }
     assert pkg["niches"]["q3_aa_length"]["status"] in {"ok", "incomplete"}
     assert pkg["niches"]["q3_gc_content"]["status"] in {"ok", "incomplete"}
+    assert pkg["niches"]["q2_multidomain"]["status"] == "incomplete"
+    assert "phase2_multidomain" in (pkg["niches"]["q2_multidomain"].get("reason") or "")
     assert pkg["niches"]["q5_n_genomes_with_both"] >= 2
     assert pkg["purity_supporting"]["role"] == "supporting_only_unweighted_primary"
     assert pkg["family_mv_k10"]["status"] == "incomplete"
     assert pkg["metric_path"] == "unweighted_locked_defs"
+    hhc = pkg["help_harm_concordant_vs_comp_only"]
+    assert hhc["n_concordant_help"] == 59
+    assert hhc["n_comp_only_broad_harm"] == 60
+    assert hhc["harm_to_help_ratio"] == 60 / 59
+    # No multidomain hyp when Q2 incomplete
+    hyp_ids = [h.get("id") for h in (pkg["decision"].get("hypotheses") or [])]
+    assert "H_multidomain_rescue" not in hyp_ids
+    assert "q4_gap_phenotype" in pkg["niches"]
 
 
 def test_underpowered_concordant(tmp_path: Path):
@@ -259,6 +275,9 @@ def test_underpowered_concordant(tmp_path: Path):
     assert pkg["status"] == "underpowered_concordant"
     assert pkg["niches_claimable"] is False
     assert pkg["product_pass_authorized"] is False
+    assert pkg["decision"]["decision"] == "underpowered_stop"
+    assert pkg["decision"]["hypotheses"] == []
+    assert pkg["niches"]["q2_multidomain"]["status"] == "incomplete"
 
 
 def test_dossier_cli_writes(tmp_path: Path):

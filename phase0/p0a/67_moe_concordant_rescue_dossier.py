@@ -281,6 +281,10 @@ def build_dossier(
     neither_broad = _neither_set(
         maps["broad_mv_k10"]["moe"], maps["broad_mv_k10"]["bc3"],
     ) if maps["broad_mv_k10"]["moe"] else set()
+    neither_hit = _neither_set(
+        maps["hit_at_10"]["moe"], maps["hit_at_10"]["bc3"],
+    ) if maps["hit_at_10"]["moe"] else set()
+    neither_concordant = neither_broad & neither_hit
     comp_broad = _comp_only_set(
         maps["broad_mv_k10"]["moe"], maps["broad_mv_k10"]["bc3"],
     ) if maps["broad_mv_k10"]["moe"] else set()
@@ -292,51 +296,94 @@ def build_dossier(
     j_broad_hit = gap_sens.jaccard(broad_moe, hit_moe)
     j_broad_prec = gap_sens.jaccard(broad_moe, prec_moe)
 
-    strata = {}
-    for qid in r_concordant:
-        strata[qid] = POS
-    for qid in neither_broad:
-        strata[qid] = NEG
-    rows = gap_niche.build_gene_table(strata, pred_meta, cds_meta, entropy_map)
-    for r in rows:
-        cm = cds_meta.get(r["query_cds_id"], {})
-        r["genus"] = cm.get("genus") or ""
-
-    q1 = gap_niche.enrich_continuous(rows, "routing_entropy", pos=POS, neg=NEG)
-    q2 = gap_niche.enrich_binary(
-        rows, "multidomain", lambda r: bool(r.get("multidomain")), pos=POS, neg=NEG,
-    )
-    q3_len = gap_niche.enrich_continuous(rows, "aa_length", pos=POS, neg=NEG)
-    q3_gc = gap_niche.enrich_continuous(rows, "gc_content", pos=POS, neg=NEG)
-    q4 = gap_niche.enrich_categorical(
-        rows, "gap_phenotype", pos=POS, neg=NEG, min_level_n=MIN_LEVEL_N,
-    )
-    q2_broad = gap_niche.enrich_categorical(
-        rows, "broad_label", pos=POS, neg=NEG, min_level_n=MIN_LEVEL_N,
-    )
-
-    q5_counts = defaultdict(lambda: {POS: 0, NEG: 0})
-    for r in rows:
-        q5_counts[r["genome_id"]][r["stratum"]] += 1
-    q5 = {
-        g: {
-            "moe_only": d[POS],
-            "neither": d[NEG],
-            "composition_fail": d[POS] + d[NEG],
-            "rescue_rate": (
-                d[POS] / (d[POS] + d[NEG]) if (d[POS] + d[NEG]) else None
-            ),
+    def _run_contrast(pos_ids, neg_ids):
+        strata = {}
+        for qid in pos_ids:
+            strata[qid] = POS
+        for qid in neg_ids:
+            strata[qid] = NEG
+        rows = gap_niche.build_gene_table(strata, pred_meta, cds_meta, entropy_map)
+        for r in rows:
+            cm = cds_meta.get(r["query_cds_id"], {})
+            r["genus"] = cm.get("genus") or ""
+        q1 = gap_niche.enrich_continuous(rows, "routing_entropy", pos=POS, neg=NEG)
+        q2 = gap_niche.enrich_binary(
+            rows, "multidomain", lambda r: bool(r.get("multidomain")),
+            pos=POS, neg=NEG,
+        )
+        n_md = sum(1 for r in rows if r.get("multidomain"))
+        if n_md == 0:
+            q2 = dict(q2)
+            q2["status"] = "incomplete"
+            q2["reason"] = "phase2_multidomain_labels_missing_or_empty"
+            q2["note"] = (
+                "Do not interpret delta≈0 as a null enrichment — multidomain "
+                "flags are unavailable on Phase2 metadata."
+            )
+        q3_len = gap_niche.enrich_continuous(rows, "aa_length", pos=POS, neg=NEG)
+        q3_gc = gap_niche.enrich_continuous(rows, "gc_content", pos=POS, neg=NEG)
+        q4 = gap_niche.enrich_categorical(
+            rows, "gap_phenotype", pos=POS, neg=NEG, min_level_n=MIN_LEVEL_N,
+        )
+        q2_broad = gap_niche.enrich_categorical(
+            rows, "broad_label", pos=POS, neg=NEG, min_level_n=MIN_LEVEL_N,
+        )
+        q5_counts = defaultdict(lambda: {POS: 0, NEG: 0})
+        for r in rows:
+            q5_counts[r["genome_id"]][r["stratum"]] += 1
+        q5 = {
+            g: {
+                "moe_only": d[POS],
+                "neither": d[NEG],
+                "composition_fail": d[POS] + d[NEG],
+                "rescue_rate": (
+                    d[POS] / (d[POS] + d[NEG]) if (d[POS] + d[NEG]) else None
+                ),
+            }
+            for g, d in sorted(q5_counts.items())
         }
-        for g, d in sorted(q5_counts.items())
-    }
-    n_genomes_both = sum(
-        1 for d in q5.values() if d["moe_only"] > 0 and d["neither"] > 0
-    )
+        n_genomes_both = sum(
+            1 for d in q5.values() if d["moe_only"] > 0 and d["neither"] > 0
+        )
+        return {
+            "rows": rows,
+            "q1_routing_entropy": q1,
+            "q2_multidomain": q2,
+            "q2_broad_label": q2_broad,
+            "q3_aa_length": q3_len,
+            "q3_gc_content": q3_gc,
+            "q4_gap_phenotype": q4,
+            "q5_per_genome": q5,
+            "q5_n_genomes_with_both": n_genomes_both,
+            "q5_genus_supporting": genus_map(rows, cds_meta),
+            "entropy_tertiles_all_levels": tertile_rescue_table(rows, "routing_entropy"),
+            "length_tertiles": tertile_rescue_table(rows, "aa_length"),
+            "gc_tertiles": tertile_rescue_table(rows, "gc_content"),
+        }
 
-    entropy_tertiles = tertile_rescue_table(rows, "routing_entropy")
-    length_tertiles = tertile_rescue_table(rows, "aa_length")
-    gc_tertiles = tertile_rescue_table(rows, "gc_content")
-    genus = genus_map(rows, cds_meta)
+    primary = _run_contrast(r_concordant, neither_broad)
+    secondary = _run_contrast(r_concordant, neither_concordant)
+
+    def _fragile_fields(pri: dict, sec: dict) -> list:
+        fragile = []
+        for key in ("q1_routing_entropy", "q3_aa_length", "q3_gc_content", "q2_multidomain"):
+            p, s = pri.get(key) or {}, sec.get(key) or {}
+            if p.get("status") != "ok" or p.get("genome_mean_delta") is None:
+                continue
+            if not p.get("ci_excludes_0"):
+                continue
+            # Primary shows CI signal; secondary missing/opposite → control-fragile
+            sd = s.get("genome_mean_delta")
+            if s.get("status") != "ok" or sd is None:
+                fragile.append(key)
+                continue
+            if (p["genome_mean_delta"] > 0) != (sd > 0):
+                fragile.append(key)
+            elif not s.get("ci_excludes_0"):
+                fragile.append(key)
+        return fragile
+
+    control_fragile_fields = _fragile_fields(primary, secondary)
 
     help_harm = {
         "definition": "broad_mv_k10",
@@ -347,6 +394,21 @@ def build_dossier(
             len(broad_moe) / len(comp_broad) if comp_broad else None
         ),
         "note": "Absolute Comp-only harm typically exceeds MoE-only help.",
+    }
+    help_harm_concordant = {
+        "n_concordant_help": len(r_concordant),
+        "n_comp_only_broad_harm": len(comp_broad),
+        "harm_to_help_ratio": (
+            len(comp_broad) / len(r_concordant) if r_concordant else None
+        ),
+        "note": (
+            "Concordant-scale help vs absolute Comp-only harm; blocks soft "
+            "product/D1 temptation from niche plots (~20:1 if n≈208 vs 4081)."
+        ),
+        "expected_n_concordant_approx": (
+            "Jaccard is |A∩B|/|A∪B|; |A∩B|≈J(|A|+|B|)/(1+J) ≈208 from "
+            "sealed 1545∩1422 at J≈0.075 — not Jaccard×1545."
+        ),
     }
 
     oracle_rows = []
@@ -370,22 +432,63 @@ def build_dossier(
         "comp_only": len(comp_broad),
         "both": 0,
     }
-    rescue = gap_niche.composition_fail_rescue_summary(counts, q5)
-    q5_for_decide = {
-        g: {"moe_only": d["moe_only"], "neither": d["neither"], "comp_only": 0, "both": 0}
-        for g, d in q5.items()
-    }
-    decision = gap_niche.decide_hypotheses(
-        q1, q2, q3_len, {"status": "incomplete"}, q5_for_decide, rescue,
+    rescue = gap_niche.composition_fail_rescue_summary(
+        counts, primary["q5_per_genome"],
     )
+    n_genomes_both = primary["q5_n_genomes_with_both"]
+    status = power_status(len(r_concordant), n_genomes_both)
+
+    if status != "powered":
+        decision = {
+            "decision": "underpowered_stop",
+            "hypotheses": [],
+            "secondary_notes": [],
+            "pursue_entropy_weighted_arm": False,
+            "product_pass_authorized": False,
+            "claim_scope": "non_product_complementarity",
+            "rationale": (
+                f"status={status}; niche hypothesis IDs suppressed. "
+                "Descriptive tables may still be reported."
+            ),
+        }
+    else:
+        q5_for_decide = {
+            g: {
+                "moe_only": d["moe_only"], "neither": d["neither"],
+                "comp_only": 0, "both": 0,
+            }
+            for g, d in primary["q5_per_genome"].items()
+        }
+        decision = gap_niche.decide_hypotheses(
+            primary["q1_routing_entropy"],
+            primary["q2_multidomain"],
+            primary["q3_aa_length"],
+            {"status": "incomplete"},
+            q5_for_decide,
+            rescue,
+        )
+        # Never promote multidomain hyp when Q2 incomplete
+        if (primary["q2_multidomain"] or {}).get("status") == "incomplete":
+            decision["hypotheses"] = [
+                h for h in (decision.get("hypotheses") or [])
+                if h.get("id") != "H_multidomain_rescue"
+            ]
+        decision["pursue_entropy_weighted_arm"] = False
+        decision["product_pass_authorized"] = False
+        decision["claim_scope"] = "non_product_complementarity"
+
     decision["pursue_entropy_weighted_arm"] = False
     decision["product_pass_authorized"] = False
-    decision["claim_scope"] = "non_product_complementarity"
     if j_broad_hit is not None and j_broad_hit < 0.5:
         decision["broad_definition_conditional"] = True
         decision["jaccard_broad_vs_hit"] = j_broad_hit
-
-    status = power_status(len(r_concordant), n_genomes_both)
+    if control_fragile_fields:
+        decision["control_fragile"] = True
+        decision["control_fragile_fields"] = control_fragile_fields
+        decision["control_fragile_note"] = (
+            "Primary (vs Neither broad) signals not replicated on "
+            "Neither_concordant secondary control."
+        )
 
     return {
         "claim": "moe_concordant_rescue_dossier",
@@ -406,9 +509,16 @@ def build_dossier(
             "n_triple": len(r_triple),
             "n_broad_only_fragile": len(r_broad_only),
             "n_neither_broad": len(neither_broad),
+            "n_neither_hit": len(neither_hit),
+            "n_neither_concordant": len(neither_concordant),
             "concordant_sha256": _sha_ids(r_concordant),
             "triple_sha256": _sha_ids(r_triple),
             "broad_only_sha256": _sha_ids(r_broad_only),
+            "neither_concordant_sha256": _sha_ids(neither_concordant),
+            "expected_n_concordant_note": (
+                "|A∩B|≈J(|A|+|B|)/(1+J)≈208 from sealed counts; "
+                "not Jaccard×|MoE-only_broad|"
+            ),
         },
         "jaccard": {
             "broad_mv_k10_vs_hit_at_10": j_broad_hit,
@@ -423,25 +533,25 @@ def build_dossier(
             "reason": "phase2_family_labels_missing",
         },
         "help_harm_absolute": help_harm,
+        "help_harm_concordant_vs_comp_only": help_harm_concordant,
         "d2_oracle": d2,
-        "purity_supporting": purity_supporting(r_concordant, neither_broad, moe_pq),
+        "purity_supporting": purity_supporting(
+            r_concordant, neither_broad, moe_pq,
+        ),
         "niches": {
-            "q1_routing_entropy": q1,
-            "q2_multidomain": q2,
-            "q2_broad_label": q2_broad,
-            "q3_aa_length": q3_len,
-            "q3_gc_content": q3_gc,
-            "q4_gap_phenotype": q4,
-            "q5_per_genome": q5,
-            "q5_n_genomes_with_both": n_genomes_both,
-            "q5_genus_supporting": genus,
-            "entropy_tertiles_all_levels": entropy_tertiles,
-            "length_tertiles": length_tertiles,
-            "gc_tertiles": gc_tertiles,
+            **{k: v for k, v in primary.items() if k != "rows"},
+            "contrast": "R_concordant vs Neither(broad_mv_k10)",
+        },
+        "niches_secondary_neither_concordant": {
+            **{k: v for k, v in secondary.items() if k != "rows"},
+            "contrast": "R_concordant vs Neither_concordant",
+            "definition": "Neither(broad) ∩ Neither(hit)",
+            "control_fragile_fields": control_fragile_fields,
         },
         "composition_fail_rescue": rescue,
         "decision": decision,
         "primary_contrast": "R_concordant vs Neither(broad_mv_k10)",
+        "secondary_contrast": "R_concordant vs Neither(broad)∩Neither(hit)",
         "metric_path": "unweighted_locked_defs",
         "forbidden": [
             "moe_product_pass",
@@ -459,8 +569,10 @@ def render_md(pkg: dict) -> str:
     s = pkg.get("sets") or {}
     j = pkg.get("jaccard") or {}
     hh = pkg.get("help_harm_absolute") or {}
+    hhc = pkg.get("help_harm_concordant_vs_comp_only") or {}
     d2 = pkg.get("d2_oracle") or {}
     niches = pkg.get("niches") or {}
+    niches2 = pkg.get("niches_secondary_neither_concordant") or {}
     dec = pkg.get("decision") or {}
     lines = [
         "# MoE concordant rescue complementarity dossier (non-product)",
@@ -482,14 +594,25 @@ def render_md(pkg: dict) -> str:
         f"- R_triple (+ precision@10): `{s.get('n_triple')}`  ",
         f"- R_broad_only (metric-fragile): `{s.get('n_broad_only_fragile')}`  ",
         f"- Neither(broad): `{s.get('n_neither_broad')}`  ",
+        f"- Neither(hit): `{s.get('n_neither_hit')}`  ",
+        f"- Neither_concordant (broad ∩ hit): `{s.get('n_neither_concordant')}`  ",
         f"- Jaccard broad vs hit: `{j.get('broad_mv_k10_vs_hit_at_10')}`  ",
-        f"- broad_conditional: `{j.get('broad_conditional_if_jaccard_lt_0.5')}`",
+        f"- broad_conditional: `{j.get('broad_conditional_if_jaccard_lt_0.5')}`  ",
+        f"- N note: `{s.get('expected_n_concordant_note')}`",
         "",
-        "## Help / harm (broad)",
+        "## Help / harm",
+        "",
+        "### Absolute (broad MoE-only vs Comp-only)",
         "",
         f"- MoE-only: `{hh.get('n_moe_only')}`  ",
         f"- Comp-only: `{hh.get('n_comp_only')}`  ",
         f"- Neither: `{hh.get('n_neither')}`",
+        "",
+        "### Concordant help vs Comp-only harm (A3)",
+        "",
+        f"- n(R_concordant): `{hhc.get('n_concordant_help')}`  ",
+        f"- n(Comp-only broad): `{hhc.get('n_comp_only_broad_harm')}`  ",
+        f"- harm:help ratio: `{hhc.get('harm_to_help_ratio')}`",
         "",
         "## D2 oracle ceiling",
         "",
@@ -497,21 +620,38 @@ def render_md(pkg: dict) -> str:
         f"- always_bc3_rate: `{d2.get('always_bc3_correct_rate')}`  ",
         f"- always_moe_rate: `{d2.get('always_moe_correct_rate')}`",
         "",
-        "## Niches (Q1–Q5 on concordant vs Neither)",
+        "## Niches — primary (R_concordant vs Neither broad)",
         "",
     ]
     for key in (
         "q1_routing_entropy", "q3_aa_length", "q3_gc_content", "q2_multidomain",
     ):
         block = niches.get(key) or {}
+        extra = ""
+        if key == "q2_multidomain" and block.get("status") == "incomplete":
+            extra = f" reason=`{block.get('reason')}`"
         lines.append(
             f"- `{key}`: delta=`{block.get('genome_mean_delta')}` "
             f"CI=[`{block.get('ci_lo')}`, `{block.get('ci_hi')}`] "
             f"status=`{block.get('status')}` genomes=`{block.get('n_genomes_with_both')}`"
+            f"{extra}"
         )
     lines.extend([
         "",
         f"- q5 genomes with both strata: `{niches.get('q5_n_genomes_with_both')}`",
+        "",
+        "### Q4 phenotype (primary)",
+        "",
+    ])
+    q4 = (niches.get("q4_gap_phenotype") or {}).get("levels") or {}
+    if not q4:
+        lines.append("- (empty)")
+    for lab, d in sorted(q4.items()):
+        lines.append(
+            f"- `{lab}`: n={d.get('n_contrast')} pos_frac={d.get('pos_fraction')} "
+            f"interpretable={d.get('interpretable')}"
+        )
+    lines.extend([
         "",
         "### Entropy tertiles (all levels; descriptive)",
         "",
@@ -524,10 +664,28 @@ def render_md(pkg: dict) -> str:
         )
     lines.extend([
         "",
+        "## Niches — secondary (R_concordant vs Neither_concordant)",
+        "",
+        f"contrast: `{niches2.get('contrast')}`  ",
+        f"control_fragile_fields: `{niches2.get('control_fragile_fields')}`",
+        "",
+    ])
+    for key in (
+        "q1_routing_entropy", "q3_aa_length", "q3_gc_content", "q2_multidomain",
+    ):
+        block = niches2.get(key) or {}
+        lines.append(
+            f"- `{key}`: delta=`{block.get('genome_mean_delta')}` "
+            f"status=`{block.get('status')}` "
+            f"ci_excludes_0=`{block.get('ci_excludes_0')}`"
+        )
+    lines.extend([
+        "",
         "## Decision",
         "",
         f"- decision: `{dec.get('decision')}`  ",
-        f"- hypotheses: `{[h.get('id') for h in (dec.get('hypotheses') or [])]}`",
+        f"- hypotheses: `{[h.get('id') for h in (dec.get('hypotheses') or [])]}`  ",
+        f"- control_fragile: `{dec.get('control_fragile')}`",
         "",
         "## Forbidden",
         "",
