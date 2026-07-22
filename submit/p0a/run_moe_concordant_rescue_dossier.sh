@@ -12,6 +12,7 @@
 #SBATCH --error=phase0/logs/p0a_concordant_rescue_%j.err
 
 # Non-product concordant MoE-rescue complementarity dossier.
+# Post-family refresh: pass identity + family per-query when present.
 # Does NOT authorize MoE Pass / DIAMOND_MoE_BC3 / entropy GPU / D1.
 #
 #   sbatch submit/p0a/run_moe_concordant_rescue_dossier.sh
@@ -36,6 +37,9 @@ META="${REPO_DIR}/phase0/cds_phase2/cds_metadata.tsv"
 DIAMOND_PQ="${REPO_DIR}/phase0/diamond_phase2/confirm/diamond_per_query.tsv"
 F5="${REPO_DIR}/phase0/features_phase2/F5.npy"
 OUT="${REPO_DIR}/phase0/reports/moe_concordant_rescue_dossier.md"
+IDENTITY="${PHASE2_CONFIRM_PREDICTIONS:-phase0/diamond_phase2/confirm/diamond_predictions.tsv}"
+MOE_FAM="${REPO_DIR}/phase0/retrieval_phase2/gap_confirm/family/MoE_gap_family_per_query.tsv"
+BC3_FAM="${REPO_DIR}/phase0/retrieval_phase2/gap_confirm/family/BC3_aa_family_per_query.tsv"
 
 require_file() { [ -f "$1" ] || { echo "ERROR: missing $1" >&2; exit 1; }; }
 
@@ -62,6 +66,25 @@ else
   echo "WARN: missing diamond per-query — Q4 unknown"
 fi
 
+ID_ARGS=()
+if [ -f "${IDENTITY}" ]; then
+  ID_ARGS=(--identity-predictions "${IDENTITY}")
+  echo "identity_predictions=${IDENTITY}"
+else
+  echo "WARN: missing identity predictions — remote slice incomplete"
+fi
+
+FAM_ARGS=()
+if [ -f "${MOE_FAM}" ] && [ -f "${BC3_FAM}" ]; then
+  FAM_ARGS=(
+    --moe-family-per-query "${MOE_FAM}"
+    --bc3-family-per-query "${BC3_FAM}"
+  )
+  echo "family_per_query present (R_family refresh)"
+else
+  echo "WARN: family per-query missing — R_family incomplete"
+fi
+
 "${PYTHON}" phase0/p0a/67_moe_concordant_rescue_dossier.py \
   --sealed-predictions "${SEALED}" \
   --moe-per-query "${MOE_PQ}" \
@@ -69,6 +92,8 @@ fi
   --metadata "${META}" \
   "${DIAMOND_ARGS[@]}" \
   "${F5_ARGS[@]}" \
+  "${ID_ARGS[@]}" \
+  "${FAM_ARGS[@]}" \
   --output "${OUT}" \
   --team-reviews-copy team_reviews/artifacts/moe_concordant_rescue_dossier.md
 
@@ -78,16 +103,14 @@ import json
 from pathlib import Path
 d = json.loads(Path("${OUT%.md}.json").read_text())
 print("status", d.get("status"))
-print("niches_claimable", d.get("niches_claimable"))
+print("n_concordant", (d.get("sets") or {}).get("n_concordant"))
+print("decision", (d.get("decision") or {}).get("decision"))
+print("q2", ((d.get("niches") or {}).get("q2_multidomain") or {}).get("status"))
+print("remote_slice", (d.get("remote_rescue_slice") or {}).get("status"))
+print("r_family", (d.get("r_family_concordant") or {}).get("n"))
 print("product_pass_authorized", d.get("product_pass_authorized"))
-print("pursue_entropy_weighted_arm", d.get("pursue_entropy_weighted_arm"))
-print("sets", d.get("sets"))
-print("jaccard", d.get("jaccard"))
-print("help_harm", d.get("help_harm_absolute"))
-print("decision", (d.get("decision") or {}).get("decision"),
-      [h.get("id") for h in ((d.get("decision") or {}).get("hypotheses") or [])])
 PY
 
-echo "BANNER: non-product complementarity dossier complete; MoE not default filler"
 ls -lh "${OUT}" "${OUT%.md}.json" \
   team_reviews/artifacts/moe_concordant_rescue_dossier.{md,json}
+echo "BANNER: concordant dossier written (non-product)"

@@ -471,6 +471,48 @@ def run(
                 ),
             },
         )
+        # Multi-metric family (mode b): hit@10 + precision@10 from family per-query
+        if family_mode == "family_retrieval" and moe_family_per_query and bc3_family_per_query:
+            mf = index_per_query(_load_tsv(moe_family_per_query), "")
+            cf = index_per_query(_load_tsv(bc3_family_per_query), "")
+            moe_fhit, bc3_fhit = {}, {}
+            moe_fprec, bc3_fprec = {}, {}
+            miss_fh = miss_fp = 0
+            for qid in gap_ids:
+                if qid not in mf or qid not in cf:
+                    continue
+                mh, _ = success_hit_prec(mf[qid], kind="hit")
+                ch, _ = success_hit_prec(cf[qid], kind="hit")
+                if mh is None or ch is None:
+                    miss_fh += 1
+                else:
+                    moe_fhit[qid] = mh
+                    bc3_fhit[qid] = ch
+                mp, _ = success_hit_prec(mf[qid], kind="prec_ge")
+                cp, _ = success_hit_prec(cf[qid], kind="prec_ge")
+                if mp is None or cp is None:
+                    miss_fp += 1
+                else:
+                    moe_fprec[qid] = mp
+                    bc3_fprec[qid] = cp
+            defs["family_hit_at_10"] = analyze_definition(
+                "family_hit_at_10", moe_fhit, bc3_fhit, genome_map,
+                extra={
+                    "label_field": "family",
+                    "family_mode": family_mode,
+                    "source": "family_per_query",
+                    "n_missing_column_pairs": miss_fh,
+                },
+            )
+            defs["family_precision_at_10_ge_0.5"] = analyze_definition(
+                "family_precision_at_10_ge_0.5", moe_fprec, bc3_fprec, genome_map,
+                extra={
+                    "label_field": "family",
+                    "family_mode": family_mode,
+                    "source": "family_per_query",
+                    "n_missing_column_pairs": miss_fp,
+                },
+            )
     elif family_def_id:
         defs[family_def_id] = {
             "definition_id": family_def_id,
@@ -481,6 +523,17 @@ def run(
             "gate": {"beats_bc3": False, "status": "incomplete"},
             "_moe_only_set": set(),
         }
+        if family_mode == "family_retrieval":
+            for fid in ("family_hit_at_10", "family_precision_at_10_ge_0.5"):
+                defs[fid] = {
+                    "definition_id": fid,
+                    "status": "incomplete",
+                    "reason": family_status,
+                    "family_mode": family_mode,
+                    "n_evaluable": 0,
+                    "gate": {"beats_bc3": False, "status": "incomplete"},
+                    "_moe_only_set": set(),
+                }
 
     # Jaccard vs broad
     broad_set = defs["broad_mv_k10"].get("_moe_only_set") or set()
@@ -500,7 +553,11 @@ def run(
     # Completeness: mandatory defs for mode (b)
     mandatory = ["broad_mv_k10", "hit_at_10", "precision_at_10_ge_0.5"]
     if family_mode == "family_retrieval":
-        mandatory.append("family_mv_k10")
+        mandatory.extend([
+            "family_mv_k10",
+            "family_hit_at_10",
+            "family_precision_at_10_ge_0.5",
+        ])
     elif family_mode == "on_broad_neighbors":
         mandatory.append("family_mv_k10_on_broad_neighbors")
 

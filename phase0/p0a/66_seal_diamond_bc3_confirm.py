@@ -126,6 +126,7 @@ def build_package(
     decision: dict,
     stitch_prov: dict | None,
     stack_rows: list[dict] | None = None,
+    remote_prov: dict | None = None,
 ) -> dict:
     methods = confirm.get("methods") or {}
     diamond = _method_block(methods, "DIAMOND", "DIAMOND_only", "DIAMOND_blastp")
@@ -168,6 +169,13 @@ def build_package(
     )
     remote_populated = not remote_empty
     fill_ok = fill.get("status") == "ok"
+    hit_rate = None
+    remote_join_status = None
+    if remote_prov:
+        hit_rate = remote_prov.get("hit_rate")
+        remote_join_status = remote_prov.get("status")
+        if remote_join_status == "incomplete_remote":
+            remote_populated = False
     # External packaging complete once Pass + BC3-fill honesty + remote stratum
     # are populated. Family supporting remains optional for E (parallel).
     external_packaging_complete = bool(
@@ -197,22 +205,26 @@ def build_package(
         "remote_identity_supporting": {
             "DIAMOND_only_remote_le_35_broad": diamond_remote,
             "DIAMOND_BC3_remote_le_35_broad": stack_remote,
+            "join_hit_rate": hit_rate,
+            "join_status": remote_join_status,
             "note": (
-                "Supporting only. Empty/null when max_atlas_identity absent on "
-                "DIAMOND rows (OK for broad-gate Pass; not sufficient for "
-                "external_packaging_complete)."
+                "Supporting only. Empty max_atlas_identity (no MMseqs hit) is "
+                "excluded from remote_le_35 — not treated as 0.0. "
+                "OK for broad-gate Pass without remote; remote required for "
+                "external_packaging_complete."
             ),
         },
         "seal_completeness": {
             "broad_gate_pass": broad_gate_pass,
             "bc3_fill_stratum_reported": fill_ok,
             "remote_identity_populated": remote_populated,
+            "remote_join_hit_rate": hit_rate,
             "external_packaging_complete": external_packaging_complete,
             "note": (
                 "external_packaging_complete requires broad_gate_pass, "
                 "bc3_fill_stratum_reported, and remote_identity_populated "
-                "(via 68_join_remote_identity + reseal). Family supporting "
-                "is optional / parallel for Workstream E."
+                "(via 68_join_remote_identity with no-hit≠0.0 + reseal). "
+                "Family supporting is optional / parallel for Workstream E."
             ),
         },
         "family_is_supporting_only": confirm.get("family_is_supporting_only", True),
@@ -345,6 +357,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional stitched TSV for row-level bc3_fill precision",
     )
     p.add_argument(
+        "--remote-identity-provenance",
+        type=Path,
+        default=None,
+        help="Optional 68 join .remote_identity.provenance.json (hit_rate)",
+    )
+    p.add_argument(
         "--output",
         type=Path,
         default=Path("phase0/reports/phase2_diamond_bc3_confirm.md"),
@@ -375,6 +393,10 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.stack_predictions) as f:
             stack_rows = list(csv.DictReader(f, delimiter="\t"))
 
+    remote_prov = None
+    if args.remote_identity_provenance and args.remote_identity_provenance.is_file():
+        remote_prov = json.loads(args.remote_identity_provenance.read_text())
+
     methods = confirm.get("methods") or {}
     if "DIAMOND_BC3" not in methods:
         LOG.error("confirmation JSON missing method DIAMOND_BC3 — run stitch+evaluate first")
@@ -388,6 +410,7 @@ def main(argv: list[str] | None = None) -> int:
         decision=decision,
         stitch_prov=stitch_prov,
         stack_rows=stack_rows,
+        remote_prov=remote_prov,
     )
     pkg["confirmation_eval_sha256"] = file_sha256(args.confirmation_json)
     pkg["decision_sha256"] = file_sha256(args.decision_json)

@@ -76,6 +76,8 @@ def _moe_gap_block(sens: dict | None) -> dict:
             "hit_at_10",
             "precision_at_10_ge_0.5",
             "family_mv_k10",
+            "family_hit_at_10",
+            "family_precision_at_10_ge_0.5",
             "family_mv_k10_on_broad_neighbors",
         )
         if k in defs
@@ -97,18 +99,42 @@ def _concordant_block(dossier: dict | None) -> dict:
     if not dossier:
         return {"status": "missing", "product_pass_authorized": False}
     dec = dossier.get("decision") or {}
+    sets = dossier.get("sets") or {}
+    niches = dossier.get("niches") or {}
+    hhc = dossier.get("help_harm_concordant_vs_comp_only") or {}
+    j = dossier.get("jaccard") or {}
+    n = dossier.get("n_concordant")
+    if n is None:
+        n = sets.get("n_concordant")
+    n_genomes = dossier.get("n_genomes_concordant")
+    if n_genomes is None:
+        n_genomes = niches.get("q5_n_genomes_with_both")
+    status = "ok" if n is not None else "incomplete"
     return {
-        "status": "ok" if dossier.get("n_concordant") is not None else "incomplete",
-        "n_concordant": dossier.get("n_concordant"),
-        "n_genomes_concordant": dossier.get("n_genomes_concordant"),
+        "status": status,
+        "n_concordant": n,
+        "n_genomes_concordant": n_genomes,
+        "n_triple": sets.get("n_triple"),
+        "n_broad_only_fragile": sets.get("n_broad_only_fragile"),
         "decision": dec.get("decision"),
         "power_floors_met": dossier.get("power_floors_met"),
         "niche_hypotheses_passed": dossier.get("niche_hypotheses_passed"),
         "niches_claimable": dossier.get("niches_claimable"),
+        "jaccard_broad_vs_hit": j.get("broad_mv_k10_vs_hit_at_10"),
+        "help_harm_concordant_vs_comp_only": {
+            "n_concordant_help": hhc.get("n_concordant_help", n),
+            "n_comp_only_broad_harm": hhc.get("n_comp_only_broad_harm"),
+            "harm_to_help_ratio": hhc.get("harm_to_help_ratio"),
+        },
+        "remote_rescue_slice": dossier.get("remote_rescue_slice"),
+        "r_family_concordant": dossier.get("r_family_concordant"),
         "product_pass_authorized": False,
         "pursue_entropy_weighted_arm": False,
         "help_harm_note": (
-            "See dossier help/harm; Comp-only harm dominates concordant help."
+            "Concordant help vs Comp-only harm; MoE remains non-product."
+        ),
+        "refresh_note": dossier.get("refresh_note") or (
+            "Post-family refresh unlocks Q2 multidomain when Pfam labels exist."
         ),
     }
 
@@ -141,6 +167,20 @@ def build_package(
         "product": product,
         "moe_gap_arm": moe_gap,
         "concordant_complementarity": conc,
+        "moe_value_status": {
+            "sealed_concordant_null": conc.get("decision"),
+            "n_concordant": conc.get("n_concordant"),
+            "n_genomes_concordant": conc.get("n_genomes_concordant"),
+            "help_harm": conc.get("help_harm_concordant_vs_comp_only"),
+            "strengthen_sealed_fail_allowed": a_strengthened,
+            "moe_gap_sensitivity_status": moe_gap.get("status"),
+            "product_pass_authorized": False,
+            "note": (
+                "MoE value = non-product complementarity characterization. "
+                "Post-family dossier refresh re-asks Q2 multidomain and remote "
+                "rescue slice; never authorizes MoE as default gap filler."
+            ),
+        },
         "summary": {
             "product_stack": "DIAMOND_BC3" if product_ok else None,
             "product_pass": product_ok,
@@ -149,6 +189,7 @@ def build_package(
             "moe_gap_status": moe_gap.get("status"),
             "strengthen_sealed_fail_allowed": a_strengthened,
             "concordant_decision": conc.get("decision"),
+            "n_concordant": conc.get("n_concordant"),
             "moe_as_default_gap_filler": False,
             "moe_product_pass_authorized": False,
         },
@@ -208,13 +249,26 @@ def render_md(pkg: dict) -> str:
         "",
         f"- n_concordant / genomes: `{c.get('n_concordant')}` / `{c.get('n_genomes_concordant')}`  ",
         f"- decision: `{c.get('decision')}`  ",
+        f"- Jaccard broad vs hit: `{c.get('jaccard_broad_vs_hit')}`  ",
+        f"- help/harm (concordant vs Comp-only): `{c.get('help_harm_concordant_vs_comp_only')}`  ",
         f"- power_floors_met / niches_claimable: `{c.get('power_floors_met')}` / "
         f"`{c.get('niches_claimable')}`  ",
         f"- product_pass_authorized: `{c.get('product_pass_authorized')}`",
         "",
-        "## Non-claims",
+        "## MoE value status (non-product)",
         "",
     ]
+    mv = pkg.get("moe_value_status") or {}
+    lines.extend([
+        f"- sealed concordant decision: `{mv.get('sealed_concordant_null')}`  ",
+        f"- n_concordant: `{mv.get('n_concordant')}`  ",
+        f"- strengthen_sealed_fail_allowed: `{mv.get('strengthen_sealed_fail_allowed')}`  ",
+        f"- MoE-gap sensitivity status: `{mv.get('moe_gap_sensitivity_status')}`  ",
+        f"- note: {mv.get('note', '')}",
+        "",
+        "## Non-claims",
+        "",
+    ])
     for nc in pkg.get("non_claims") or []:
         lines.append(f"- {nc}")
     lines.extend(["", "## Forbidden", ""])

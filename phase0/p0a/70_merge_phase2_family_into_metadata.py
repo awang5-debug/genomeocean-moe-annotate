@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import logging
 import sys
 from pathlib import Path
@@ -58,6 +59,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--family-labels", type=Path, required=True)
     p.add_argument("--domain-architecture", type=Path, default=None)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument(
+        "--min-eligible-fill-rate",
+        type=float,
+        default=0.0,
+        help="If >0, require this fraction of eligible rows to have primary_family_label",
+    )
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -74,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.domain_architecture and args.domain_architecture.is_file():
         arch = _index(args.domain_architecture)
 
+    pre_sha = file_sha256(args.metadata)
     merged = merge_rows(meta_rows, family, arch)
     for extra in (
         "primary_family_label", "primary_family_source", "pfam_ids",
@@ -83,7 +91,18 @@ def main(argv: list[str] | None = None) -> int:
             fields.append(extra)
 
     n_fam = sum(1 for r in merged if (r.get("primary_family_label") or "").strip())
+    n_pfam = sum(1 for r in merged if (r.get("pfam_ids") or "").strip())
     n_md = sum(1 for r in merged if str(r.get("is_multidomain", "")).lower() in {"1", "true"})
+    n_eligible = sum(
+        1 for r in merged if str(r.get("eligible", "")).lower() in {"1", "true"}
+    )
+    n_elig_fam = sum(
+        1 for r in merged
+        if str(r.get("eligible", "")).lower() in {"1", "true"}
+        and (r.get("primary_family_label") or "").strip()
+    )
+    fill_rate = (n_elig_fam / n_eligible) if n_eligible else 0.0
+
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with open(args.output, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=fields, delimiter="\t", extrasaction="ignore")
@@ -95,14 +114,33 @@ def main(argv: list[str] | None = None) -> int:
         "code_commit": git_head_sha(_HERE.parents[1]),
         "n_rows": len(merged),
         "n_with_primary_family_label": n_fam,
+        "n_with_pfam_ids": n_pfam,
         "n_multidomain": n_md,
+        "n_eligible": n_eligible,
+        "n_eligible_with_family": n_elig_fam,
+        "eligible_family_fill_rate": fill_rate,
+        "metadata_pre_merge_sha256": pre_sha,
         "family_labels_sha256": file_sha256(args.family_labels),
         "output_sha256": file_sha256(args.output),
     }
+    status = "ok"
+    if args.min_eligible_fill_rate > 0 and fill_rate < args.min_eligible_fill_rate:
+        status = "incomplete_family_fill"
+        side["min_eligible_fill_rate"] = args.min_eligible_fill_rate
+    side["status"] = status
     args.output.with_suffix(args.output.suffix + ".family_merge.provenance.json").write_text(
-        __import__("json").dumps(side, indent=2, sort_keys=True) + "\n"
+        json.dumps(side, indent=2, sort_keys=True) + "\n"
     )
-    LOG.info("wrote %s n_family=%d n_multidomain=%d", args.output, n_fam, n_md)
+    LOG.info(
+        "wrote %s n_family=%d n_pfam_ids=%d n_multidomain=%d fill_rate=%.3f status=%s",
+        args.output, n_fam, n_pfam, n_md, fill_rate, status,
+    )
+    if status != "ok":
+        LOG.error(
+            "eligible family fill_rate %.3f < min %.3f",
+            fill_rate, args.min_eligible_fill_rate,
+        )
+        return 1
     return 0
 
 

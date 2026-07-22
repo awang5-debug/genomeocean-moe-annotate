@@ -39,21 +39,15 @@ OUT_DIR="${REPO_DIR}/phase0/retrieval_phase2/gap_confirm/family"
 mkdir -p phase0/logs "${OUT_DIR}"
 
 HMMER_PHASE2="${REPO_DIR}/phase0/labels_phase2/family_labels_hmmer.tsv"
-HMMER_PHASE1="${REPO_DIR}/phase0/labels/family_labels_hmmer.tsv"
-HMMER=""
-if [[ -f "${HMMER_PHASE2}" ]]; then
-  HMMER="${HMMER_PHASE2}"
-elif [[ -f "${HMMER_PHASE1}" ]]; then
-  HMMER="${HMMER_PHASE1}"
-  echo "WARN: using Phase1 HMMER labels — prefer labels_phase2 after run_phase2_traditional_labels.sh"
+# Fail-closed: tipped overnight bundle requires Phase2 labels (Phase1 ID space is wrong).
+if [[ ! -f "${HMMER_PHASE2}" ]]; then
+  echo "ERROR: missing ${HMMER_PHASE2}" >&2
+  echo "ERROR: run submit/p0a/run_phase2_traditional_labels.sh first; Phase1 HMMER fallback forbidden" >&2
+  exit 1
 fi
-FAM_ARGS=()
-if [[ -n "${HMMER}" ]]; then
-  FAM_ARGS=(--family-labels "${HMMER}")
-  echo "family_labels=${HMMER}"
-else
-  echo "WARN: no HMMER family labels — using primary_family_label from metadata if present"
-fi
+HMMER="${HMMER_PHASE2}"
+FAM_ARGS=(--family-labels "${HMMER}")
+echo "family_labels=${HMMER}"
 
 for f in "${META}" "${VEC}" "${PANEL}" "${FEATURES}/F2.npy" "${FEATURES}/F7_pca20.npy" \
          "${ATLAS}" "${GAP_IDS}"; do

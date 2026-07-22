@@ -144,6 +144,7 @@ def join_predictions(
     max_pct: dict[str, float],
     output: Path,
 ) -> dict:
+    """Join max pident. No MMseqs hit → empty identity (NOT 0.0 / not remote)."""
     with open(predictions) as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
     if not rows:
@@ -159,16 +160,20 @@ def join_predictions(
             # Fraction 0–1 for 47_evaluate REMOTE_IDENTITY_MAX
             row["max_atlas_identity"] = f"{max_pct[qid] / 100.0:.6f}"
             row["max_atlas_pident_pct"] = f"{max_pct[qid]:.3f}"
+            row["max_atlas_identity_missing"] = "0"
             n_joined += 1
         else:
-            # No hit → treat as remote (0 identity); still populates stratum
-            row["max_atlas_identity"] = "0.0"
-            row["max_atlas_pident_pct"] = "0.0"
+            # No hit → exclude from remote_le_35 (empty ≠ 0.0 fake-remote)
+            row["max_atlas_identity"] = ""
+            row["max_atlas_pident_pct"] = ""
+            row["max_atlas_identity_missing"] = "1"
             n_missing += 1
         out_rows.append(row)
 
     fields = list(out_rows[0].keys())
-    for extra in ("max_atlas_identity", "max_atlas_pident_pct"):
+    for extra in (
+        "max_atlas_identity", "max_atlas_pident_pct", "max_atlas_identity_missing",
+    ):
         if extra not in fields:
             fields.append(extra)
 
@@ -178,10 +183,15 @@ def join_predictions(
         w.writeheader()
         w.writerows(out_rows)
 
+    n_rows = len(out_rows)
+    hit_rate = (n_joined / n_rows) if n_rows else 0.0
+    no_hit_rate = (n_missing / n_rows) if n_rows else 0.0
     return {
-        "n_rows": len(out_rows),
+        "n_rows": n_rows,
         "n_with_mmseqs_hit": n_joined,
-        "n_no_hit_as_zero": n_missing,
+        "n_no_hit": n_missing,
+        "hit_rate": hit_rate,
+        "no_hit_rate": no_hit_rate,
         "output_sha256": file_sha256(output),
     }
 
@@ -200,7 +210,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="Reuse prior MMseqs m8 (skip easy-search)")
     p.add_argument("--mmseqs", default=None)
     p.add_argument("--threads", type=int, default=16)
-    p.add_argument("--max-seqs", type=int, default=50)
+    p.add_argument(
+        "--max-seqs", type=int, default=300,
+        help="MMseqs --max-seqs (raise overnight to reduce missed better hits)",
+    )
+    p.add_argument(
+        "--min-hit-rate", type=float, default=0.0,
+        help="If >0 and observed hit_rate is below this, exit non-zero (incomplete_remote)",
+    )
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -249,19 +266,36 @@ def main(argv: list[str] | None = None) -> int:
         "n_queries_with_any_hit": len(max_pct),
         "identity_definition": "mmseqs_pident_max_to_any_development_atlas_member",
         "max_atlas_identity_scale": "fraction_0_1",
+        "no_hit_policy": "empty_identity_excluded_from_remote_le_35",
         **stats,
         "claim_boundary": (
             "Supporting remote-identity join for B/E packaging. "
+            "No MMseqs hit leaves max_atlas_identity empty (not 0.0). "
             "Does not change broad-gate Pass/Fail."
         ),
     }
+    if args.min_hit_rate > 0 and stats["hit_rate"] < args.min_hit_rate:
+        side["status"] = "incomplete_remote"
+        side["min_hit_rate"] = args.min_hit_rate
+    else:
+        side["status"] = "ok"
     args.output.with_suffix(args.output.suffix + ".remote_identity.provenance.json").write_text(
         json.dumps(side, indent=2, sort_keys=True) + "\n"
     )
     LOG.info(
-        "wrote %s joined=%d zero_fill=%d",
-        args.output, stats["n_with_mmseqs_hit"], stats["n_no_hit_as_zero"],
+        "wrote %s joined=%d no_hit=%d hit_rate=%.4f status=%s",
+        args.output,
+        stats["n_with_mmseqs_hit"],
+        stats["n_no_hit"],
+        stats["hit_rate"],
+        side["status"],
     )
+    if side["status"] == "incomplete_remote":
+        LOG.error(
+            "hit_rate %.4f < min_hit_rate %.4f — incomplete_remote",
+            stats["hit_rate"], args.min_hit_rate,
+        )
+        return 1
     return 0
 
 

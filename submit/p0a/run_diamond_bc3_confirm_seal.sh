@@ -96,6 +96,7 @@ echo "=== seal package ==="
   --decision-json "${DECISION_MD%.md}.json" \
   --stitch-provenance "${STACK%.tsv}.provenance.json" \
   --stack-predictions "${STACK}" \
+  --remote-identity-provenance "${RAW_DIAMOND}.remote_identity.provenance.json" \
   --output "${SEAL_MD}" \
   --team-reviews-copy team_reviews/artifacts/phase2_diamond_bc3_confirm.md
 

@@ -67,6 +67,8 @@ cp -f "${RAW}" "${BACKUP}"
   --protein-faa "${FAA}" \
   --work-dir "${WORK}" \
   --threads "${THREADS}" \
+  --max-seqs "${REMOTE_MAX_SEQS:-300}" \
+  --min-hit-rate "${REMOTE_MIN_HIT_RATE:-0.0}" \
   --output "${RAW}" \
   ${PIDENT_M8:+--pident-m8 "${PIDENT_M8}"}
 

@@ -59,11 +59,16 @@ echo "THREADS=${THREADS}"
   --output "${OUT_DIR}/family_labels_hmmer.tsv"
 
 echo "=== merge family/domain into cds_phase2 metadata ==="
+META_BAK="${META}.pre_family_merge.bak.tsv"
+cp -f "${META}" "${META_BAK}"
+echo "metadata_backup=${META_BAK}"
+echo "metadata_pre_merge_sha256=$(${PYTHON} -c "from pathlib import Path; import hashlib; p=Path('${META_BAK}'); print(hashlib.sha256(p.read_bytes()).hexdigest())")"
 "${PYTHON}" "${REPO_DIR}/phase0/p0a/70_merge_phase2_family_into_metadata.py" \
   --metadata "${META}" \
   --family-labels "${OUT_DIR}/family_labels_hmmer.tsv" \
   --domain-architecture "${OUT_DIR}/domain_architecture.tsv" \
-  --output "${META}"
+  --output "${META}" \
+  --min-eligible-fill-rate "${MIN_FAMILY_FILL_RATE:-0.50}"
 
-ls -lh "${OUT_DIR}/family_labels_hmmer.tsv" "${OUT_DIR}/domain_architecture.tsv"
+ls -lh "${OUT_DIR}/family_labels_hmmer.tsv" "${OUT_DIR}/domain_architecture.tsv" "${META_BAK}"
 echo "BANNER: Phase2 HMMER labels ready → run_gap_family_retrieval_confirm.sh"

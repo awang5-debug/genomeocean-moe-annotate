@@ -244,6 +244,8 @@ def build_dossier(
     entropy_map: dict,
     moe_view: str = "F7_pca20",
     bc3_view: str = "BC3_aa",
+    moe_family_pq_rows: list | None = None,
+    bc3_family_pq_rows: list | None = None,
 ) -> dict:
     moe_pq = gap_sens.index_per_query(moe_pq_rows, moe_view)
     bc3_pq = gap_sens.index_per_query(bc3_pq_rows, "")
@@ -292,6 +294,62 @@ def build_dossier(
     r_concordant = broad_moe & hit_moe
     r_triple = r_concordant & prec_moe
     r_broad_only = broad_moe - hit_moe
+
+    # Optional family MoE-only ∩ R_concordant (post-family refresh)
+    r_family: set = set()
+    family_block: dict = {
+        "status": "incomplete",
+        "reason": "phase2_family_labels_or_per_query_missing",
+    }
+    n_with_family = sum(
+        1 for m in cds_meta.values()
+        if (m.get("primary_family_label") or "").strip()
+    )
+    if moe_family_pq_rows and bc3_family_pq_rows and n_with_family > 0:
+        fam_map = {
+            cid: (m.get("primary_family_label") or "")
+            for cid, m in cds_meta.items()
+        }
+        mf = gap_sens.index_per_query(moe_family_pq_rows, "")
+        cf = gap_sens.index_per_query(bc3_family_pq_rows, "")
+        moe_fam: dict[str, bool] = {}
+        bc3_fam: dict[str, bool] = {}
+        for qid in set(mf) & set(cf):
+            m_ok, _ = gap_sens.success_from_mv(
+                qid, gap_sens._nbr_ids(mf[qid]), fam_map, fam_map,
+            )
+            c_ok, _ = gap_sens.success_from_mv(
+                qid, gap_sens._nbr_ids(cf[qid]), fam_map, fam_map,
+            )
+            if m_ok is None or c_ok is None:
+                continue
+            moe_fam[qid] = bool(m_ok)
+            bc3_fam[qid] = bool(c_ok)
+        if moe_fam and bc3_fam:
+            fam_an = gap_sens.analyze_definition(
+                "family_mv_k10", moe_fam, bc3_fam, genomes,
+            )
+            family_moe = fam_an.get("_moe_only_set") or set()
+            r_family = family_moe & r_concordant
+            family_block = {
+                k: v for k, v in fam_an.items() if not k.startswith("_")
+            }
+            family_block["n_r_family_concordant"] = len(r_family)
+            family_block["r_family_sha256"] = _sha_ids(r_family)
+        else:
+            family_block = {
+                "status": "incomplete",
+                "reason": "family_per_query_no_evaluable_pairs",
+            }
+    elif n_with_family > 0:
+        family_block = {
+            "status": "incomplete",
+            "reason": "family_per_query_missing_for_refresh",
+            "n_metadata_with_family": n_with_family,
+        }
+
+    # Remote rescue slice (exclude missing identity)
+    remote_slice = _remote_rescue_slice(r_concordant, neither_broad, pred_meta)
 
     j_broad_hit = gap_sens.jaccard(broad_moe, hit_moe)
     j_broad_prec = gap_sens.jaccard(broad_moe, prec_moe)
@@ -533,10 +591,17 @@ def build_dossier(
             ),
         },
         "definitions": def_blocks,
-        "family_mv_k10": {
-            "status": "incomplete",
-            "reason": "phase2_family_labels_missing",
+        "family_mv_k10": family_block,
+        "r_family_concordant": {
+            "n": len(r_family),
+            "definition": "MoE-only(family_mv_k10) ∩ R_concordant",
+            "sha256": _sha_ids(r_family) if r_family else None,
         },
+        "remote_rescue_slice": remote_slice,
+        "refresh_note": (
+            "Post-family refresh: Q2 multidomain uses Pfam/architecture on "
+            "metadata; remote slice excludes missing max_atlas_identity."
+        ),
         "help_harm_absolute": help_harm,
         "help_harm_concordant_vs_comp_only": help_harm_concordant,
         "d2_oracle": d2,
@@ -730,6 +795,83 @@ def _pred_meta_from_sealed(rows, pheno: dict) -> dict:
     return out
 
 
+def overlay_remote_identity(pred_meta: dict, identity_rows: list[dict]) -> dict:
+    """Stamp remote_identity_stratum from max_atlas_identity (fraction).
+
+    Empty / missing identity → leave stratum empty (excluded from remote slice).
+    """
+    from lib.phase2_annotator_config import REMOTE_IDENTITY_MAX
+
+    for r in identity_rows:
+        qid = (r.get("query_cds_id") or r.get("cds_id") or "").strip()
+        if not qid:
+            continue
+        cur = pred_meta.setdefault(qid, {})
+        raw = (r.get("max_atlas_identity") or "").strip()
+        missing = str(r.get("max_atlas_identity_missing", "")).lower() in {
+            "1", "true", "yes",
+        }
+        if missing or raw == "":
+            cur["remote_identity_stratum"] = ""
+            cur["max_atlas_identity"] = ""
+            continue
+        try:
+            ident = float(raw)
+        except ValueError:
+            cur["remote_identity_stratum"] = ""
+            cur["max_atlas_identity"] = ""
+            continue
+        cur["max_atlas_identity"] = f"{ident:.6f}"
+        if ident <= REMOTE_IDENTITY_MAX:
+            cur["remote_identity_stratum"] = "remote_le_35"
+        else:
+            cur["remote_identity_stratum"] = "near"
+    return pred_meta
+
+
+def _remote_rescue_slice(
+    r_concordant: set,
+    neither_broad: set,
+    pred_meta: dict,
+) -> dict:
+    """Rescue rates among identity-known genes; exclude missing identity."""
+    def _bucket(ids: set) -> dict[str, int]:
+        counts = {"remote_le_35": 0, "near": 0, "missing": 0}
+        for qid in ids:
+            st = (pred_meta.get(qid) or {}).get("remote_identity_stratum") or ""
+            if st == "remote_le_35":
+                counts["remote_le_35"] += 1
+            elif st == "near":
+                counts["near"] += 1
+            else:
+                counts["missing"] += 1
+        return counts
+
+    c = _bucket(r_concordant)
+    n = _bucket(neither_broad)
+    known_c = c["remote_le_35"] + c["near"]
+    known_n = n["remote_le_35"] + n["near"]
+    return {
+        "status": "ok" if known_c > 0 else "incomplete_no_identity",
+        "concordant_remote_le_35": c["remote_le_35"],
+        "concordant_near": c["near"],
+        "concordant_missing_identity": c["missing"],
+        "neither_remote_le_35": n["remote_le_35"],
+        "neither_near": n["near"],
+        "neither_missing_identity": n["missing"],
+        "concordant_remote_fraction_among_known": (
+            c["remote_le_35"] / known_c if known_c else None
+        ),
+        "neither_remote_fraction_among_known": (
+            n["remote_le_35"] / known_n if known_n else None
+        ),
+        "note": (
+            "Missing max_atlas_identity excluded from remote/near fractions "
+            "(no-hit ≠ remote)."
+        ),
+    }
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument(
@@ -775,6 +917,24 @@ def main(argv=None) -> int:
         type=str,
         default="team_reviews/artifacts/moe_concordant_rescue_dossier.md",
     )
+    p.add_argument(
+        "--identity-predictions",
+        type=Path,
+        default=None,
+        help="DIAMOND (or other) TSV with max_atlas_identity for remote slice",
+    )
+    p.add_argument(
+        "--moe-family-per-query",
+        type=Path,
+        default=None,
+        help="Family-field MoE per-query (post-family refresh)",
+    )
+    p.add_argument(
+        "--bc3-family-per-query",
+        type=Path,
+        default=None,
+        help="Family-field BC3 per-query (post-family refresh)",
+    )
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
@@ -797,6 +957,20 @@ def main(argv=None) -> int:
         LOG.warning("missing diamond per-query; Q4 phenotypes unknown")
 
     pred_meta = _pred_meta_from_sealed(sealed, pheno)
+    if args.identity_predictions and args.identity_predictions.is_file():
+        id_rows = list(csv.DictReader(open(args.identity_predictions), delimiter="\t"))
+        overlay_remote_identity(pred_meta, id_rows)
+        LOG.info("overlaid remote identity from %s", args.identity_predictions)
+    else:
+        LOG.warning("no identity predictions — remote rescue slice incomplete")
+
+    moe_fam_rows = None
+    bc3_fam_rows = None
+    if args.moe_family_per_query and args.moe_family_per_query.is_file():
+        moe_fam_rows = list(csv.DictReader(open(args.moe_family_per_query), delimiter="\t"))
+    if args.bc3_family_per_query and args.bc3_family_per_query.is_file():
+        bc3_fam_rows = list(csv.DictReader(open(args.bc3_family_per_query), delimiter="\t"))
+
     entropy_map = {}
     if args.f5.is_file() and args.cds_ids.is_file():
         entropy_map = gap_niche._load_entropy_by_cds(
@@ -812,12 +986,20 @@ def main(argv=None) -> int:
         cds_meta=cds_meta,
         pred_meta=pred_meta,
         entropy_map=entropy_map,
+        moe_family_pq_rows=moe_fam_rows,
+        bc3_family_pq_rows=bc3_fam_rows,
     )
     pkg["inputs"] = {
         "sealed_predictions_sha256": file_sha256(args.sealed_predictions),
         "moe_per_query_sha256": file_sha256(args.moe_per_query),
         "bc3_per_query_sha256": file_sha256(args.bc3_per_query),
         "metadata_sha256": file_sha256(args.metadata),
+        "identity_predictions": (
+            str(args.identity_predictions) if args.identity_predictions else None
+        ),
+        "moe_family_per_query": (
+            str(args.moe_family_per_query) if args.moe_family_per_query else None
+        ),
     }
 
     args.output.parent.mkdir(parents=True, exist_ok=True)

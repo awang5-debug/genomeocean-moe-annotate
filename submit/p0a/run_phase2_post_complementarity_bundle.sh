@@ -1,13 +1,14 @@
 #!/bin/bash
 # Submit the post-complementarity LRC bundle with Slurm dependencies.
 #
-# Order:
-#   1) Phase2 HMMER family/Pfam labels (+ metadata merge)
-#   2) Gap family retrieval (Workstream A mode b)
-#   3) Gap metric sensitivity (FAMILY_MODE=family_retrieval)
-#   4) Remote-identity join onto DIAMOND confirm preds
-#   5) FORCE_REBIND DIAMOND_BC3 reseal (external_packaging_complete)
-#   6) Workstream E decision package
+# Amended order (reviewer thorough critique):
+#   1) Phase2 HMMER family/Pfam labels (+ metadata merge + .bak)
+#   2) Gap family retrieval (Phase2-only labels; fail-closed)
+#   3) Gap metric sensitivity (family MV + hit@10 + precision@10)
+#   4) Remote-identity join (no-hit = empty, not 0.0)
+#   5) FORCE_REBIND DIAMOND_BC3 reseal
+#   6) Concordant refresh (Q2 multidomain + remote slice + R_family)
+#   7) Workstream E decision package
 #
 # Usage (from repo root on LRC):
 #   bash submit/p0a/run_phase2_post_complementarity_bundle.sh
@@ -15,8 +16,10 @@
 # Skip stages via env (comma-separated names):
 #   SKIP_STAGES=hmmer,family_retrieval bash submit/p0a/run_phase2_post_complementarity_bundle.sh
 #
-# Dry-run (print sbatch lines only):
+# Dry-run:
 #   DRY_RUN=1 bash submit/p0a/run_phase2_post_complementarity_bundle.sh
+#
+# Wall expectations: HMMER ≤48h; remote MMseqs ≤24h; family retrieval ≤12h; rest short.
 
 set -euo pipefail
 
@@ -68,7 +71,6 @@ if ! should_skip family_retrieval; then
 fi
 
 if ! should_skip metric_sensitivity; then
-  # FAMILY_MODE must be visible inside the batch script
   export FAMILY_MODE=family_retrieval
   submit metric_sensitivity \
     --export=ALL \
@@ -86,10 +88,14 @@ if ! should_skip reseal; then
     submit/p0a/run_diamond_bc3_confirm_seal.sh
 fi
 
+if ! should_skip concordant_refresh; then
+  submit concordant_refresh submit/p0a/run_moe_concordant_rescue_dossier.sh
+fi
+
 if ! should_skip decision_package; then
   submit decision_package submit/p0a/run_phase2_decision_package.sh
 fi
 
 echo "BANNER: bundle chain submitted (last_job=${LAST_JOB:-none})"
 echo "Monitor: squeue -u \$USER"
-echo "After finish: rsync artifacts back to Dori (decision package + seals + gap_metric_sensitivity)"
+echo "After finish: rsync decision package + seals + gap_metric_sensitivity + concordant dossier"

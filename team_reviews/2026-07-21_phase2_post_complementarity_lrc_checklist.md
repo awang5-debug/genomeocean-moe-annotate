@@ -30,12 +30,13 @@ SKIP_STAGES=hmmer bash submit/p0a/run_phase2_post_complementarity_bundle.sh
 
 | # | Stage | Submit | Wall (approx) | Writes |
 |---|--------|--------|---------------|--------|
-| 1 | Phase2 HMMER + metadata merge | `run_phase2_traditional_labels.sh` | long | `phase0/labels_phase2/`, updates `cds_phase2/cds_metadata.tsv` |
-| 2 | Gap family retrieval | `run_gap_family_retrieval_confirm.sh` | medium | `retrieval_phase2/gap_confirm/family/` |
-| 3 | Gap metric sensitivity (A) | `FAMILY_MODE=family_retrieval run_gap_metric_sensitivity.sh` | short | `gap_metric_sensitivity.*` |
-| 4 | Remote-identity join | `run_join_remote_identity.sh` | long | `max_atlas_identity` on `diamond_predictions.tsv` |
+| 1 | Phase2 HMMER + metadata merge (+ `.bak`) | `run_phase2_traditional_labels.sh` | ≤48h | `labels_phase2/`, updates `cds_phase2/cds_metadata.tsv` |
+| 2 | Gap family retrieval (Phase2-only) | `run_gap_family_retrieval_confirm.sh` | ≤12h | `retrieval_phase2/gap_confirm/family/` |
+| 3 | Gap metric sensitivity (A multi-metric family) | `FAMILY_MODE=family_retrieval run_gap_metric_sensitivity.sh` | short | `gap_metric_sensitivity.*` |
+| 4 | Remote-identity join (no-hit ≠ 0.0) | `run_join_remote_identity.sh` | ≤24h | `max_atlas_identity` on `diamond_predictions.tsv` |
 | 5 | B reseal | `FORCE_REBIND=1 run_diamond_bc3_confirm_seal.sh` | short | seal with `external_packaging_complete` |
-| 6 | E decision package | `run_phase2_decision_package.sh` | short | `phase2_decision_package.*` |
+| 6 | Concordant refresh (Q2 / remote / R_family) | `run_moe_concordant_rescue_dossier.sh` | short | refreshed `moe_concordant_rescue_dossier.*` |
+| 7 | E decision package | `run_phase2_decision_package.sh` | short | `phase2_decision_package.*` |
 
 ## Manual equivalents
 
