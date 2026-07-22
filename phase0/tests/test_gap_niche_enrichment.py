@@ -230,7 +230,7 @@ def test_secondary_entropy_alone_does_not_open_arm():
     }
     rescue = {"pooled_moe_rescue_rate": 0.5}
     decision = gap_niche.decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5, rescue)
-    assert decision["decision"] == "no_multi_genome_niche"
+    assert decision["decision"] == "no_locked_covariate_niche"
     assert not any(h.get("id") == "H_entropy_vs_comp_only" for h in decision["hypotheses"])
     notes = decision.get("secondary_notes") or []
     assert any(n and n.get("id") == "footnote_entropy_vs_comp_only" for n in notes)

@@ -1,7 +1,8 @@
 # MoE concordant rescue complementarity dossier (non-product)
 
 **status:** `powered`  
-**niches_claimable:** `True`  
+**power_floors_met:** `True`  
+**niche_hypotheses_passed:** `False`  
 **product_pass_authorized:** `False`  
 **pursue_entropy_weighted_arm:** `False`
 
@@ -76,7 +77,7 @@ control_fragile_fields: `[]`
 
 ## Decision
 
-- decision: `no_multi_genome_niche`  
+- decision: `no_locked_covariate_niche`  
 - hypotheses: `[]`  
 - control_fragile: `None`
 

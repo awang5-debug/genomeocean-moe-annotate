@@ -471,7 +471,8 @@
   "decision": {
     "broad_definition_conditional": true,
     "claim_scope": "non_product_complementarity",
-    "decision": "no_multi_genome_niche",
+    "decision": "no_locked_covariate_niche",
+    "decision_id_note": "Renamed from historical no_multi_genome_niche: multi-genome rescues exist; no locked covariate hyp passed.",
     "hypotheses": [],
     "jaccard_broad_vs_hit": 0.07538963392533526,
     "product_pass_authorized": false,
@@ -603,6 +604,7 @@
     "broad_mv_k10_vs_precision_at_10_ge_0.5": 0.42003853564547206
   },
   "metric_path": "unweighted_locked_defs",
+  "niche_hypotheses_passed": false,
   "niches": {
     "contrast": "R_concordant vs Neither(broad_mv_k10)",
     "entropy_tertiles_all_levels": {
@@ -3717,7 +3719,7 @@
       }
     }
   },
-  "niches_claimable": true,
+  "niches_claimable": false,
   "niches_secondary_neither_concordant": {
     "contrast": "R_concordant vs Neither_concordant",
     "control_fragile_fields": [],
@@ -6839,6 +6841,7 @@
     "min_genomes_with_both": 2,
     "min_level_n": 20
   },
+  "power_floors_met": true,
   "primary_contrast": "R_concordant vs Neither(broad_mv_k10)",
   "product_pass_authorized": false,
   "purity_supporting": {

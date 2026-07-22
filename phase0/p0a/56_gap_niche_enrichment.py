@@ -552,7 +552,7 @@ def decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5_counts, rescue):
     n_genomes_moe = sum(1 for g, c in q5_counts.items() if c.get("moe_only", 0) > 0)
     if n_genomes_moe < 2:
         return {
-            "decision": "no_multi_genome_niche",
+            "decision": "no_multi_genome_rescues",
             "hypotheses": [],
             "secondary_notes": [],
             "pursue_entropy_weighted_arm": False,
@@ -633,7 +633,7 @@ def decide_hypotheses(q1_pri, q2_pri, q3_pri, q1_sec, q5_counts, rescue):
     if not hyps:
         rate = rescue.get("pooled_moe_rescue_rate")
         return {
-            "decision": "no_multi_genome_niche",
+            "decision": "no_locked_covariate_niche",
             "hypotheses": [],
             "secondary_notes": [secondary_entropy_note] if secondary_entropy_note else [],
             "pursue_entropy_weighted_arm": False,

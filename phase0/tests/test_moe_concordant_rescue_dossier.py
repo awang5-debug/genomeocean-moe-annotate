@@ -225,10 +225,18 @@ def test_concordant_sets_power_and_non_pass(tmp_path: Path):
         "R_concordant vs Neither_concordant"
     )
     assert pkg["status"] == "powered"
+    assert pkg["power_floors_met"] is True
+    assert pkg["niche_hypotheses_passed"] is False or isinstance(
+        pkg.get("decision", {}).get("hypotheses"), list
+    )
+    # With empty pfam, length/entropy may or may not pass; at least no Pass flags
     assert pkg["product_pass_authorized"] is False
     assert pkg["pursue_entropy_weighted_arm"] is False
     assert pkg["decision"]["pursue_entropy_weighted_arm"] is False
     assert pkg["decision"]["product_pass_authorized"] is False
+    assert pkg["decision"]["decision"] in {
+        "niche_hypotheses", "no_locked_covariate_niche", "underpowered_stop",
+    }
     assert "entropy_tertiles_all_levels" in pkg["niches"]
     assert set(pkg["niches"]["entropy_tertiles_all_levels"]["levels"]) >= {
         "low", "mid", "high",
@@ -274,6 +282,8 @@ def test_underpowered_concordant(tmp_path: Path):
     assert pkg["sets"]["n_concordant"] < 50
     assert pkg["status"] == "underpowered_concordant"
     assert pkg["niches_claimable"] is False
+    assert pkg["power_floors_met"] is False
+    assert pkg["niche_hypotheses_passed"] is False
     assert pkg["product_pass_authorized"] is False
     assert pkg["decision"]["decision"] == "underpowered_stop"
     assert pkg["decision"]["hypotheses"] == []

@@ -490,6 +490,9 @@ def build_dossier(
             "Neither_concordant secondary control."
         )
 
+    hyp_passed = bool(decision.get("hypotheses"))
+    power_ok = status == "powered"
+
     return {
         "claim": "moe_concordant_rescue_dossier",
         "claim_scope": "non_product_complementarity",
@@ -498,7 +501,9 @@ def build_dossier(
         "generated_utc": utc_now(),
         "code_commit": git_head_sha(_HERE.parents[1]),
         "status": status,
-        "niches_claimable": status == "powered",
+        "power_floors_met": power_ok,
+        "niche_hypotheses_passed": hyp_passed,
+        "niches_claimable": hyp_passed,  # deprecated: was power-only; now = hyps passed
         "power_floors": {
             "min_concordant": MIN_CONCORDANT,
             "min_level_n": MIN_LEVEL_N,
@@ -578,7 +583,8 @@ def render_md(pkg: dict) -> str:
         "# MoE concordant rescue complementarity dossier (non-product)",
         "",
         f"**status:** `{pkg.get('status')}`  ",
-        f"**niches_claimable:** `{pkg.get('niches_claimable')}`  ",
+        f"**power_floors_met:** `{pkg.get('power_floors_met')}`  ",
+        f"**niche_hypotheses_passed:** `{pkg.get('niche_hypotheses_passed')}`  ",
         f"**product_pass_authorized:** `{pkg.get('product_pass_authorized')}`  ",
         f"**pursue_entropy_weighted_arm:** `{pkg.get('pursue_entropy_weighted_arm')}`",
         "",
