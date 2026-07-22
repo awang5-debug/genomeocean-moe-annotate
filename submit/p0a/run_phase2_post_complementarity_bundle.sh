@@ -10,8 +10,12 @@
 #   6) Concordant refresh (Q2 multidomain + remote slice + R_family)
 #   7) Workstream E decision package
 #
-# Usage (from repo root on LRC):
+# Usage (from repo root on LRC) — tipped overnight:
+#   export REMOTE_MIN_HIT_RATE=0.90
 #   bash submit/p0a/run_phase2_post_complementarity_bundle.sh
+#
+# Tip: team_reviews/2026-07-22_overnight_family_remote_E_tip.md
+# (Umbrella defaults REMOTE_MIN_HIT_RATE to 0.90 if unset.)
 #
 # Skip stages via env (comma-separated names):
 #   SKIP_STAGES=hmmer,family_retrieval bash submit/p0a/run_phase2_post_complementarity_bundle.sh
@@ -78,7 +82,12 @@ if ! should_skip metric_sensitivity; then
 fi
 
 if ! should_skip remote_join; then
-  submit remote_join submit/p0a/run_join_remote_identity.sh
+  # Packaging honesty: tipped overnight requires ≥0.90 (acceptance 2026-07-21).
+  export REMOTE_MIN_HIT_RATE="${REMOTE_MIN_HIT_RATE:-0.90}"
+  echo "REMOTE_MIN_HIT_RATE=${REMOTE_MIN_HIT_RATE}"
+  submit remote_join \
+    --export=ALL \
+    submit/p0a/run_join_remote_identity.sh
 fi
 
 if ! should_skip reseal; then
