@@ -134,8 +134,8 @@ def fig6_rescue_when_both_fail(enrich: dict, confirm: dict) -> None:
     }
 
     fig, axes = plt.subplots(
-        1, 2, figsize=(10.2, 4.6),
-        gridspec_kw={"width_ratios": [1.05, 1.15]},
+        1, 2, figsize=(11.4, 4.8),
+        gridspec_kw={"width_ratios": [1.0, 1.25]},
     )
 
     # --- A: composition-fail niche ---
@@ -167,7 +167,7 @@ def fig6_rescue_when_both_fail(enrich: dict, confirm: dict) -> None:
         fontsize=11, pad=10,
     )
 
-    # --- B: full gap contingency (context) ---
+    # --- B: full gap contingency (pie; percentages primary) ---
     ax = axes[1]
     order = [
         ("Both correct", gap["both_correct"], BOTH),
@@ -175,25 +175,53 @@ def fig6_rescue_when_both_fail(enrich: dict, confirm: dict) -> None:
         ("MoE only", gap["moe_only"], MOE),
         ("Neither", gap["neither"], NEITHER),
     ]
-    y = np.arange(len(order))
-    vals = np.array([v for _, v, _ in order], dtype=float)
+    labs = [lab for lab, _, _ in order]
+    vals = np.array([float(v) for _, v, _ in order], dtype=float)
     cols = [c for _, _, c in order]
-    ax.barh(y, vals, height=0.58, color=cols, zorder=2)
-    ax.set_yticks(y)
-    ax.set_yticklabels([lab for lab, _, _ in order])
-    ax.set_xlabel("Number of DIAMOND-gap genes")
-    ax.set_xlim(0, max(vals) * 1.22)
-    ax.invert_yaxis()
-    _grid_x(ax)
-    for yi, v in zip(y, vals):
-        ax.text(v + max(vals) * 0.025, yi, f"{int(v):,}", va="center", fontsize=10)
+    total = float(vals.sum())
+    pcts = 100.0 * vals / total if total else vals
+
+    def _autopct(pct: float) -> str:
+        # Hide tiny slice labels to avoid overlap; legend carries full detail.
+        return f"{pct:.1f}%" if pct >= 4.0 else ""
+
+    wedges, texts, autotexts = ax.pie(
+        vals,
+        colors=cols,
+        startangle=90,
+        counterclock=False,
+        wedgeprops={"linewidth": 1.0, "edgecolor": "white"},
+        autopct=_autopct,
+        pctdistance=0.62,
+        textprops={"fontsize": 10, "fontweight": "bold", "color": "white"},
+    )
+    for t in autotexts:
+        t.set_color("white")
+        t.set_fontsize(10)
+        t.set_fontweight("bold")
+
+    legend_labels = [
+        f"{lab}: {int(v):,} ({p:.1f}%)"
+        for lab, v, p in zip(labs, vals, pcts)
+    ]
+    ax.legend(
+        wedges,
+        legend_labels,
+        loc="center left",
+        bbox_to_anchor=(1.02, 0.5),
+        frameon=False,
+        fontsize=9.5,
+        handlelength=1.1,
+        handletextpad=0.55,
+    )
     ax.set_title(
         "All DIAMOND-gap outcomes\n"
-        f"(n = {int(sum(vals)):,})   ·   MoE niche = MoE only   ·   double failure = Neither",
+        f"(n = {int(total):,})   ·   MoE niche = MoE only   ·   double failure = Neither",
         fontsize=11, pad=10,
     )
+    ax.set_aspect("equal")
 
-    fig.tight_layout(w_pad=3.2)
+    fig.tight_layout(w_pad=2.4, rect=(0, 0, 0.98, 1))
     _stamp(fig, axes)
     _save(fig, "fig6_moe_rescue_when_both_fail")
     plt.close(fig)
