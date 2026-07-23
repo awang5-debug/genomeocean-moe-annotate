@@ -11,7 +11,6 @@ import argparse
 import csv
 import json
 import logging
-import math
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -58,15 +57,32 @@ def index_preds(rows: list[dict[str, str]], method: str | None = None) -> dict[s
     return out
 
 
-def broad_correct(row: dict[str, str] | None) -> bool | None:
+# Sequence arms: called/correct require is_gap==0 (57 bitscore+qcov+topk).
+# MoE/BC3 keep sealed abstain semantics. hit_rate always uses n_raw_hits>0.
+SEQUENCE_ARMS = frozenset({"BLAST_gap", "DIAMOND_ultra_gap"})
+
+
+def broad_correct(
+    row: dict[str, str] | None,
+    *,
+    sequence_arm: bool = False,
+) -> bool | None:
     if not row:
         return None
-    if _truthy(row.get("abstain", "")):
+    true = (row.get("true_broad_label") or "").strip()
+    if not true or true in NON_EVAL_LABELS:
+        return None
+    if sequence_arm:
+        # Traditional fill: must clear gap gates; soft abstain=0 alone is not enough
+        if _truthy(row.get("is_gap", "1")):
+            return False
+        if _truthy(row.get("abstain", "")):
+            return False
+    elif _truthy(row.get("abstain", "")):
         return False
     pred = (row.get("predicted_broad_label") or "").strip()
-    true = (row.get("true_broad_label") or "").strip()
-    if not pred or not true or true in NON_EVAL_LABELS:
-        return None
+    if not pred:
+        return None if not sequence_arm else False
     return pred == true
 
 
@@ -79,17 +95,31 @@ def has_raw_hit(row: dict[str, str] | None) -> bool:
         return False
 
 
+def _is_called(row: dict[str, str] | None, *, sequence_arm: bool) -> bool:
+    if not row:
+        return False
+    pred = (row.get("predicted_broad_label") or "").strip()
+    if not pred:
+        return False
+    if sequence_arm:
+        return not _truthy(row.get("is_gap", "1"))
+    return not _truthy(row.get("abstain", ""))
+
+
 def contingency(
     ids: list[str],
     a: dict[str, dict],
     b: dict[str, dict],
+    *,
+    a_sequence: bool = False,
+    b_sequence: bool = False,
 ) -> dict:
     """a vs b on broad correctness among evaluable pairs."""
     both = a_only = b_only = neither = 0
     n_eval = 0
     for qid in ids:
-        ca = broad_correct(a.get(qid))
-        cb = broad_correct(b.get(qid))
+        ca = broad_correct(a.get(qid), sequence_arm=a_sequence)
+        cb = broad_correct(b.get(qid), sequence_arm=b_sequence)
         if ca is None or cb is None:
             continue
         n_eval += 1
@@ -110,7 +140,12 @@ def contingency(
     }
 
 
-def arm_summary(ids: list[str], preds: dict[str, dict]) -> dict:
+def arm_summary(
+    ids: list[str],
+    preds: dict[str, dict],
+    *,
+    sequence_arm: bool = False,
+) -> dict:
     n = len(ids)
     n_raw = sum(1 for q in ids if has_raw_hit(preds.get(q)))
     n_call = 0
@@ -118,11 +153,11 @@ def arm_summary(ids: list[str], preds: dict[str, dict]) -> dict:
     n_eval = 0
     for q in ids:
         r = preds.get(q)
-        ok = broad_correct(r)
+        ok = broad_correct(r, sequence_arm=sequence_arm)
         if ok is None:
             continue
         n_eval += 1
-        if r and not _truthy(r.get("abstain", "")) and (r.get("predicted_broad_label") or "").strip():
+        if _is_called(r, sequence_arm=sequence_arm):
             n_call += 1
         if ok:
             n_ok += 1
@@ -135,14 +170,18 @@ def arm_summary(ids: list[str], preds: dict[str, dict]) -> dict:
         "n_correct": n_ok,
         "precision_among_called": (n_ok / n_call) if n_call else None,
         "coverage": (n_call / n_eval) if n_eval else 0.0,
+        "call_gate": "is_gap==0" if sequence_arm else "abstain==0",
     }
 
 
 def interpret_primary(blast: dict, moe: dict, ultra: dict | None) -> dict:
-    """Locked decision-table language for no_raw_alignment primary stratum."""
+    """Provisional decision-table language for no_raw_alignment primary stratum.
+
+    Thresholds (hit_rate≥0.25, coverage≥0.15, etc.) are heuristics for triage —
+    not locked science. Sequence-arm coverage/precision must use is_gap==0.
+    """
     b_hit = blast.get("hit_rate") or 0.0
     b_cov = blast.get("coverage") or 0.0
-    m_cov = moe.get("coverage") or 0.0
     notes = []
     decision = "incomplete"
     if b_hit >= 0.25 and b_cov >= 0.15:
@@ -179,6 +218,11 @@ def interpret_primary(blast: dict, moe: dict, ultra: dict | None) -> dict:
     return {
         "decision": decision,
         "notes": notes,
+        "thresholds_are_provisional_heuristics": True,
+        "threshold_policy": (
+            "hit_rate>=0.25 & coverage>=0.15 (and ultra contrasts) are provisional "
+            "triage heuristics, not locked science"
+        ),
         "product_pass_authorized": False,
         "moe_as_default_gap_filler": False,
     }
@@ -197,23 +241,38 @@ def build_package(
 
     strata = {}
     for pheno, ids in sorted(by_pheno.items(), key=lambda x: -len(x[1])):
-        arm_blocks = {name: arm_summary(ids, preds) for name, preds in arms.items()}
+        arm_blocks = {
+            name: arm_summary(
+                ids, preds, sequence_arm=(name in SEQUENCE_ARMS),
+            )
+            for name, preds in arms.items()
+        }
         contig = {}
         if "BLAST_gap" in arms and "MoE_gap" in arms:
-            contig["BLAST_vs_MoE"] = contingency(ids, arms["BLAST_gap"], arms["MoE_gap"])
+            contig["BLAST_vs_MoE"] = contingency(
+                ids, arms["BLAST_gap"], arms["MoE_gap"],
+                a_sequence=True, b_sequence=False,
+            )
             contig["BLAST_vs_MoE"]["a_name"] = "BLAST_gap"
             contig["BLAST_vs_MoE"]["b_name"] = "MoE_gap"
         if "BLAST_gap" in arms and "BC3_gap" in arms:
-            contig["BLAST_vs_BC3"] = contingency(ids, arms["BLAST_gap"], arms["BC3_gap"])
+            contig["BLAST_vs_BC3"] = contingency(
+                ids, arms["BLAST_gap"], arms["BC3_gap"],
+                a_sequence=True, b_sequence=False,
+            )
             contig["BLAST_vs_BC3"]["a_name"] = "BLAST_gap"
             contig["BLAST_vs_BC3"]["b_name"] = "BC3_gap"
         if "MoE_gap" in arms and "BC3_gap" in arms:
-            contig["MoE_vs_BC3"] = contingency(ids, arms["MoE_gap"], arms["BC3_gap"])
+            contig["MoE_vs_BC3"] = contingency(
+                ids, arms["MoE_gap"], arms["BC3_gap"],
+                a_sequence=False, b_sequence=False,
+            )
             contig["MoE_vs_BC3"]["a_name"] = "MoE_gap"
             contig["MoE_vs_BC3"]["b_name"] = "BC3_gap"
         if "BLAST_gap" in arms and "DIAMOND_ultra_gap" in arms:
             contig["BLAST_vs_DIAMOND_ultra"] = contingency(
                 ids, arms["BLAST_gap"], arms["DIAMOND_ultra_gap"],
+                a_sequence=True, b_sequence=True,
             )
             contig["BLAST_vs_DIAMOND_ultra"]["a_name"] = "BLAST_gap"
             contig["BLAST_vs_DIAMOND_ultra"]["b_name"] = "DIAMOND_ultra_gap"
@@ -268,6 +327,9 @@ def render_md(pkg: dict) -> str:
         pkg.get("claim_boundary", ""),
         "",
         "## Primary interpretation (`no_raw_alignment`)",
+        "",
+        f"**thresholds provisional:** `{pi.get('thresholds_are_provisional_heuristics')}`  ",
+        f"**threshold policy:** {pi.get('threshold_policy', '')}",
         "",
     ]
     for n in pi.get("notes") or []:

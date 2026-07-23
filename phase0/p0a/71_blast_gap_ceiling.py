@@ -117,11 +117,72 @@ def build_development_atlas(
     ]
 
 
+def normalize_sseqid(sid: str) -> str:
+    """Strip common NCBI prefixes so sseqid joins Phase2 cds_id atlas_set."""
+    s = (sid or "").strip()
+    if not s:
+        return s
+    # lcl|cds_id  or  ref|ACCESSION|  or  gb|...|
+    for prefix in ("lcl|", "ref|", "gb|", "emb|", "dbj|", "sp|", "tr|"):
+        if s.startswith(prefix):
+            rest = s[len(prefix):]
+            s = rest.split("|")[0] if rest else s
+            break
+    return s.split()[0]
+
+
+def parse_hits_normalized(path: Path) -> dict[str, list[tuple[str, float, float]]]:
+    """Like 57.parse_diamond_hits but normalize subject IDs for atlas join."""
+    raw = d57.parse_diamond_hits(path)
+    out: dict[str, list[tuple[str, float, float]]] = {}
+    for qid, hits in raw.items():
+        merged: dict[str, tuple[float, float]] = {}
+        for sid, bits, qcov in hits:
+            nid = normalize_sseqid(sid)
+            prev = merged.get(nid)
+            if prev is None or bits > prev[0]:
+                merged[nid] = (bits, qcov)
+        out[qid] = [
+            (sid, bits, qcov)
+            for sid, (bits, qcov) in sorted(
+                merged.items(), key=lambda item: (-item[1][0], item[0]),
+            )
+        ]
+    return out
+
+
+def assert_atlas_join(
+    raw_hits: dict[str, list[tuple[str, float, float]]],
+    atlas_set: set[str],
+) -> dict:
+    """Fail closed if hits exist but none join atlas (false empty ceiling)."""
+    n_hit_rows = sum(len(v) for v in raw_hits.values())
+    n_joinable = 0
+    for hits in raw_hits.values():
+        for sid, _, _ in hits:
+            if sid in atlas_set:
+                n_joinable += 1
+    info = {
+        "n_hit_rows": n_hit_rows,
+        "n_joinable_sseqid": n_joinable,
+        "join_ok": n_hit_rows == 0 or n_joinable > 0,
+    }
+    if n_hit_rows > 0 and n_joinable == 0:
+        raise RuntimeError(
+            "BLAST/DIAMOND hits present but zero sseqid ∈ atlas_set — "
+            "ID hygiene failure (false empty ceiling). Check makeblastdb "
+            "parse_seqids / subject ID prefixes."
+        )
+    return info
+
+
 def run_makeblastdb(makeblastdb: Path, faa: Path, db_prefix: Path) -> None:
     db_prefix.parent.mkdir(parents=True, exist_ok=True)
+    # Do NOT use -parse_seqids: plain >cds_id headers must remain joinable
+    # to atlas_set. -parse_seqids often emits lcl|… sseqids that fail postmask.
     cmd = [
         str(makeblastdb), "-in", str(faa), "-dbtype", "prot",
-        "-out", str(db_prefix), "-parse_seqids",
+        "-out", str(db_prefix),
     ]
     LOG.info("running: %s", " ".join(cmd))
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -159,6 +220,53 @@ def run_blastp(
         LOG.error("stderr: %s", (r.stderr or "")[-2000:])
         raise RuntimeError(f"blastp failed ({r.returncode})")
     return elapsed
+
+
+def run_atlas_join_smoke(
+    blastp: Path,
+    db_prefix: Path,
+    *,
+    atlas_ids: list[str],
+    atlas_set: set[str],
+    seqs: dict[str, str],
+    workdir: Path,
+    threads: int,
+) -> dict:
+    """BLAST a few atlas members vs the atlas DB; require joinable sseqids.
+
+    Prevents a false empty ceiling when the primary cohort also has zero hits
+    (biology) but makeblastdb/ID hygiene is actually broken.
+    """
+    smoke_ids = [i for i in atlas_ids if i in seqs][:10]
+    if len(smoke_ids) < 3:
+        raise RuntimeError(
+            f"atlas join smoke needs ≥3 atlas sequences with FAA; got {len(smoke_ids)}"
+        )
+    smoke_faa = workdir / "atlas_join_smoke.faa"
+    smoke_hits = workdir / "atlas_join_smoke_hits.tsv"
+    d57._write_fasta(smoke_faa, smoke_ids, seqs)
+    run_blastp(
+        blastp, smoke_faa, db_prefix, smoke_hits,
+        threads=max(1, min(threads, 8)),
+        max_target_seqs=5,
+        evalue=1e-3,
+    )
+    raw = parse_hits_normalized(smoke_hits)
+    info = assert_atlas_join(raw, atlas_set)
+    info["n_smoke_queries"] = len(smoke_ids)
+    info["n_smoke_queries_with_hits"] = sum(1 for q in smoke_ids if raw.get(q))
+    if info["n_joinable_sseqid"] < 1 or info["n_smoke_queries_with_hits"] < 1:
+        raise RuntimeError(
+            "atlas join smoke failed: atlas self-BLAST produced no joinable "
+            f"sseqid (info={info}). Refusing to run gap ceiling."
+        )
+    LOG.info(
+        "atlas_join_smoke ok: queries=%d with_hits=%d joinable=%d",
+        info["n_smoke_queries"],
+        info["n_smoke_queries_with_hits"],
+        info["n_joinable_sseqid"],
+    )
+    return info
 
 
 def run_diamond_ultra(
@@ -246,7 +354,8 @@ def hits_to_predictions(
         )
         if is_gap:
             n_gap += 1
-        if not abstain and pred:
+        # Traditional fill call = cleared 57 gap gates (is_gap==0), not soft abstain alone
+        if not is_gap and pred:
             n_call += 1
         true = qrow.get("broad_label", "")
         base = {
@@ -273,7 +382,7 @@ def hits_to_predictions(
             "split_policy": "confirmation_atlas_development",
             "correct_broad": (
                 "1" if pred and true and pred == true
-                and true not in NON_EVAL_LABELS and not abstain
+                and true not in NON_EVAL_LABELS and not is_gap
                 else "0"
             ),
         }
@@ -395,7 +504,17 @@ def main(argv: list[str] | None = None) -> int:
         "generated_utc": utc_now(),
         "code_commit": git_head_sha(_HERE.parents[1]),
         "cohort": cohort_info,
+        "atlas_policy": (
+            "atlas_members_file"
+            if args.atlas_members and args.atlas_members.is_file()
+            else "57_eligible_development"
+        ),
         "n_atlas": len(atlas_set),
+        "atlas_members_path": (
+            str(args.atlas_members)
+            if args.atlas_members and args.atlas_members.is_file()
+            else None
+        ),
         "topk": TOPK,
         "min_bitscore": DEFAULT_MIN_BITSCORE,
         "min_query_cover": DEFAULT_MIN_QUERY_COVER,
@@ -432,6 +551,14 @@ def main(argv: list[str] | None = None) -> int:
             blastp = _which("blastp", args.blastp)
             db_prefix = args.workdir / "blast_db" / "atlas"
             run_makeblastdb(makeblastdb, atlas_faa, db_prefix)
+            smoke = run_atlas_join_smoke(
+                blastp, db_prefix,
+                atlas_ids=atlas_ids,
+                atlas_set=atlas_set,
+                seqs=seqs,
+                workdir=args.workdir,
+                threads=args.threads,
+            )
             elapsed = run_blastp(
                 blastp, query_faa, db_prefix, hits_path,
                 threads=args.threads, max_target_seqs=args.max_target_seqs,
@@ -442,12 +569,14 @@ def main(argv: list[str] | None = None) -> int:
                 "makeblastdb": str(makeblastdb),
                 "evalue": args.evalue,
                 "wall_seconds": elapsed,
+                "atlas_join_smoke": smoke,
             }
         else:
             LOG.info("reusing BLAST hits %s", hits_path)
             side["arms"]["BLAST_gap"] = {"reuse_hits": str(hits_path)}
 
-        raw = d57.parse_diamond_hits(hits_path)
+        raw = parse_hits_normalized(hits_path)
+        join_info = assert_atlas_join(raw, atlas_set)
         pq, preds, stats = hits_to_predictions(
             query_ids=query_ids,
             raw_hits=raw,
@@ -462,6 +591,7 @@ def main(argv: list[str] | None = None) -> int:
         side["arms"]["BLAST_gap"] = {
             **(side["arms"].get("BLAST_gap") or {}),
             **stats,
+            "atlas_join": join_info,
             "hits_sha256": file_sha256(hits_path),
             "predictions_sha256": file_sha256(
                 args.out_dir / "BLAST_gap_predictions.tsv"
@@ -489,7 +619,8 @@ def main(argv: list[str] | None = None) -> int:
             LOG.info("reusing DIAMOND-ultra hits %s", hits_path)
             side["arms"]["DIAMOND_ultra_gap"] = {"reuse_hits": str(hits_path)}
 
-        raw = d57.parse_diamond_hits(hits_path)
+        raw = parse_hits_normalized(hits_path)
+        join_info = assert_atlas_join(raw, atlas_set)
         pq, preds, stats = hits_to_predictions(
             query_ids=query_ids,
             raw_hits=raw,
@@ -504,6 +635,7 @@ def main(argv: list[str] | None = None) -> int:
         side["arms"]["DIAMOND_ultra_gap"] = {
             **(side["arms"].get("DIAMOND_ultra_gap") or {}),
             **stats,
+            "atlas_join": join_info,
             "hits_sha256": file_sha256(hits_path),
             "predictions_sha256": file_sha256(
                 args.out_dir / "DIAMOND_ultra_gap_predictions.tsv"

@@ -81,8 +81,20 @@ command -v diamond >/dev/null 2>&1 || {
 }
 
 ATLAS_ARGS=()
-if [ -f "${ATLAS}" ]; then
-  ATLAS_ARGS=(--atlas-members "${ATLAS}")
+# B1: default atlas = 57 confirmation (all eligible development via 71.build_development_atlas).
+# Do NOT pass phase2_development_atlas_members.tsv (60) — that is label-filtered and
+# incomparable to the DIAMOND gap definition. Opt-in only for non-primary checks:
+#   FORCE_RETRIEVAL_ATLAS=1 sbatch --export=ALL submit/p0a/run_blast_gap_ceiling.sh
+if [ "${FORCE_RETRIEVAL_ATLAS:-0}" = "1" ]; then
+  if [ -f "${ATLAS}" ]; then
+    echo "WARN: FORCE_RETRIEVAL_ATLAS=1 — using label-filtered 60 members (non-primary)"
+    ATLAS_ARGS=(--atlas-members "${ATLAS}")
+  else
+    echo "ERROR: FORCE_RETRIEVAL_ATLAS=1 but missing ${ATLAS}" >&2
+    exit 1
+  fi
+else
+  echo "atlas_policy=57_eligible_development (omit --atlas-members)"
 fi
 
 echo "=== 71 search (BLAST + DIAMOND-ultra) ==="

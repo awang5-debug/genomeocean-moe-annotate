@@ -114,6 +114,42 @@ def test_no_hit_not_counted_correct():
         "abstain": "0", "predicted_broad_label": "enzyme",
         "true_broad_label": "enzyme",
     }) is True
+    # B3: sequence arm requires is_gap==0; soft abstain=0 alone is not a call
+    soft_gap = {
+        "abstain": "0", "is_gap": "1",
+        "predicted_broad_label": "enzyme", "true_broad_label": "enzyme",
+        "n_raw_hits": "3",
+    }
+    assert mod.broad_correct(soft_gap) is True  # MoE/BC3 path unchanged
+    assert mod.broad_correct(soft_gap, sequence_arm=True) is False
+    assert mod._is_called(soft_gap, sequence_arm=True) is False
+    hard_ok = {**soft_gap, "is_gap": "0"}
+    assert mod.broad_correct(hard_ok, sequence_arm=True) is True
+    assert mod._is_called(hard_ok, sequence_arm=True) is True
+    # hit_rate still counts raw hits even when still a formal gap
+    ids = ["q0"]
+    summ = mod.arm_summary(ids, {"q0": soft_gap}, sequence_arm=True)
+    assert summ["hit_rate"] == 1.0
+    assert summ["n_called"] == 0
+    assert summ["call_gate"] == "is_gap==0"
+
+
+def test_normalize_sseqid_and_atlas_join_assert():
+    mod = _load("c71", "71_blast_gap_ceiling.py")
+    assert mod.normalize_sseqid("lcl|cds_abc") == "cds_abc"
+    assert mod.normalize_sseqid("ref|XP_1.1|") == "XP_1.1"
+    assert mod.normalize_sseqid("plain_cds") == "plain_cds"
+    atlas = {"cds_abc", "other"}
+    ok = mod.assert_atlas_join({"q": [("cds_abc", 10.0, 0.9)]}, atlas)
+    assert ok["join_ok"] is True
+    assert ok["n_joinable_sseqid"] == 1
+    # empty hits OK
+    assert mod.assert_atlas_join({}, atlas)["join_ok"] is True
+    try:
+        mod.assert_atlas_join({"q": [("lcl|cds_abc", 10.0, 0.9)]}, atlas)
+        raise AssertionError("expected RuntimeError for non-joining prefixed ids")
+    except RuntimeError as e:
+        assert "false empty ceiling" in str(e) or "atlas_set" in str(e)
 
 
 def test_contingency_and_package_non_pass(tmp_path: Path):
@@ -127,6 +163,7 @@ def test_contingency_and_package_non_pass(tmp_path: Path):
             out[q] = {
                 "query_cds_id": q,
                 "abstain": "0" if ok or with_raw else "1",
+                "is_gap": "0" if (ok or with_raw) else "1",
                 "predicted_broad_label": "enzyme" if (ok or with_raw) else "",
                 "true_broad_label": "enzyme",
                 "n_raw_hits": "5" if with_raw else "0",
@@ -135,8 +172,10 @@ def test_contingency_and_package_non_pass(tmp_path: Path):
             if not ok and with_raw:
                 out[q]["predicted_broad_label"] = "TF"
                 out[q]["abstain"] = "0"
+                out[q]["is_gap"] = "0"
             if not with_raw:
                 out[q]["abstain"] = "1"
+                out[q]["is_gap"] = "1"
                 out[q]["predicted_broad_label"] = ""
         return out
 
@@ -163,6 +202,9 @@ def test_contingency_and_package_non_pass(tmp_path: Path):
     assert "DIAMOND_MoE_BC3" in pkg["forbidden"]
     assert "no_raw_alignment" in pkg["strata"]
     assert pkg["primary_interpretation"]["decision"] == "under_searched_gaps"
+    assert pkg["primary_interpretation"]["thresholds_are_provisional_heuristics"] is True
+    assert pkg["strata"]["no_raw_alignment"]["arms"]["BLAST_gap"]["call_gate"] == "is_gap==0"
+    assert pkg["strata"]["no_raw_alignment"]["arms"]["MoE_gap"]["call_gate"] == "abstain==0"
     c = pkg["strata"]["no_raw_alignment"]["contingency"]["BLAST_vs_MoE"]
     assert c["a_only"] >= 1
 
@@ -175,6 +217,26 @@ def test_contingency_and_package_non_pass(tmp_path: Path):
         provenance=None,
     )
     assert pkg2["primary_interpretation"]["decision"] == "hard_cases_remain"
+
+
+def test_atlas_join_smoke_helper(tmp_path: Path):
+    """Smoke helper rejects empty joinable hits without needing real blastp."""
+    mod = _load("c71", "71_blast_gap_ceiling.py")
+    atlas = {"a0", "a1", "a2"}
+    # Simulate broken IDs (prefixed) after a would-be smoke BLAST
+    try:
+        mod.assert_atlas_join(
+            {"a0": [("lcl|a1", 100.0, 0.9)], "a1": [("lcl|a0", 90.0, 0.8)]},
+            atlas,
+        )
+        raise AssertionError("expected fail-closed")
+    except RuntimeError:
+        pass
+    ok = mod.assert_atlas_join(
+        {"a0": [("a1", 100.0, 0.9)], "a1": [("a0", 90.0, 0.8)]},
+        atlas,
+    )
+    assert ok["n_joinable_sseqid"] >= 1
 
 
 def test_71_end_to_end_reuse_hits(tmp_path: Path):
@@ -266,10 +328,10 @@ def test_72_cli_with_fixtures(tmp_path: Path):
     ])
     blast = tmp_path / "blast.tsv"
     _write_tsv(blast, [
-        {"query_cds_id": "q1", "method": "BLAST_gap", "abstain": "0",
+        {"query_cds_id": "q1", "method": "BLAST_gap", "abstain": "0", "is_gap": "0",
          "predicted_broad_label": "enzyme", "true_broad_label": "enzyme",
          "n_raw_hits": "5"},
-        {"query_cds_id": "q2", "method": "BLAST_gap", "abstain": "1",
+        {"query_cds_id": "q2", "method": "BLAST_gap", "abstain": "1", "is_gap": "1",
          "predicted_broad_label": "", "true_broad_label": "enzyme",
          "n_raw_hits": "0"},
     ])

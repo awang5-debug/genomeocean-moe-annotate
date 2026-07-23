@@ -56,6 +56,8 @@ Also: Phase2 DIAMOND already uses `--sensitive` (`57_run_phase2_diamond.py`), no
 
 ### Search arms (same atlas, same postmask, same MV@k=10)
 
+**Atlas (locked):** Phase2 **confirmation** atlas = all eligible development CDS (`71.build_development_atlas` / `57`), **not** the label-filtered `60` / `phase2_development_atlas_members.tsv` list. Submit omits `--atlas-members` by default.
+
 | Arm | Tool | Role |
 |-----|------|------|
 | `BLAST_gap` | NCBI `blastp` vs development atlas FAA | Sensitivity ceiling |
@@ -63,7 +65,7 @@ Also: Phase2 DIAMOND already uses `--sensitive` (`57_run_phase2_diamond.py`), no
 | `MoE_gap` | Existing sealed gap MoE preds | Comparator |
 | `BC3_gap` | Existing sealed BC3 gap preds | Comparator (already product fill) |
 
-Reuse Phase2 postmask / majority-vote / abstain rules from DIAMOND (`topk=10`, bitscore/qcov gates). Do **not** invent a softer BLAST-only voting rule.
+Reuse Phase2 postmask / majority-vote / abstain rules from DIAMOND (`topk=10`, bitscore/qcov gates). Do **not** invent a softer BLAST-only voting rule. Sequence-arm called/correct in compare require `is_gap==0`; keep `hit_rate` (`n_raw_hits>0`) for the under-search hypothesis.
 
 ### Success metrics (pre-register; all reported)
 
