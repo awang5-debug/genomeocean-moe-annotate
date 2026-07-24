@@ -96,6 +96,8 @@ Root README (MoE training heritage + this branch’s retrieval work): [`README.m
 
 ### 4.1 Package on LRC → Google Drive / laptop (required)
 
+**Laptop note:** 512 GB free is enough for a full pack (features + optional shards/top-k/Pfam). Prefer Drive upload after download; do **not** push these tarballs to GitHub.
+
 **Restore into a clone (required):** clone/checkout `retrieval-based-pipeline-awang` **first**, then untar each archive at the repo root so paths land under `phase0/…`. Tarballs do **not** include `phase0/p0a` / `submit` source — that comes from git.
 
 On LRC — **dry-run first** (sizes + missing critical files, writes nothing):
