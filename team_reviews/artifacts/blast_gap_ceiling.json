@@ -1,0 +1,104 @@
+{
+  "claim": "blast_gap_ceiling_compare",
+  "workstream": "C",
+  "n_cohort": 3471,
+  "primary_stratum": "no_raw_alignment",
+  "product_pass_authorized": false,
+  "moe_as_default_gap_filler": false,
+  "phenotype_counts": {
+    "no_raw_alignment": 3471
+  },
+  "primary_interpretation": {
+    "decision": "mixed_recovery",
+    "thresholds_are_provisional_heuristics": true,
+    "threshold_policy": "hit_rate>=0.25 & coverage>=0.15 (and ultra contrasts) are provisional triage heuristics, not locked science",
+    "notes": [
+      "Partial BLAST recovery; report strata without product claims."
+    ],
+    "product_pass_authorized": false,
+    "moe_as_default_gap_filler": false
+  },
+  "claim_boundary": "Workstream C: sequence-search ceiling on DIAMOND gaps vs MoE/BC3. Does not authorize MoE Pass or DIAMOND_MoE_BC3. Primary science = no_raw_alignment; postmask_shortfall is not a DIAMOND-speed failure.",
+  "forbidden": [
+    "moe_product_pass",
+    "DIAMOND_MoE_BC3",
+    "blast_proves_moe_useless_without_bc3",
+    "softer_blast_voting"
+  ],
+  "strata": {
+    "no_raw_alignment": {
+      "n": 3471,
+      "arms": {
+        "BLAST_gap": {
+          "hit_rate": 0.299,
+          "coverage": 0.015,
+          "precision_among_called": 1.0,
+          "n_correct": 52,
+          "call_gate": "is_gap==0"
+        },
+        "DIAMOND_ultra_gap": {
+          "hit_rate": 0.188,
+          "coverage": 0.002,
+          "precision_among_called": 0.833,
+          "n_correct": 5,
+          "call_gate": "is_gap==0"
+        },
+        "MoE_gap": {
+          "hit_rate": 0.0,
+          "coverage": 1.0,
+          "precision_among_called": 0.286,
+          "n_correct": 993,
+          "call_gate": "abstain==0"
+        },
+        "BC3_gap": {
+          "hit_rate": 0.0,
+          "coverage": 1.0,
+          "precision_among_called": 0.381,
+          "n_correct": 1323,
+          "call_gate": "abstain==0"
+        }
+      },
+      "contingency": {
+        "BLAST_vs_MoE": {
+          "a_name": "BLAST_gap",
+          "b_name": "MoE_gap",
+          "both_correct": 7,
+          "a_only": 45,
+          "b_only": 986,
+          "neither": 2431,
+          "n_evaluable": 3469
+        },
+        "BLAST_vs_BC3": {
+          "a_name": "BLAST_gap",
+          "b_name": "BC3_gap",
+          "both_correct": 19,
+          "a_only": 33,
+          "b_only": 1304,
+          "neither": 2113,
+          "n_evaluable": 3469
+        },
+        "MoE_vs_BC3": {
+          "a_name": "MoE_gap",
+          "b_name": "BC3_gap",
+          "both_correct": 764,
+          "a_only": 229,
+          "b_only": 559,
+          "neither": 1917,
+          "n_evaluable": 3469
+        },
+        "BLAST_vs_DIAMOND_ultra": {
+          "a_name": "BLAST_gap",
+          "b_name": "DIAMOND_ultra_gap",
+          "both_correct": 3,
+          "a_only": 49,
+          "b_only": 2,
+          "neither": 3417,
+          "n_evaluable": 3471
+        }
+      }
+    }
+  },
+  "lrc_job": "24212432",
+  "code_commit_at_run": "85c2e3630be40e768d68d06859defe7ecdd1fe14",
+  "sync_note": "Reconstructed on Dori from LRC report text for GitHub sync 2026-07-23; replace with byte-identical LRC JSON if re-copied."
+}
