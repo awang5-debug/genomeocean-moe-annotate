@@ -1,7 +1,7 @@
 # GenomeOcean MoE retrieval annotator — full project report (handover)
 
 **Audience:** LeAnn Lindsey (continuation) + advisors  
-**Intern:** Andrew Wang (`awang5`)  
+**Intern:** Anthony Wang (`awang5`)  
 **Branch:** `retrieval-based-pipeline-awang`  
 **Repo:** https://github.com/jgi-genomeocean/genomeocean-moe-j  
 **Companion index:** [`../../HANDOVER.md`](../../HANDOVER.md)  

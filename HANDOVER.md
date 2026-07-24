@@ -1,6 +1,6 @@
 # Internship handover — GenomeOcean MoE retrieval annotator
 
-**Intern:** Andrew Wang (`awang5`)  
+**Intern:** Anthony Wang (`awang5`)  
 **Branch:** `retrieval-based-pipeline-awang`  
 **Repo:** https://github.com/jgi-genomeocean/genomeocean-moe-j  
 **Primary science contact for continuation:** LeAnn Lindsey (JGI) — confirm LBL username before ACLs  
