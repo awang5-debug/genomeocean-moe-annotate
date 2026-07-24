@@ -8,7 +8,10 @@
 - **Dori (code + docs):** `/clusterfs/jgi/groups/gentech/homes/awang5/genomeocean-moe-j`
 - **LRC (compute + expensive artifacts):** `/global/scratch/users/awang5/genomeocean-moe-j`
 
-This document is the index of **what to keep**, **how to reproduce**, and **what to delete** when cleaning LRC.
+This document is the **transfer checklist** (what to pack, where it goes, what to delete).
+
+**Full narrative + script/data catalog:** [`team_reviews/handover/PROJECT_FULL_REPORT.md`](team_reviews/handover/PROJECT_FULL_REPORT.md)  
+**Dori vs LRC data status:** [`team_reviews/handover/DATA_STATUS.md`](team_reviews/handover/DATA_STATUS.md)
 
 ---
 
@@ -90,39 +93,49 @@ Root README (MoE training heritage + this branch’s retrieval work): [`README.m
 
 **Do not treat the Dori clone as the data handoff.** Package from LRC, then upload to Google Drive (large) + commit `github_safe/` to GitHub (small).
 
-### 4.1 Package on LRC → Google Drive (required)
+### 4.1 Package on LRC → Google Drive / laptop (required)
 
-On LRC (short commands):
+**Laptop note:** 512 GB free is enough for a full pack (features + optional shards/top-k/Pfam). Prefer Drive upload after download; do **not** push these tarballs to GitHub.
+
+On LRC — **dry-run first** (sizes + missing critical files, writes nothing):
 
 ```bash
 cd /global/scratch/users/awang5/genomeocean-moe-j
 git pull origin retrieval-based-pipeline-awang
-bash submit/p0a/package_leann_handover.sh
+DRY_RUN=1 bash submit/p0a/package_leann_handover.sh
 ```
 
-Optional fuller package (shards + genomes + Pfam + huge top-k TSVs):
+Then pack (recommended full set for LeAnn):
 
 ```bash
 INCLUDE_SHARDS=1 INCLUDE_TOPK=1 INCLUDE_GENOMES=1 bash submit/p0a/package_leann_handover.sh
 ```
 
-Output folder:
+Smaller default (no shards / top-k / genomes / Pfam):
+
+```bash
+bash submit/p0a/package_leann_handover.sh
+```
+
+**Output folder (clear name):**
 
 `phase0/archive/leann_handover_<stamp>/`
 
 | File | Contents |
 |------|----------|
-| `01_test_data.tar.gz` | CDS/protein sequences, metadata, labels, splits, identity |
-| `02_moe_features.tar.gz` | MoE F1–F9 (+ BC baselines) |
-| `03_results_metrics.tar.gz` | Metrics / hit@k summaries, reports, artifacts |
-| `04_phase2_product.tar.gz` | Phase2 DIAMOND / gap / retrieval_phase2 |
-| `05_hmmer.tar.gz` | HMMER domtbl + Phase2 family labels |
-| `INDEX.md` / `INVENTORY.txt` / `CHECKSUMS.sha256` | Manifest |
-| `github_safe/` | ≤5 MiB files safe for GitHub |
+| `README_START_HERE.md` | Human index written at pack time |
+| `00_docs_talks_figures.tar.gz` | HANDOVER, full report, talks/posters, figures, `team_reviews/` |
+| `01_cds_sequences_labels_splits.tar.gz` | CDS/protein FASTA, metadata, labels, splits, identity |
+| `02_moe_and_baseline_features.tar.gz` | MoE `F1`–`F9` + BC baselines (+ shards if requested) |
+| `03_retrieval_metrics_and_reports.tar.gz` | hit@k / metrics / reports (top-k if requested) |
+| `04_phase2_diamond_gap_product.tar.gz` | Phase2 DIAMOND / gap / retrieval_phase2 |
+| `05_hmmer_pfam_labels.tar.gz` | HMMER domtbl + Phase2 family labels |
+| `INVENTORY.txt` / `CHECKSUMS.sha256` | Manifest + checksums |
+| `github_safe/` | ≤5 MiB files optional for GitHub |
 
-Upload **that whole folder** to the shared Google Drive and send LeAnn the link.
+Each tarball contains a `LABEL.txt`. Upload **the whole folder** to Google Drive (or copy to laptop then Drive).
 
-Read `INVENTORY.txt` — any `MISSING_CRITICAL` line (especially `F1.npy` / `F7.npy` / `cds_phase2`) means packaging ran before data existed; fix and re-run.
+Read `INVENTORY.txt` for `MISSING_CRITICAL` (especially `F1.npy` / `F7.npy` / `cds_phase2`).
 
 ### 4.2 GitHub (small results only)
 

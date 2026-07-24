@@ -1,36 +1,37 @@
 #!/usr/bin/env bash
 # Package LeAnn handover data from LRC (sequences, labels, MoE features, metrics).
 #
-# Run on LRC login node (not Dori — most gold data lives only on LRC):
+# Docs:
+#   HANDOVER.md
+#   team_reviews/handover/PROJECT_FULL_REPORT.md
+#   team_reviews/handover/DATA_STATUS.md
+#
+# Run on LRC login node:
 #   cd /global/scratch/users/awang5/genomeocean-moe-j
-#   bash submit/p0a/package_leann_handover.sh
+#   DRY_RUN=1 bash submit/p0a/package_leann_handover.sh    # sizes only
+#   bash submit/p0a/package_leann_handover.sh               # default pack
+#   INCLUDE_SHARDS=1 INCLUDE_TOPK=1 INCLUDE_GENOMES=1 \
+#     bash submit/p0a/package_leann_handover.sh             # full laptop/Drive pack
 #
-# Outputs under:
+# Output folder (clear name):
 #   phase0/archive/leann_handover_<stamp>/
-#     INVENTORY.txt          what was found / missing
-#     CHECKSUMS.sha256       sha256 of every packaged file
-#     INDEX.md               human index for Google Drive
-#     01_test_data.tar.gz    CDS sequences + metadata + labels + splits + identity
-#     02_moe_features.tar.gz F1–F9 (+ BC views if present); optional shards
-#     03_results_metrics.tar.gz metrics / hit@k / summaries (excludes huge top-k dumps)
-#     04_phase2_product.tar.gz Phase2 CDS/DIAMOND/gap/seal artifacts
-#     05_hmmer.tar.gz        HMMER domtbl + labels_phase2 (if present)
-#     github_safe/           small files safe to commit / rsync to Dori → GitHub
-#
-# Optional:
-#   INCLUDE_SHARDS=1 bash submit/p0a/package_leann_handover.sh
-#   INCLUDE_TOPK=1   bash submit/p0a/package_leann_handover.sh
-#   INCLUDE_GENOMES=1 bash submit/p0a/package_leann_handover.sh
-#
-# After packaging:
-#   1) Upload the *.tar.gz + INDEX.md + CHECKSUMS.sha256 to shared Google Drive
-#   2) On Dori: rsync github_safe/ into the repo and commit (see HANDOVER.md)
+#     README_START_HERE.md
+#     INVENTORY.txt
+#     CHECKSUMS.sha256
+#     00_docs_talks_figures.tar.gz
+#     01_cds_sequences_labels_splits.tar.gz
+#     02_moe_and_baseline_features.tar.gz
+#     03_retrieval_metrics_and_reports.tar.gz
+#     04_phase2_diamond_gap_product.tar.gz
+#     05_hmmer_pfam_labels.tar.gz
+#     github_safe/
 
 set -euo pipefail
 
 INCLUDE_SHARDS="${INCLUDE_SHARDS:-0}"
 INCLUDE_TOPK="${INCLUDE_TOPK:-0}"
 INCLUDE_GENOMES="${INCLUDE_GENOMES:-0}"
+DRY_RUN="${DRY_RUN:-0}"
 
 if [ -n "${SLURM_SUBMIT_DIR:-}" ] && [ -d "${SLURM_SUBMIT_DIR}/phase0" ]; then
   REPO_DIR="${SLURM_SUBMIT_DIR}"
@@ -44,11 +45,16 @@ OUT_ROOT="${PHASE0_HANDOVER_DIR:-${REPO_DIR}/phase0/archive/leann_handover_${STA
 STAGING="${OUT_ROOT}/.staging"
 SAFE="${OUT_ROOT}/github_safe"
 INV="${OUT_ROOT}/INVENTORY.txt"
-INDEX="${OUT_ROOT}/INDEX.md"
+INDEX="${OUT_ROOT}/README_START_HERE.md"
 SUMS="${OUT_ROOT}/CHECKSUMS.sha256"
 
-mkdir -p "${STAGING}"/{01_test_data,02_moe_features,03_results_metrics,04_phase2_product,05_hmmer} \
-         "${SAFE}/team_reviews/artifacts" "${SAFE}/phase0/reports" "${SAFE}/phase0/retrieval"
+# Clear bucket names (also used as tar basenames)
+B00="00_docs_talks_figures"
+B01="01_cds_sequences_labels_splits"
+B02="02_moe_and_baseline_features"
+B03="03_retrieval_metrics_and_reports"
+B04="04_phase2_diamond_gap_product"
+B05="05_hmmer_pfam_labels"
 
 GIT_SHA="unknown"
 GIT_BRANCH="unknown"
@@ -56,6 +62,73 @@ if command -v git >/dev/null 2>&1 && git -C "${REPO_DIR}" rev-parse HEAD >/dev/n
   GIT_SHA="$(git -C "${REPO_DIR}" rev-parse HEAD)"
   GIT_BRANCH="$(git -C "${REPO_DIR}" rev-parse --abbrev-ref HEAD)"
 fi
+
+echo "=============================================="
+echo " LeAnn handover packer"
+echo " repo:   ${REPO_DIR}"
+echo " git:    ${GIT_BRANCH} @ ${GIT_SHA}"
+echo " dry:    ${DRY_RUN}"
+echo " shards: ${INCLUDE_SHARDS}  topk: ${INCLUDE_TOPK}  genomes: ${INCLUDE_GENOMES}"
+echo "=============================================="
+
+if [ "${DRY_RUN}" = "1" ]; then
+  echo ""
+  echo "=== DRY RUN: sizes of key LRC paths (nothing written) ==="
+  for p in \
+    phase0/cds \
+    phase0/cds_phase2 \
+    phase0/labels \
+    phase0/labels_phase2 \
+    phase0/identity \
+    phase0/identity_phase2 \
+    phase0/features \
+    phase0/features_phase2 \
+    phase0/features/routing_shards \
+    phase0/retrieval \
+    phase0/retrieval_phase2 \
+    phase0/diamond \
+    phase0/diamond_phase2 \
+    phase0/reports \
+    phase0/genomes \
+    phase0/data/pfam \
+    phase0/.scratch/hmmer_phase2 \
+    phase0/.scratch/hmmer_phase2_resume \
+    team_reviews
+  do
+    if [ -e "${REPO_DIR}/${p}" ]; then
+      du -sh "${REPO_DIR}/${p}" 2>/dev/null || true
+    else
+      echo "MISSING  ${p}"
+    fi
+  done
+  echo ""
+  echo "Critical files:"
+  for f in \
+    phase0/cds/cds_metadata.tsv \
+    phase0/cds/protein_sequences.faa \
+    phase0/cds/cds_vectors.npz \
+    phase0/features/F1.npy \
+    phase0/features/F7.npy \
+    phase0/features/F9.npy \
+    phase0/features/feature_manifest.json \
+    phase0/cds_phase2/cds_metadata.tsv \
+    phase0/labels_phase2/family_labels_hmmer.tsv \
+    phase0/retrieval/moe_native_metrics.tsv
+  do
+    if [ -e "${REPO_DIR}/${f}" ]; then
+      ls -lh "${REPO_DIR}/${f}"
+    else
+      echo "MISSING_CRITICAL  ${f}"
+    fi
+  done
+  echo ""
+  echo "Next: run without DRY_RUN=1 (add INCLUDE_SHARDS=1 INCLUDE_TOPK=1 INCLUDE_GENOMES=1 for full pack)."
+  exit 0
+fi
+
+mkdir -p "${STAGING}/${B00}" "${STAGING}/${B01}" "${STAGING}/${B02}" \
+         "${STAGING}/${B03}" "${STAGING}/${B04}" "${STAGING}/${B05}" \
+         "${SAFE}/team_reviews/artifacts" "${SAFE}/phase0/reports" "${SAFE}/phase0/retrieval"
 
 copy_path() {
   local rel="$1"
@@ -98,6 +171,20 @@ copy_safe_file() {
   fi
 }
 
+write_label() {
+  local bucket="$1"
+  local title="$2"
+  local desc="$3"
+  cat > "${STAGING}/${bucket}/LABEL.txt" <<EOF
+ARCHIVE: ${bucket}.tar.gz
+TITLE: ${title}
+DESCRIPTION: ${desc}
+GIT: ${GIT_BRANCH} @ ${GIT_SHA}
+CREATED_UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+SEE_ALSO: README_START_HERE.md in parent folder; team_reviews/handover/PROJECT_FULL_REPORT.md
+EOF
+}
+
 {
   echo "LeAnn handover package inventory"
   echo "created_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -113,7 +200,33 @@ copy_safe_file() {
 
 echo ">>> Packaging into ${OUT_ROOT}"
 
-echo ">>> 01_test_data"
+# ----- 00 docs / talks / figures -----
+echo ">>> ${B00}"
+write_label "${B00}" "Docs, talks, posters, figures, sealed artifacts" \
+  "Presentations, HANDOVER, full project report, team_reviews tips, talk figures, sealed JSON/MD artifacts."
+for f in HANDOVER.md seal.md \
+  team_reviews/handover/PROJECT_FULL_REPORT.md \
+  team_reviews/handover/DATA_STATUS.md
+do
+  copy_path "${f}" "${B00}" || true
+done
+copy_tree_if team_reviews "${B00}" || true
+copy_tree_if phase0/reports/figures "${B00}" || true
+for f in \
+  phase0/reports/team_talk_15min_jgi.pptx \
+  phase0/reports/team_talk_15min_script.md \
+  phase0/reports/team_status_report.html \
+  phase0/reports/team_status_report.pptx \
+  phase0/reports/f9_experiment_report.md \
+  Final_Phase0_MoE_Annotation_Plan.pdf
+do
+  copy_path "${f}" "${B00}" || true
+done
+
+# ----- 01 CDS / labels / splits / identity -----
+echo ">>> ${B01}"
+write_label "${B01}" "Test sequences + known labels + splits + identity" \
+  "CDS/protein FASTA, cds_metadata, labels, splits, MMseqs identity clusters (Phase1 + Phase2)."
 for f in \
   phase0/cds/cds_metadata.tsv \
   phase0/cds/cds_metadata.provenance.json \
@@ -129,19 +242,22 @@ for f in \
   phase0/data/phase2_panel_manifest.tsv \
   phase0/data/phase2_candidate_genomes.tsv
 do
-  copy_path "${f}" 01_test_data || true
+  copy_path "${f}" "${B01}" || true
 done
-copy_tree_if phase0/labels 01_test_data || true
-copy_tree_if phase0/labels_phase2 01_test_data || true
-copy_tree_if phase0/splits 01_test_data || true
-copy_tree_if phase0/splits_phase2 01_test_data || true
-copy_tree_if phase0/identity 01_test_data || true
-copy_tree_if phase0/identity_phase2 01_test_data || true
+copy_tree_if phase0/labels "${B01}" || true
+copy_tree_if phase0/labels_phase2 "${B01}" || true
+copy_tree_if phase0/splits "${B01}" || true
+copy_tree_if phase0/splits_phase2 "${B01}" || true
+copy_tree_if phase0/identity "${B01}" || true
+copy_tree_if phase0/identity_phase2 "${B01}" || true
 if [ "${INCLUDE_GENOMES}" = "1" ]; then
-  copy_tree_if phase0/genomes 01_test_data || true
+  copy_tree_if phase0/genomes "${B01}" || true
 fi
 
-echo ">>> 02_moe_features"
+# ----- 02 MoE + baseline features -----
+echo ">>> ${B02}"
+write_label "${B02}" "MoE feature matrices + composition baselines" \
+  "F1–F9 .npy (expensive GPU), BC* baselines, feature_manifest; optional routing_shards."
 for f in \
   phase0/features/F1.npy \
   phase0/features/F2.npy \
@@ -158,54 +274,61 @@ for f in \
   phase0/features/feature_verify_report.md \
   phase0/features/baseline_views.json
 do
-  copy_path "${f}" 02_moe_features || true
+  copy_path "${f}" "${B02}" || true
 done
-# BC baselines
 if [ -d "${REPO_DIR}/phase0/features" ]; then
-  mkdir -p "${STAGING}/02_moe_features/phase0/features"
+  mkdir -p "${STAGING}/${B02}/phase0/features"
   shopt -s nullglob
   for f in "${REPO_DIR}"/phase0/features/BC*.npz; do
-    cp -a "${f}" "${STAGING}/02_moe_features/phase0/features/"
+    cp -a "${f}" "${STAGING}/${B02}/phase0/features/"
     echo "OK   phase0/features/$(basename "${f}")" >> "${INV}"
   done
   shopt -u nullglob
 fi
-copy_tree_if phase0/features_phase2 02_moe_features || true
-copy_tree_if phase0/features/routing_merged 02_moe_features || true
+copy_tree_if phase0/features_phase2 "${B02}" || true
+copy_tree_if phase0/features/routing_merged "${B02}" || true
 if [ "${INCLUDE_SHARDS}" = "1" ]; then
-  copy_tree_if phase0/features/routing_shards 02_moe_features || true
+  copy_tree_if phase0/features/routing_shards "${B02}" || true
 fi
 
-echo ">>> 03_results_metrics"
-copy_tree_if phase0/retrieval 03_results_metrics || true
-# Drop huge top-k by default after copy (saves Drive space)
-if [ "${INCLUDE_TOPK}" != "1" ] && [ -d "${STAGING}/03_results_metrics/phase0/retrieval" ]; then
-  find "${STAGING}/03_results_metrics/phase0/retrieval" -type f \
+# ----- 03 metrics / reports -----
+echo ">>> ${B03}"
+write_label "${B03}" "Retrieval metrics (hit@k etc.) + reports" \
+  "Metrics TSVs and markdown/JSON summaries. Large top-k/per-query tables only if INCLUDE_TOPK=1."
+copy_tree_if phase0/retrieval "${B03}" || true
+if [ "${INCLUDE_TOPK}" != "1" ] && [ -d "${STAGING}/${B03}/phase0/retrieval" ]; then
+  find "${STAGING}/${B03}/phase0/retrieval" -type f \
     \( -name 'retrieval_topk*.tsv' -o -name '*per_query*.tsv' -o -name 'retrieval_extra_*.tsv' \) \
     -delete 2>/dev/null || true
   echo "NOTE dropped large top-k / per-query TSVs (set INCLUDE_TOPK=1 to keep)" >> "${INV}"
 fi
-copy_tree_if phase0/reports 03_results_metrics || true
-copy_tree_if team_reviews/artifacts 03_results_metrics || true
-copy_path seal.md 03_results_metrics || true
-copy_path HANDOVER.md 03_results_metrics || true
+copy_tree_if phase0/reports "${B03}" || true
+copy_tree_if team_reviews/artifacts "${B03}" || true
+copy_path seal.md "${B03}" || true
+copy_path HANDOVER.md "${B03}" || true
+copy_path team_reviews/handover/PROJECT_FULL_REPORT.md "${B03}" || true
 
-echo ">>> 04_phase2_product"
-copy_tree_if phase0/diamond 04_phase2_product || true
-copy_tree_if phase0/diamond_phase2 04_phase2_product || true
-copy_tree_if phase0/retrieval_phase2 04_phase2_product || true
-copy_tree_if phase0/calibration 04_phase2_product || true
-copy_tree_if phase0/atlas 04_phase2_product || true
+# ----- 04 Phase2 DIAMOND / gaps -----
+echo ">>> ${B04}"
+write_label "${B04}" "Phase2 DIAMOND + gap product outputs" \
+  "diamond/, diamond_phase2/, retrieval_phase2/, calibration/, atlas/ — product B/C/E inputs."
+copy_tree_if phase0/diamond "${B04}" || true
+copy_tree_if phase0/diamond_phase2 "${B04}" || true
+copy_tree_if phase0/retrieval_phase2 "${B04}" || true
+copy_tree_if phase0/calibration "${B04}" || true
+copy_tree_if phase0/atlas "${B04}" || true
 
-echo ">>> 05_hmmer"
-# labels_phase2 also in 01; keep HMMER heavy outputs here
+# ----- 05 HMMER -----
+echo ">>> ${B05}"
+write_label "${B05}" "HMMER Pfam domtbl + Phase2 family labels" \
+  "Expensive hmmscan outputs (partial/remaining/merged) and labels_phase2. Refresh after resume job finishes."
 if [ -d "${REPO_DIR}/phase0/.scratch/hmmer_phase2_resume" ]; then
-  mkdir -p "${STAGING}/05_hmmer/phase0/.scratch/hmmer_phase2_resume"
+  mkdir -p "${STAGING}/${B05}/phase0/.scratch/hmmer_phase2_resume"
   for f in pfam.partial.domtblout pfam.remaining.domtblout pfam.merged.domtblout \
-           done_ids.txt run_resume.sh submit.sbatch; do
+           done_ids.txt remaining.faa run_resume.sh submit.sbatch; do
     if [ -e "${REPO_DIR}/phase0/.scratch/hmmer_phase2_resume/${f}" ]; then
       cp -a "${REPO_DIR}/phase0/.scratch/hmmer_phase2_resume/${f}" \
-        "${STAGING}/05_hmmer/phase0/.scratch/hmmer_phase2_resume/"
+        "${STAGING}/${B05}/phase0/.scratch/hmmer_phase2_resume/"
       echo "OK   phase0/.scratch/hmmer_phase2_resume/${f}" >> "${INV}"
     else
       echo "MISS phase0/.scratch/hmmer_phase2_resume/${f}" >> "${INV}"
@@ -213,22 +336,20 @@ if [ -d "${REPO_DIR}/phase0/.scratch/hmmer_phase2_resume" ]; then
   done
 fi
 if [ -f "${REPO_DIR}/phase0/.scratch/hmmer_phase2/pfam.domtblout" ]; then
-  mkdir -p "${STAGING}/05_hmmer/phase0/.scratch/hmmer_phase2"
+  mkdir -p "${STAGING}/${B05}/phase0/.scratch/hmmer_phase2"
   cp -a "${REPO_DIR}/phase0/.scratch/hmmer_phase2/pfam.domtblout" \
-    "${STAGING}/05_hmmer/phase0/.scratch/hmmer_phase2/"
+    "${STAGING}/${B05}/phase0/.scratch/hmmer_phase2/"
   echo "OK   phase0/.scratch/hmmer_phase2/pfam.domtblout" >> "${INV}"
 fi
-copy_tree_if phase0/labels_phase2 05_hmmer || true
-if [ -f "${REPO_DIR}/phase0/data/pfam/Pfam-A.hmm" ]; then
-  # Pfam is large; record path only unless INCLUDE_GENOMES (reuse flag as "include bulky refs")
-  if [ "${INCLUDE_GENOMES}" = "1" ]; then
-    copy_path phase0/data/pfam/Pfam-A.hmm 05_hmmer || true
-  else
-    echo "NOTE skip Pfam-A.hmm (set INCLUDE_GENOMES=1 to include); path=phase0/data/pfam/Pfam-A.hmm" >> "${INV}"
-  fi
+copy_tree_if phase0/labels_phase2 "${B05}" || true
+if [ "${INCLUDE_GENOMES}" = "1" ] && [ -f "${REPO_DIR}/phase0/data/pfam/Pfam-A.hmm" ]; then
+  copy_path phase0/data/pfam/Pfam-A.hmm "${B05}" || true
+else
+  echo "NOTE skip Pfam-A.hmm unless INCLUDE_GENOMES=1" >> "${INV}"
 fi
 
-echo ">>> github_safe mirror (<=5 MiB each)"
+# ----- github_safe -----
+echo ">>> github_safe"
 for f in \
   phase0/retrieval/moe_native_metrics.tsv \
   phase0/retrieval/moe_hard_identity_metrics.tsv \
@@ -238,19 +359,17 @@ for f in \
   phase0/retrieval/retrieval_metrics.tsv \
   phase0/retrieval/retrieval_metrics_sweep.tsv \
   phase0/retrieval/head_to_head_metrics.tsv \
-  phase0/retrieval/broad_per_category.tsv \
-  phase0/retrieval/broad_per_category_hybrid.tsv \
   phase0/reports/moe_native_summary.md \
   phase0/reports/moe_hard_identity_summary.md \
   phase0/reports/geometry_retrieval_summary.json \
   phase0/reports/geometry_retrieval_summary.md \
   phase0/reports/metrics_test.json \
   phase0/reports/metrics_calibration.json \
-  phase0/reports/f9_experiment_report.md \
-  phase0/reports/f1f7_rigorous_summary.md \
   phase0/features/feature_manifest.json \
   seal.md \
-  HANDOVER.md
+  HANDOVER.md \
+  team_reviews/handover/PROJECT_FULL_REPORT.md \
+  team_reviews/handover/DATA_STATUS.md
 do
   copy_safe_file "${f}"
 done
@@ -266,20 +385,8 @@ if [ -d "${REPO_DIR}/team_reviews/artifacts" ]; then
   done
   shopt -u nullglob
 fi
-shopt -s nullglob
-for f in \
-  "${REPO_DIR}"/phase0/reports/*summary* \
-  "${REPO_DIR}"/phase0/reports/f9* \
-  "${REPO_DIR}"/phase0/reports/f1f7* \
-  "${REPO_DIR}"/phase0/reports/phase2* \
-  "${REPO_DIR}"/phase0/reports/validation*
-do
-  [ -f "${f}" ] || continue
-  rel="${f#${REPO_DIR}/}"
-  copy_safe_file "${rel}"
-done
-shopt -u nullglob
 
+# ----- tarballs -----
 echo ">>> creating tarballs"
 tar_one() {
   local name="$1"
@@ -294,63 +401,72 @@ tar_one() {
   echo "TAR  ${name}.tar.gz" >> "${INV}"
 }
 
-tar_one 01_test_data
-tar_one 02_moe_features
-tar_one 03_results_metrics
-tar_one 04_phase2_product
-tar_one 05_hmmer
+tar_one "${B00}"
+tar_one "${B01}"
+tar_one "${B02}"
+tar_one "${B03}"
+tar_one "${B04}"
+tar_one "${B05}"
 
 (
   cd "${OUT_ROOT}"
-  sha256sum INVENTORY.txt ./*.tar.gz 2>/dev/null || true
+  sha256sum README_START_HERE.md INVENTORY.txt ./*.tar.gz 2>/dev/null || true
   if [ -d github_safe ]; then
     find github_safe -type f | sort | xargs -r sha256sum
   fi
-) > "${SUMS}"
+) > "${SUMS}" || true
 
 MISS_COUNT="$(grep -c '^MISS ' "${INV}" || true)"
 OK_COUNT="$(grep -c '^OK   ' "${INV}" || true)"
 
 {
-  echo "# LeAnn handover package"
+  echo "# START HERE — LeAnn handover package"
   echo ""
+  echo "- **Folder:** \`$(basename "${OUT_ROOT}")\`"
   echo "- **created_utc:** $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo "- **git:** \`${GIT_BRANCH}\` @ \`${GIT_SHA}\`"
-  echo "- **source:** \`${REPO_DIR}\`"
-  echo "- **files copied OK:** ${OK_COUNT}"
-  echo "- **paths missing:** ${MISS_COUNT} (see INVENTORY.txt)"
+  echo "- **source_host_path:** \`${REPO_DIR}\`"
+  echo "- **copied OK:** ${OK_COUNT} | **missing paths:** ${MISS_COUNT}"
   echo ""
-  echo "## Upload to Google Drive"
+  echo "## Read these first"
   echo ""
-  echo "Upload this entire folder (all \`*.tar.gz\` + \`INDEX.md\` + \`INVENTORY.txt\` + \`CHECKSUMS.sha256\`)."
+  echo "1. \`HANDOVER.md\` (checklist) — also inside \`${B00}.tar.gz\`"
+  echo "2. \`team_reviews/handover/PROJECT_FULL_REPORT.md\` (narrative + script catalog)"
+  echo "3. \`INVENTORY.txt\` (every OK/MISS path)"
+  echo "4. Each tarball’s \`LABEL.txt\`"
   echo ""
-  echo "| Archive | Contents |"
-  echo "|---------|----------|"
-  echo "| \`01_test_data.tar.gz\` | CDS/protein FASTA, metadata, labels, splits, identity |"
-  echo "| \`02_moe_features.tar.gz\` | MoE F1–F9 (+ BC* baselines); shards if INCLUDE_SHARDS=1 |"
-  echo "| \`03_results_metrics.tar.gz\` | metrics / hit@k tables, summaries, artifacts |"
-  echo "| \`04_phase2_product.tar.gz\` | Phase2 DIAMOND / gap / retrieval_phase2 / calibration |"
-  echo "| \`05_hmmer.tar.gz\` | HMMER domtbl + Phase2 family labels |"
+  echo "## Archives (upload all to Google Drive)"
   echo ""
-  echo "## Restore"
+  echo "| Archive | What LeAnn gets |"
+  echo "|---------|-----------------|"
+  echo "| \`${B00}.tar.gz\` | Docs, talks, posters, figures, sealed artifacts |"
+  echo "| \`${B01}.tar.gz\` | CDS/protein sequences, metadata, labels, splits, identity |"
+  echo "| \`${B02}.tar.gz\` | MoE F1–F9 + BC baselines (GPU-expensive) |"
+  echo "| \`${B03}.tar.gz\` | hit@k / metrics / reports |"
+  echo "| \`${B04}.tar.gz\` | Phase2 DIAMOND + gap product outputs |"
+  echo "| \`${B05}.tar.gz\` | HMMER Pfam domtbl + Phase2 family labels |"
+  echo ""
+  echo "## Restore into a repo clone"
   echo ""
   echo '```bash'
   echo "cd /path/to/genomeocean-moe-j"
-  echo "tar -xzf 01_test_data.tar.gz"
-  echo "tar -xzf 02_moe_features.tar.gz"
-  echo "tar -xzf 03_results_metrics.tar.gz"
-  echo "tar -xzf 04_phase2_product.tar.gz"
-  echo "tar -xzf 05_hmmer.tar.gz"
+  echo "tar -xzf ${B00}.tar.gz"
+  echo "tar -xzf ${B01}.tar.gz"
+  echo "tar -xzf ${B02}.tar.gz"
+  echo "tar -xzf ${B03}.tar.gz"
+  echo "tar -xzf ${B04}.tar.gz"
+  echo "tar -xzf ${B05}.tar.gz"
   echo '```'
   echo ""
-  echo "## GitHub (small only)"
+  echo "## Laptop / Drive note"
   echo ""
-  echo "Copy \`github_safe/\` into the repo on Dori and commit. Do **not** commit \`*.npy\` / \`*.faa\` / huge top-k TSVs."
+  echo "These archives are intended for **Google Drive** (or laptop staging). Do **not** git-push \`*.npy\` / \`*.faa\` / huge top-k TSVs."
+  echo "512 GB free on a laptop is enough for a full pack (\`INCLUDE_SHARDS=1 INCLUDE_TOPK=1 INCLUDE_GENOMES=1\`)."
   echo ""
   echo "## Critical missing paths"
   echo ""
   echo '```'
-  grep '^MISS ' "${INV}" | head -80 || echo "(none)"
+  grep '^MISS \|^MISSING_CRITICAL' "${INV}" | head -100 || echo "(none listed)"
   echo '```'
   echo ""
   echo "## Tarball sizes"
@@ -366,6 +482,7 @@ OK_COUNT="$(grep -c '^OK   ' "${INV}" || true)"
   for f in \
     phase0/cds/cds_metadata.tsv \
     phase0/cds/protein_sequences.faa \
+    phase0/cds/cds_vectors.npz \
     phase0/features/F1.npy \
     phase0/features/F7.npy \
     phase0/features/F9.npy \
@@ -382,13 +499,21 @@ OK_COUNT="$(grep -c '^OK   ' "${INV}" || true)"
   done
 } | tee -a "${INV}"
 
+# checksums were written before README existed; refresh
+(
+  cd "${OUT_ROOT}"
+  sha256sum README_START_HERE.md INVENTORY.txt ./*.tar.gz 2>/dev/null || true
+  if [ -d github_safe ]; then
+    find github_safe -type f | sort | xargs -r sha256sum
+  fi
+) > "${SUMS}"
+
 rm -rf "${STAGING}"
 
 echo ""
 echo "DONE: ${OUT_ROOT}"
-echo "Read: ${INDEX}"
-echo "Missing count: ${MISS_COUNT}"
+echo "Open: ${INDEX}"
+echo "Missing path lines: ${MISS_COUNT}"
 echo ""
-echo "Next:"
-echo "  1) Upload ${OUT_ROOT} to shared Google Drive"
-echo "  2) rsync github_safe to Dori and git commit"
+echo "Upload this folder to Google Drive (or download to laptop first)."
+echo "Full narrative: team_reviews/handover/PROJECT_FULL_REPORT.md"

@@ -27,4 +27,9 @@
 
 ## Operator commands
 
-See [`HANDOVER.md`](../HANDOVER.md) §4.1–4.2.
+See [`HANDOVER.md`](../../HANDOVER.md) §4.1–4.2 and [`PROJECT_FULL_REPORT.md`](PROJECT_FULL_REPORT.md) §7.
+
+**Before packing:** `DRY_RUN=1 bash submit/p0a/package_leann_handover.sh`  
+**Full pack (laptop/Drive):** `INCLUDE_SHARDS=1 INCLUDE_TOPK=1 INCLUDE_GENOMES=1 bash submit/p0a/package_leann_handover.sh`
+
+Archive names are explicit (`00_docs_talks_figures`, `01_cds_sequences_labels_splits`, `02_moe_and_baseline_features`, …).
