@@ -2,6 +2,20 @@
 
 Studying whether Mixture-of-Experts (MoE) is a viable architecture for genomic foundation models — and whether expert routing develops biologically meaningful specialization.
 
+## Internship handoff (retrieval annotator) — start here
+
+On branch **`retrieval-based-pipeline-awang`**, the summer internship work is a **retrieval-based CDS annotator** (Phase 0–2), not the training scripts below.
+
+| Doc | Purpose |
+|-----|---------|
+| [`HANDOVER.md`](HANDOVER.md) | Transfer checklist (pack LRC → Drive, cleanup) |
+| [`team_reviews/handover/PROJECT_FULL_REPORT.md`](team_reviews/handover/PROJECT_FULL_REPORT.md) | Full narrative, script catalog, data dictionary |
+| [`team_reviews/handover/DATA_STATUS.md`](team_reviews/handover/DATA_STATUS.md) | Dori vs LRC data gaps |
+
+**Restore data:** clone this branch first, then untar the LRC `leann_handover_*` archives into the clone (see `HANDOVER.md` §4.1). Large features/FASTA are **not** on GitHub.
+
+---
+
 **Base model**: [DOEJGI/GenomeOcean-100M](https://huggingface.co/DOEJGI/GenomeOcean-100M) (Mistral-architecture, metagenomic pretraining)
 **MoE architecture**: Mixtral-style, 12 layers, 768 hidden, 8 experts, top-2 routing (~714M total, ~205M active per token)
 

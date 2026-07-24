@@ -111,6 +111,7 @@ if [ "${DRY_RUN}" = "1" ]; then
     phase0/features/F7.npy \
     phase0/features/F9.npy \
     phase0/features/feature_manifest.json \
+    phase0/data/phase2_panel_genomes.tsv \
     phase0/cds_phase2/cds_metadata.tsv \
     phase0/labels_phase2/family_labels_hmmer.tsv \
     phase0/retrieval/moe_native_metrics.tsv
@@ -239,8 +240,10 @@ for f in \
   phase0/cds_phase2/cds_sequences.fna \
   phase0/cds_phase2/cds_vectors.npz \
   phase0/data/genomes_manifest.tsv \
-  phase0/data/phase2_panel_manifest.tsv \
-  phase0/data/phase2_candidate_genomes.tsv
+  phase0/data/phase2_panel_genomes.tsv \
+  phase0/data/phase2_panel_genomes.provenance.json \
+  phase0/data/phase2_candidate_genomes.tsv \
+  phase0/data/phase2_candidates.provenance.json
 do
   copy_path "${f}" "${B01}" || true
 done
@@ -264,6 +267,7 @@ for f in \
   phase0/features/F3.npy \
   phase0/features/F4.npy \
   phase0/features/F5.npy \
+  phase0/features/F6.npy \
   phase0/features/F7.npy \
   phase0/features/F9.npy \
   phase0/features/F9_300.npy \

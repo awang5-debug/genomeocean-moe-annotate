@@ -34,6 +34,19 @@ Pointers: [`../../seal.md`](../../seal.md), Workstream B/C notes under `team_rev
 
 ---
 
+## 1b. Locked results at a glance (from `team_reviews/artifacts/`)
+
+| Claim | Key numbers | Artifact |
+|-------|-------------|----------|
+| **B · DIAMOND_BC3 Pass** | n_gap=21424 / 74 genomes; DIAMOND_only prec 0.984 / cov 0.850; DIAMOND_BC3 prec 0.912 / cov 1.000; BC3-fill stratum prec 0.506 (n_fill=19023) | `phase2_diamond_bc3_confirm.*` |
+| **Concordant rescue (negative)** | R_concordant n=208; Comp-only harm:help ≈19.6; niche_hypotheses_passed=False; no MoE Pass | `moe_concordant_rescue_dossier.*` |
+| **C · BLAST ceiling** | cohort `no_raw_alignment` n=3471; decision `mixed_recovery`; BLAST hit_rate 0.299 / cov 0.015 (52 correct); MoE n_correct 993; BC3 1323 | `blast_gap_ceiling.*` |
+| Product non-claims | MoE default gap filler **No**; `DIAMOND_MoE_BC3` **not authorized** | seal + B/C artifacts |
+
+Plots used in talks: `phase0/reports/figures/fig1_*.png` … `fig9_*.png`, `figures/talk/talk_fig_*.png`.
+
+---
+
 ## 2. How the project progressed (story arc)
 
 ### Phase 0 — Can MoE retrieval annotate?

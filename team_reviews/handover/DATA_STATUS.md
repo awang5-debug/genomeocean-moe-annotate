@@ -19,9 +19,10 @@
 
 ## Missing on Dori (must come from LRC package)
 
-- `phase0/features/F1.npy` … `F9.npy`, `feature_manifest.json`
+- `phase0/features/F1.npy` … `F9.npy`, `feature_manifest.json` (F6 may be absent — packer copies if present)
 - `phase0/cds_phase2/`, `labels_phase2/`, `identity_phase2/`, `diamond_phase2/`, `retrieval_phase2/`
 - `phase0/cds/cds_vectors.npz`
+- `phase0/data/phase2_panel_genomes.tsv` (canonical panel; not `phase2_panel_manifest.tsv`)
 - HMMER `pfam*.domtblout` / family labels from resume job
 - Full metrics tables used for hit@10 / F1-style retrieval summaries
 

@@ -42,6 +42,7 @@ Workstream C closeout: [`team_reviews/2026-07-23_blast_gap_ceiling_results_for_r
 | Poster PPTX | [`team_reviews/JGI_Poster_GenomeOcean_MoE_42x36.pptx`](team_reviews/JGI_Poster_GenomeOcean_MoE_42x36.pptx) |
 | Poster PDF | [`team_reviews/JGI_poster_genomeocean_moe.pdf`](team_reviews/JGI_poster_genomeocean_moe.pdf) |
 | Poster briefing | [`team_reviews/poster_presentation_briefing.pdf`](team_reviews/poster_presentation_briefing.pdf) |
+| Poster figure assets | [`team_reviews/poster_assets/`](team_reviews/poster_assets/) (if present) |
 | Final project report PDF | [`team_reviews/final_project_report.pdf`](team_reviews/final_project_report.pdf) |
 | Team status HTML/PPTX | [`phase0/reports/team_status_report.html`](phase0/reports/team_status_report.html), [`.pptx`](phase0/reports/team_status_report.pptx) |
 | F9 experiment report | [`phase0/reports/f9_experiment_report.md`](phase0/reports/f9_experiment_report.md) |
@@ -95,7 +96,7 @@ Root README (MoE training heritage + this branch’s retrieval work): [`README.m
 
 ### 4.1 Package on LRC → Google Drive / laptop (required)
 
-**Laptop note:** 512 GB free is enough for a full pack (features + optional shards/top-k/Pfam). Prefer Drive upload after download; do **not** push these tarballs to GitHub.
+**Restore into a clone (required):** clone/checkout `retrieval-based-pipeline-awang` **first**, then untar each archive at the repo root so paths land under `phase0/…`. Tarballs do **not** include `phase0/p0a` / `submit` source — that comes from git.
 
 On LRC — **dry-run first** (sizes + missing critical files, writes nothing):
 
@@ -243,7 +244,9 @@ Synced results: [`team_reviews/artifacts/blast_gap_ceiling.md`](team_reviews/art
 
 | Job | Purpose | Note |
 |-----|---------|------|
-| LRC `24229657` | HMMER resume on `remaining.faa` (~252k seqs) | Salvage partial is `pfam.partial.domtblout`; merge when job completes |
+| LRC `24229657` | HMMER resume on `remaining.faa` (~252k seqs) | **Re-check on LRC** with `squeue`/`sacct` before emailing LeAnn; update this row. Salvage: `pfam.partial.domtblout`. Re-pack `05_hmmer_pfam_labels.tar.gz` after job finishes. |
+
+**LeAnn username:** confirm LBL login **before** `setfacl` / rsync (talk credit: LeAnn Lindsey — do not guess).
 
 When `24229657` completes:
 
@@ -313,8 +316,10 @@ rm -rf phase0/tmp_* phase0/.pytest_cache
 | Gap niche Tier1+D2 seal | `team_reviews/2026-07-21_gap_niche_tier1_d2_*` |
 | Concordant rescue (negative) | `team_reviews/2026-07-21_concordant_rescue_results_*` |
 | Workstream B DIAMOND_BC3 | `team_reviews/2026-07-21_workstream_b_*` |
-| Workstream C BLAST | `team_reviews/2026-07-23_blast_gap_ceiling_*` |
+| Workstream C BLAST | `team_reviews/2026-07-23_blast_gap_ceiling_results_for_reviewer.md` |
+| Workstream C critical review | `team_reviews/2026-07-23_blast_gap_ceiling_results_critical_review.md` |
 | Overnight A/E tip | `team_reviews/2026-07-22_overnight_family_remote_E_tip.md` |
+| Handover package audit | `team_reviews/2026-07-24_handover_package_audit.md` |
 
 ---
 
