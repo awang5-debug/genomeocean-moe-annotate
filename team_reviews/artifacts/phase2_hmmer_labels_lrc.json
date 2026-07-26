@@ -1,0 +1,24 @@
+{
+  "status": "ok",
+  "claim_boundary": "Supporting Phase2 HMMER/Pfam labels only. Does not reopen DIAMOND_BC3 seal or authorize MoE Pass / DIAMOND_MoE_BC3.",
+  "code_commit_labels": "6c38a377e8ba38eb5f1ffb0090e4520e91ba80cb",
+  "lrc_job_id": "24229657",
+  "lrc_job_exit_code": 0,
+  "lrc_job_elapsed": "1-11:27:36",
+  "lrc_job_end": "2026-07-25T12:30:36-07:00",
+  "paths_lrc": {
+    "merged_domtblout": "phase0/.scratch/hmmer_phase2_resume/pfam.merged.domtblout",
+    "family_labels": "phase0/labels_phase2/family_labels_hmmer.tsv",
+    "domain_architecture": "phase0/labels_phase2/domain_architecture.tsv",
+    "domain_architecture_provenance": "phase0/labels_phase2/domain_architecture.provenance.json",
+    "metadata": "phase0/cds_phase2/cds_metadata.tsv",
+    "metadata_pre_merge_bak": "phase0/cds_phase2/cds_metadata.tsv.pre_family_merge.bak.tsv"
+  },
+  "n_family_label_rows": 562550,
+  "n_multidomain_architecture_rows": 210086,
+  "n_family": 461720,
+  "n_pfam_ids": 461720,
+  "n_multidomain": 210086,
+  "fill_rate": 0.821,
+  "merge_status": "ok"
+}
