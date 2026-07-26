@@ -169,7 +169,7 @@ def fig2_gap_always_correct() -> None:
     fig.text(
         0.12,
         0.04,
-        "Source: team_reviews/artifacts/moe_concordant_rescue_dossier.*\n"
+        "Source: team_reviews/artifacts/gap_niche_tier1_d2.* (D2 always-correct rates)\n"
         "Reading: MoE is not a safe default gap filler on current evidence.",
         fontsize=8.5,
         color=MUTED,

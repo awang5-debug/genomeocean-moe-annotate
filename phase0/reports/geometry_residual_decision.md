@@ -17,7 +17,7 @@ Decide whether frozen GenomeOcean MoE routing should replace, sidecar, or cede B
 
 ## Overall status: **fail**
 
-G1 Fail / G2 Fail: geometry did not rescue kNN and no residual sidecar lift was detected; prefer product reframing or a new representation arm.
+G1 Fail / G2 Fail: geometry did not rescue kNN and the preregistered linear PCA-20 sidecar probe did not establish residual lift; prefer product reframing or a new representation arm.
 
 ### Binding constraints
 

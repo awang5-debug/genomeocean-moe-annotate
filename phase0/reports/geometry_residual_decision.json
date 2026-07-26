@@ -1,6 +1,6 @@
 {
   "status": "fail",
-  "interpretation": "G1 Fail / G2 Fail: geometry did not rescue kNN and no residual sidecar lift was detected; prefer product reframing or a new representation arm",
+  "interpretation": "G1 Fail / G2 Fail: geometry did not rescue kNN and the preregistered linear PCA-20 sidecar probe did not establish residual lift; prefer product reframing or a new representation arm",
   "g1_status": "fail",
   "g2_status": "fail",
   "g3_status": "incomplete_postmask_shortfall",

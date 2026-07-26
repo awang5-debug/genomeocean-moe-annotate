@@ -111,6 +111,7 @@ if [ "${DRY_RUN}" = "1" ]; then
     phase0/features/F7.npy \
     phase0/features/F9.npy \
     phase0/features/feature_manifest.json \
+    phase0/data/phase2_panel_genomes.tsv \
     phase0/cds_phase2/cds_metadata.tsv \
     phase0/labels_phase2/family_labels_hmmer.tsv \
     phase0/retrieval/moe_native_metrics.tsv
