@@ -80,13 +80,19 @@ phase0/genomes/pfam/
 *.bak
 *~
 .DS_Store
+tmp_*/
+*_extract/
+**/_pptx_extract/
+**/_final*_extract/
+phase0/tmp_*/
+.pytest_cache/
 
 # IDE
 .vscode/
 .idea/
 *.swp
 *.swo
-
+.cursor/
 # Documentation (temporary analysis files)
 OOM_*.md
 CHECKPOINT_*.md

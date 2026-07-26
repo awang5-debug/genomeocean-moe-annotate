@@ -1,0 +1,12 @@
+{
+  "generated_utc": "2026-07-17T23:34:31Z",
+  "code_commit": "55ca916354813f59ec2edd5a380fe30f69383f37",
+  "locked_moe_gap_view": "F7_pca20",
+  "confirmation_arm": "DIAMOND_MoE_BC3",
+  "science_lead_tip_required": true,
+  "science_lead_tip_present": true,
+  "used_override": false,
+  "override_reason": null,
+  "win_harm_sha256": "4fd6cd2331353f2d6bab45837e488fe9b2b240ad9da52cbece8d7b6accf47e3a",
+  "notes": "Confirmation arm hypothesis only until sealed-panel Pass. Do not switch view after seeing confirmation results."
+}

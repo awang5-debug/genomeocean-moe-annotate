@@ -1,0 +1,21 @@
+{
+  "schema_version": "phase2.0",
+  "generated_utc": "2026-07-17T23:34:31Z",
+  "code_commit": "55ca916354813f59ec2edd5a380fe30f69383f37",
+  "go_hidden": {
+    "layer": "final_hidden",
+    "pooling": "strand_corrected_mean",
+    "role": "orthogonal_gap_arm",
+    "extraction_status": "pending_gpu_job"
+  },
+  "protein_lm": {
+    "name": "esm2_t33_650M_UR50D",
+    "version": "facebook/esm2_t33_650M_UR50D",
+    "pooling": "mean_aa",
+    "role": "external_reference_only",
+    "can_promote_or_demote_pass_fail": false,
+    "extraction_status": "pending_gpu_job"
+  },
+  "locked_moe_gap_view": "F7_pca20",
+  "notes": "Freeze before confirmation. Protein-LM is labeled external reference only. GO-hidden uses strand-corrected mean pool of final hidden state."
+}

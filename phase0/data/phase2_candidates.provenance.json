@@ -1,0 +1,246 @@
+{
+  "generated_utc": "2026-07-17T23:49:25Z",
+  "code_commit": "55ca916354813f59ec2edd5a380fe30f69383f37",
+  "seed": 20260717,
+  "n_panel": 150,
+  "sources": {
+    "bacteria": {
+      "url": "https://ftp.ncbi.nlm.nih.gov/genomes/refseq/bacteria/assembly_summary.txt",
+      "path": "phase0/data/phase2_catalog/assembly_summary_bacteria.txt",
+      "sha256": "61e2e78fb3e3137fe3edb90e301e4a8a7375a5ef3206714f72d21dbd21471a43",
+      "bytes": 227478836
+    },
+    "archaea": {
+      "url": "https://ftp.ncbi.nlm.nih.gov/genomes/refseq/archaea/assembly_summary.txt",
+      "path": "phase0/data/phase2_catalog/assembly_summary_archaea.txt",
+      "sha256": "7c5ab26014fa6ac36fb3f7b794a319a95001cc5b60fda50f937b6728edb4ced4",
+      "bytes": 1357850
+    },
+    "bac120_taxonomy": {
+      "url": "https://data.gtdb.ecogenomic.org/releases/latest/bac120_taxonomy.tsv",
+      "path": "phase0/data/phase2_catalog/bac120_taxonomy.tsv",
+      "sha256": "12de91fa3b1267cc2aeec843d6b9382aa98175b1e1d64804095eb09db80b3c4f",
+      "bytes": 126350766
+    },
+    "ar53_taxonomy": {
+      "url": "https://data.gtdb.ecogenomic.org/releases/latest/ar53_taxonomy.tsv",
+      "path": "phase0/data/phase2_catalog/ar53_taxonomy.tsv",
+      "sha256": "f20b8005ba2e0363ae00a3169211155f6b869787f6053a43e2558ced18acd844",
+      "bytes": 3184076
+    }
+  },
+  "phase1c_excluded_genera": [
+    "Bacillus",
+    "Bacteroides",
+    "Borrelia",
+    "Borreliella",
+    "Caulobacter",
+    "Clostridioides",
+    "Clostridium",
+    "Corynebacterium",
+    "Deinococcus",
+    "Escherichia",
+    "Halobacterium",
+    "Helicobacter",
+    "Lactiplantibacillus",
+    "Lactobacillus",
+    "Methanocaldococcus",
+    "Mycobacterium",
+    "Mycolicibacterium",
+    "Pseudomonas",
+    "Staphylococcus",
+    "Streptococcus",
+    "Streptomyces",
+    "Synechocystis",
+    "Thermus",
+    "Vibrio"
+  ],
+  "taxonomic_group_targets": {
+    "Proteobacteria": 40,
+    "Firmicutes": 30,
+    "Actinobacteria": 25,
+    "Bacteroidota": 20,
+    "Archaea": 12,
+    "Cyanobacteria": 8,
+    "Spirochaetota_or_AT_rich": 8,
+    "Other_bacteria": 7
+  },
+  "taxonomic_group_counts": {
+    "Proteobacteria": 40,
+    "Firmicutes": 30,
+    "Actinobacteria": 25,
+    "Bacteroidota": 20,
+    "Archaea": 12,
+    "Cyanobacteria": 8,
+    "Spirochaetota_or_AT_rich": 8,
+    "Other_bacteria": 7
+  },
+  "gc_bin_counts": {
+    "45-55": 40,
+    "55-65": 25,
+    ">65": 27,
+    "35-45": 35,
+    "<35": 23
+  },
+  "quota_fill": {
+    "per_group_available": {
+      "Proteobacteria": 743,
+      "Other_bacteria": 286,
+      "Spirochaetota_or_AT_rich": 67,
+      "Bacteroidota": 188,
+      "Firmicutes": 437,
+      "Cyanobacteria": 55,
+      "Actinobacteria": 235,
+      "Archaea": 155
+    },
+    "shortfalls_after_fill": {},
+    "n_selected": 150
+  },
+  "gc_enforce": {
+    "swaps": [
+      {
+        "out": "GCF_021117405.1",
+        "in": "GCF_021172065.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_012295595.1",
+        "in": "GCF_002844375.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_009708955.1",
+        "in": "GCF_017329545.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_022354465.1",
+        "in": "GCF_047323925.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_022592395.1",
+        "in": "GCF_019797845.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_015209725.1",
+        "in": "GCF_000023065.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_000021985.1",
+        "in": "GCF_020447175.2",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_008274805.1",
+        "in": "GCF_014054725.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_007361795.1",
+        "in": "GCF_051307055.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_018982885.2",
+        "in": "GCF_000018045.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_028607085.1",
+        "in": "GCF_015240255.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      },
+      {
+        "out": "GCF_900637555.1",
+        "in": "GCF_009498235.1",
+        "group": "Proteobacteria",
+        "for_gc_bin": "45-55"
+      }
+    ],
+    "gc_counts": {
+      "45-55": 40,
+      "55-65": 25,
+      ">65": 27,
+      "35-45": 35,
+      "<35": 23
+    },
+    "gc_shortfalls": {}
+  },
+  "attrition": [
+    {
+      "step": "raw_refseq_gcf_latest_full",
+      "n": 515412
+    },
+    {
+      "step": "assembly_level_complete_or_chromosome",
+      "n_in": 515412,
+      "n_out": 71084
+    },
+    {
+      "step": "not_excluded_from_refseq",
+      "n_in": 71084,
+      "n_out": 70431
+    },
+    {
+      "step": "gtdb_join",
+      "n_dropped_no_gtdb": 11333,
+      "n_kept": 59098
+    },
+    {
+      "step": "has_genus",
+      "n_dropped": 0
+    },
+    {
+      "step": "phase1c_genus_excluded",
+      "n_dropped": 16852
+    },
+    {
+      "step": "length_1_to_12_mb",
+      "n_dropped": 1085
+    },
+    {
+      "step": "contig_cap",
+      "n_dropped": 1917
+    },
+    {
+      "step": "has_annotation",
+      "n_dropped": 0
+    },
+    {
+      "step": "has_gc",
+      "n_dropped": 0
+    },
+    {
+      "step": "eligible_pre_dedupe",
+      "n": 39244
+    },
+    {
+      "step": "prefer_reference_representative",
+      "n_ref_like": 5872,
+      "using": "ref_like"
+    },
+    {
+      "step": "one_per_genus",
+      "n": 2166
+    }
+  ],
+  "candidates_tsv": "phase0/data/phase2_candidate_genomes.tsv",
+  "candidates_sha256": "71fd06e7bef35b498a211e28106c3dd7be8c7f4846ff77163428616718809a14",
+  "eligible_pool_tsv": "phase0/data/phase2_eligible_pool.tsv",
+  "eligible_pool_sha256": "2f0f288754d0b72c278e3121574fd4aaaf13e96a858c9f36f083b3b4cd054ad7",
+  "notes": "Selection never used BC3/DIAMOND/MoE/Pfam-support. Taxonomic targets take precedence over GC minima; GC shortfalls logged."
+}

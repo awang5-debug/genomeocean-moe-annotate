@@ -280,7 +280,7 @@
   <ul>
     <li>Full reproducible pipeline (panel → CDS → labels → MoE features → retrieval → sealed metrics).</li>
     <li>Phase2 <strong>HMMER Pfam</strong> family labels complete (fill_rate ≈ 0.82) — family-level MoE tests can proceed.</li>
-    <li>GPU-expensive MoE feature matrices exist on LRC / Drive pack so you need not re-extract from scratch.</li>
+    <li>GPU-expensive MoE feature matrices ship in the <strong>Google Drive pack</strong> so you need not re-extract from scratch.</li>
     <li>Negatives falsify the <em>simplest recipe</em> (frozen routing → kNN), not MoE as the research destination.</li>
   </ul>
 
@@ -372,7 +372,7 @@
   <table>
     <thead><tr><th>Asset</th><th>Role</th></tr></thead>
     <tbody>
-      <tr><td>MoE <code>F1</code>–<code>F7</code>, <code>F9*</code> <code>.npy</code></td><td>Routing / pooling views (GPU extract on LRC)</td></tr>
+      <tr><td>MoE <code>F1</code>–<code>F7</code>, <code>F9*</code> <code>.npy</code></td><td>Routing / pooling views (in Drive pack → <code>phase0/features/</code>)</td></tr>
       <tr><td><code>BC1</code>–<code>BC4</code></td><td>Composition controls (<code>BC3_aa</code> primary)</td></tr>
       <tr><td>DIAMOND / BLAST hits</td><td>Baselines + gap diagnostics</td></tr>
       <tr><td>Retrieval metrics TSVs + sealed JSON/MD</td><td>hit@k, precision, coverage, decisions</td></tr>
@@ -388,7 +388,7 @@
     (now that HMMER labels exist).
   </div>
   <ol>
-    <li>Clone branch + consume Drive / LRC pack; verify MoE <code>F*.npy</code> present.</li>
+    <li>Clone branch + download Drive pack; untar at repo root; verify MoE <code>F*.npy</code> under <code>phase0/features/</code>.</li>
     <li>Re-read sealed negatives in <code>team_reviews/artifacts/</code> so failed recipes are not repeated blindly.</li>
     <li>Lock one new MoE view (SHA before confirm) → evaluate vs BC3 and vs DIAMOND strata with help/harm.</li>
     <li>Optional: protein-LM ceiling on the <em>same</em> gap IDs (separates “embeddings can’t win” from “this MoE recipe can’t”).</li>
@@ -405,46 +405,52 @@
 
 <section id="paths">
   <h2>6. Where things live</h2>
+  <div class="callout warn">
+    <strong>Path policy:</strong> Anthony’s LRC scratch
+    (<code>/global/scratch/users/awang5/...</code>) will be <strong>cleaned / deleted</strong>.
+    Do <em>not</em> bookmark those absolute paths. Durable handoff =
+    <strong>GitHub branch + Google Drive pack</strong>. After untar, use
+    <em>relative</em> paths under the clone (<code>phase0/...</code>).
+  </div>
   <table>
     <thead><tr><th>What</th><th>Where</th></tr></thead>
     <tbody>
       <tr>
-        <td>Code + docs (Dori)</td>
-        <td><span class="path">/clusterfs/jgi/groups/gentech/homes/awang5/genomeocean-moe-j</span></td>
+        <td>Code + docs (durable)</td>
+        <td>GitHub <code>retrieval-based-pipeline-awang</code> ·
+          <a href="https://github.com/jgi-genomeocean/genomeocean-moe-j">jgi-genomeocean/genomeocean-moe-j</a></td>
       </tr>
       <tr>
-        <td>Compute + large artifacts (LRC)</td>
-        <td><span class="path">/global/scratch/users/awang5/genomeocean-moe-j</span></td>
-      </tr>
-      <tr>
-        <td>GitHub</td>
-        <td><a href="https://github.com/jgi-genomeocean/genomeocean-moe-j">jgi-genomeocean/genomeocean-moe-j</a> · branch <code>retrieval-based-pipeline-awang</code></td>
+        <td>Large MoE / CDS / DIAMOND / HMMER (durable)</td>
+        <td><strong>Google Drive</strong> folder <code>leann_handover_&lt;stamp&gt;/</code>
+          (tarballs <code>00</code>–<code>05</code>) — see <code>HANDOVER.md</code></td>
       </tr>
       <tr>
         <td>Sealed small results</td>
-        <td><span class="path">team_reviews/artifacts/</span> (prefer these over root <code>seal.md</code>)</td>
+        <td><span class="path">team_reviews/artifacts/</span> (in git; also inside Drive pack)</td>
       </tr>
       <tr>
         <td>This HTML + figures</td>
-        <td><span class="path">team_reviews/</span> · figures in <span class="path">team_reviews/conclusion_figures/</span></td>
+        <td><span class="path">team_reviews/</span> + <span class="path">team_reviews/conclusion_figures/</span></td>
       </tr>
       <tr>
-        <td>Operator handoff checklist</td>
-        <td><span class="path">HANDOVER.md</span> · packer <span class="path">submit/p0a/package_leann_handover.sh</span></td>
+        <td>After restore, features live at</td>
+        <td><span class="path">phase0/features/F*.npy</span>,
+          <span class="path">phase0/cds_phase2/</span>,
+          <span class="path">phase0/labels_phase2/</span>, …</td>
       </tr>
       <tr>
-        <td>LRC Drive pack</td>
-        <td><span class="path">phase0/archive/leann_handover_&lt;stamp&gt;/</span> (<code>00</code>–<code>05</code> tarballs)</td>
+        <td>Anthony LRC scratch</td>
+        <td><em>Ephemeral — will not remain</em>. Do not use as the data home.</td>
       </tr>
     </tbody>
   </table>
-  <p>
-    Checkout:
-  </p>
+  <p>Checkout:</p>
   <pre style="background:#1a1f24;color:#e8eef1;padding:1rem 1.1rem;border-radius:8px;overflow:auto;font-size:0.85rem;font-family:ui-monospace,Menlo,Consolas,monospace;"><code>git clone https://github.com/jgi-genomeocean/genomeocean-moe-j.git
 cd genomeocean-moe-j
 git checkout retrieval-based-pipeline-awang
-git pull origin retrieval-based-pipeline-awang</code></pre>
+git pull origin retrieval-based-pipeline-awang
+# then download Drive pack and untar archives at repo root</code></pre>
 </section>
 
 <section id="dont">
@@ -492,7 +498,7 @@ git pull origin retrieval-based-pipeline-awang</code></pre>
       </tr>
       <tr>
         <td><a href="handover/DATA_STATUS.md">DATA_STATUS.md</a></td>
-        <td>What exists on Dori vs LRC</td>
+        <td>What is in git vs what must come from the Drive pack</td>
       </tr>
       <tr>
         <td><a href="artifacts/">team_reviews/artifacts/</a></td>

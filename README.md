@@ -1,135 +1,120 @@
-# GenomeOcean-MoE
+# GenomeOcean MoE — retrieval annotator (internship branch)
 
-Studying whether Mixture-of-Experts (MoE) is a viable architecture for genomic foundation models — and whether expert routing develops biologically meaningful specialization.
+**Branch:** `retrieval-based-pipeline-awang`  
+**Repo:** https://github.com/jgi-genomeocean/genomeocean-moe-j  
+**Intern:** Anthony Wang (`awang5`)  
+**Continuation:** LeAnn Lindsey (confirm LBL username before ACLs)
 
-## Internship handoff (retrieval annotator) — start here
-
-On branch **`retrieval-based-pipeline-awang`**, the summer internship work is a **retrieval-based CDS annotator** (Phase 0–2), not the training scripts below.
-
-| Doc | Purpose |
-|-----|---------|
-| [`HANDOVER.md`](HANDOVER.md) | Transfer checklist (pack LRC → Drive, cleanup) |
-| [`team_reviews/handover/PROJECT_FULL_REPORT.md`](team_reviews/handover/PROJECT_FULL_REPORT.md) | Full narrative, script catalog, data dictionary |
-| [`team_reviews/handover/DATA_STATUS.md`](team_reviews/handover/DATA_STATUS.md) | Dori vs LRC data gaps |
-
-**Restore data:** clone this branch first, then untar the LRC `leann_handover_*` archives into the clone (see `HANDOVER.md` §4.1). Large features/FASTA are **not** on GitHub.
+This branch’s summer work is a **MoE-based retrieval CDS annotator**.  
+Composition (`BC3_aa`) and DIAMOND/BLAST are **baselines / diagnostics** MoE must eventually beat — not the long-term product to ship.
 
 ---
 
-**Base model**: [DOEJGI/GenomeOcean-100M](https://huggingface.co/DOEJGI/GenomeOcean-100M) (Mistral-architecture, metagenomic pretraining)
-**MoE architecture**: Mixtral-style, 12 layers, 768 hidden, 8 experts, top-2 routing (~714M total, ~205M active per token)
+## Start here (LeAnn)
 
-## Models
+| Priority | Doc | What it is |
+|----------|-----|------------|
+| **1** | [`team_reviews/2026-07-25_moe_handover_summary_for_leann.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann.html) | **Readable HTML summary + figures** (open from `team_reviews/` so images load) |
+| **2** | [`HANDOVER.md`](HANDOVER.md) | Drive pack checklist, restore instructions, cleanup |
+| **3** | [`team_reviews/2026-07-25_internship_project_conclusion_for_reviewer.md`](team_reviews/2026-07-25_internship_project_conclusion_for_reviewer.md) | Full scientific closeout (MoE-primary) |
+| **4** | [`team_reviews/artifacts/`](team_reviews/artifacts/) | Sealed small JSON/MD numbers |
+| **5** | [`team_reviews/handover/PROJECT_FULL_REPORT.md`](team_reviews/handover/PROJECT_FULL_REPORT.md) | Script / data catalog |
 
-| Model | Init | LR | Active / Total | Results dir |
-|-------|------|----|----------------|-------------|
-| MoE-Upcycled | GO-100M (drop-upcycle, p=0.5) | 5e-5 | 205M / 714M | `main/` |
-| MoE-Scratch | random | 4e-4 | 205M / 714M | `main/` |
-| MoE-Upcycled (LR-matched) | GO-100M (drop-upcycle, p=0.5) | 4e-4 | 205M / 714M | `lr_match/` |
-| GO-100M / 500M / 4B | published baselines | — | — | `baselines/` |
-
-`main/` is the canonical comparison (upcycled vs scratch under matched data/schedule); `lr_match/` is the LR-matched upcycled variant used for the routing-fingerprint clustering analysis.
-
-## Setup
-
-All GPU workloads run inside the NeMo container via Apptainer/Singularity:
+**Figures for the HTML:** keep [`team_reviews/conclusion_figures/`](team_reviews/conclusion_figures/) next to the HTML (relative paths).
 
 ```bash
-nemo_25.09.sif   # NVIDIA NeMo v2, Megatron-Core, PyTorch, transformers, pyrodigal, ESMFold, scikit-learn, wandb
-srun apptainer exec --nv --bind /global/scratch/users/junhohong2028 nemo_25.09.sif python <script>
+cd team_reviews
+# macOS: open 2026-07-25_moe_handover_summary_for_leann.html
+# Linux: xdg-open 2026-07-25_moe_handover_summary_for_leann.html
 ```
 
-- **Training data**: `/global/scratch/users/junhohong2028/data_1024/forward/genome_1024` (Megatron-format, 1024-token context, prokaryotic metagenomic assemblies)
-- **Tokenizer**: `DOEJGI/GenomeOcean-4B` (BPE, vocab 4096, ~4.89 bp/token)
-- **Reference genomes**: `data/reference_genomes/` (PGAP-annotated, for specialization analysis)
-- **Checkpoints / training outputs**: under `../genomeocean_moe/` (HuggingFace + Megatron-Core formats)
+---
 
-## Repository structure
+## Where the data live (important)
+
+| Source | Role | Durable after internship? |
+|--------|------|---------------------------|
+| **This GitHub branch** | Code, docs, sealed small artifacts, talks/posters metadata | **Yes** |
+| **Google Drive pack** `leann_handover_<stamp>/` | Large MoE features, CDS, DIAMOND, HMMER labels (`00`–`05` tarballs) | **Yes — primary data handoff** |
+| Anthony’s LRC scratch `/global/scratch/users/awang5/...` | Former compute workspace | **No — will be cleaned / deleted** |
+
+**Do not bookmark LRC absolute paths.** After cleanup they will not work.  
+Restore data by: clone this branch → download Drive tarballs → untar at **repo root**. Paths inside the pack are **relative** (`phase0/features/`, `phase0/cds_phase2/`, …).
+
+Details: [`HANDOVER.md`](HANDOVER.md) §4.
+
+---
+
+## Framing (one screen)
+
+| Item | Position |
+|------|----------|
+| Goal | MoE retrieval annotator that beats `BC3_aa` and DIAMOND/BLAST |
+| This summer | Frozen MoE routing + kNN **did not** clear that bar |
+| `DIAMOND_BC3` “Pass” | **Scoreboard** (homology+composition strength), not success of the MoE project |
+| MoE as default gap filler | **Not authorized** (harm ≫ help) |
+| Next | Improve MoE (hidden reps, family endpoints, fine-tune/probes, …) — see HTML Fig 5 |
+
+---
+
+## Repo layout (this branch)
 
 ```
-genomeocean-moe/
-├── train.py                # NeMo v2 + Megatron-Core training
-├── upcycle.py              # dense → MoE conversion (drop-upcycling)
-├── configs/                # config_100m_moe.yaml, config_100m_dense.yaml, hf_config_100m.json
-├── eval/                   # GPU/data-heavy evaluations (run under SLURM + container)
-├── scripts/                # post-hoc analysis & figure generation (CPU)
-├── submit/                 # SLURM submission wrappers
-└── experiments/results/
-    ├── baselines/          # published GO-100M/500M/4B evals
-    ├── main/               # MoE-Upcycled (5e-5) + MoE-Scratch — RQ1 + annotation track
-    ├── lr_match/           # MoE-Upcycled (4e-4) — RQ2 routing-fingerprint clustering
-    └── old/                # superseded pilots (provenance; gitignored)
+genomeocean-moe-j/
+├── README.md                 ← you are here
+├── HANDOVER.md               ← Drive pack + restore + cleanup
+├── seal.md                   ← deprecated pointer → team_reviews/artifacts/
+├── phase0/                   ← retrieval pipeline (p0a scripts, lib, tests, schemas)
+│   ├── p0a/                  ← numbered pipeline stages
+│   ├── lib/                  ← shared library
+│   ├── schemas/              ← contracts
+│   ├── tests/
+│   └── README.md
+├── submit/p0a/               ← SLURM wrappers + package_leann_handover.sh
+├── team_reviews/             ← reviews, seals, HTML handoff, figures
+│   ├── README.md             ← index of team_reviews
+│   ├── conclusion_figures/   ← MoE closeout figures (PNG/PDF/SVG)
+│   ├── artifacts/            ← sealed small results
+│   └── handover/             ← full report + data status
+├── train.py / upcycle.py     ← MoE *training* heritage (separate from Phase0–2 annotator)
+├── configs/ eval/ scripts/ experiments/
+└── submit/                   ← training/eval SLURM (heritage)
 ```
 
-Large/regenerable artifacts (`*.npz`, figures, eggNOG raw, per-gene cluster maps, logs) and the `old/` pilots are kept on disk but gitignored. Research notes and the paper are maintained locally and not part of this repo.
+Large regenerable matrices (`*.npy`, full CDS panels, DIAMOND DBs) are **gitignored** and live in the Drive pack.
 
-## Usage
+---
 
-All commands run from the repo root; GPU/CPU compute goes through SLURM.
+## Quick clone
 
 ```bash
-# 1. Upcycle (dense → MoE)
+git clone https://github.com/jgi-genomeocean/genomeocean-moe-j.git
+cd genomeocean-moe-j
+git checkout retrieval-based-pipeline-awang
+git pull origin retrieval-based-pipeline-awang
+```
+
+Then place Drive tarballs and untar at repo root (see `HANDOVER.md`).
+
+---
+
+## MoE training heritage (below)
+
+The files below this line document the **original MoE training / specialization** project that this repo also hosts. The internship retrieval work above is the handoff LeAnn needs first.
+
+**Base model**: [DOEJGI/GenomeOcean-100M](https://huggingface.co/DOEJGI/GenomeOcean-100M)  
+**MoE**: Mixtral-style, 12 layers, 768 hidden, 8 experts, top-2 (~714M total, ~205M active)
+
+### Setup (training)
+
+GPU workloads use the NeMo container via Apptainer/Singularity. Training data and checkpoints historically lived under LRC paths belonging to the training owners — ask the GenomeOcean team for current locations; do not assume Anthony’s scratch.
+
+### Training commands (heritage)
+
+```bash
 sbatch submit/upcycle.sh dropout05 0.5
-
-# 2. Train
-sbatch submit/train.sh dropout05          # MoE-Upcycled (lr 5e-5)
-sbatch submit/train.sh scratch            # MoE-Scratch (lr 4e-4)
-sbatch submit/train.sh dropout05 resume   # resume
-
-# 3. Evaluate (universal wrapper; "dense"/"moe" run validation loss)
-sbatch submit/eval.sh dense                                          # val loss (dense GO-100M)
-sbatch submit/eval.sh moe   <checkpoint> [config]                    # val loss (MoE)
-sbatch submit/eval.sh throughput <dense|moe> [checkpoint]            # tokens/sec + efficiency
-sbatch submit/eval.sh experts    <checkpoint> [config]               # expert utilization / load balance
-sbatch submit/eval.sh downstream      <dense|moe> <model> <name> [config]   # GUE benchmark
-sbatch submit/eval.sh downstream-prok <dense|moe> <model> <name> [config]   # Prokaryotic Gener Tasks
-sbatch submit/eval.sh downstream-routing <checkpoint> <name> [config]       # routing-channel probes
-sbatch submit/eval.sh propose-fold    <dense|moe> <model> <name> [config]   # DNA → ORF → ESMFold → pLDDT
-sbatch submit/eval.sh ablation <checkpoint> <label> [config] [conditions]   # causal expert ablation
-
-# 4. Expert specialization (annotation track) and routing-fingerprint clustering
-sbatch submit/specialization.sh <mode> <ckpt> <name>
-sbatch submit/rfp_rc.sh <ckpt> <name>      # per-gene routing fingerprints (strand-corrected)
-sbatch submit/cluster.sh ...               # CLR → UMAP → Leiden clustering (CPU, lr7)
-sbatch submit/eggnog_annotate.sh           # eggNOG-mapper annotation
-sbatch submit/cluster_enrichment.sh        # COG/Pfam/KEGG per-cluster enrichment
+sbatch submit/train.sh dropout05
+sbatch submit/eval.sh moe <checkpoint> [config]
 ```
 
-## Architecture
-
-| Parameter | Value |
-|-----------|-------|
-| Layers / hidden / heads | 12 / 768 / 8 |
-| FFN hidden (per expert) | 3072 (SwiGLU) |
-| Experts / top-k | 8 / 2 |
-| Total / active params | ~714M / ~205M |
-| Position / norm | RoPE (θ=1e6) / RMSNorm |
-| Vocab | 4096 (BPE) |
-| Training | 50K steps, ~52B tokens, 4× H200, BF16, AdamW, cosine LR |
-
-## Key results
-
-Reported numbers live in `experiments/results/{baselines,main,lr_match}/`.
-
-**RQ1 — competitiveness**
-
-| Model | Val loss | Throughput (tok/s, bs512 H200) | GUE mean MCC | Prok mean MCC | Propose-fold mean pLDDT |
-|-------|---------:|-------------------------------:|-------------:|--------------:|------------------------:|
-| GO-4B | 5.437 | — | — | — | — |
-| MoE-Upcycled (4e-4) | 5.497 | 573K | — | — | — |
-| MoE-Upcycled (5e-5) | 5.629 | 573K | 0.490 | 0.825 | 56.9 |
-| MoE-Scratch | 5.662 | 572K | 0.514 | 0.823 | 57.6 |
-| GO-500M | 5.732 | 307K | 0.550 | 0.886 | 58.1 |
-| GO-100M | 6.072 | 907K | 0.510 | 0.847 | 54.2 |
-
-MoE models reach **1.87×** GO-500M throughput at 2.6× fewer active params; the LR-matched upcycled model approaches GO-4B val loss with ~20× fewer active params.
-
-**RQ2 — expert specialization**
-
-- Annotation-based enrichment: upcycled routing develops a causal tRNA detector (L7 E7, log₂ ≈ +3.7, confirmed by ablation); scratch's enrichment-identified detector fails the causal test.
-- Routing-fingerprint classification predicts functional class on held-out genomes from routing alone (XGBoost macro F1 = 0.665, LR-matched model), with **zero** functional-label supervision.
-- Clustering 96-d routing fingerprints (CLR → UMAP-15D → Leiden γ=0.10) yields 24 clusters that separate non-coding RNAs and 6 interpretable CDS functional groups; the MoE encodes **function in its router and taxonomy in its hidden state**.
-
-## WandB
-
-Training logs to Weights & Biases. Set your entity via the `WANDB_ENTITY` environment variable and the project via `--wandb-project` in `submit/train.sh` (the API key is read from `WANDB_API_KEY`).
+See `train.py`, `upcycle.py`, `configs/`, and `submit/` for details.
