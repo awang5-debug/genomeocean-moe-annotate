@@ -154,6 +154,16 @@ Larger panel; DIAMOND as **baseline** to define gaps; MoE vs BC3 on gaps; niche 
 
 Sources: `team_reviews/artifacts/*` unless noted.
 
+**Figures (MoE-primary closeout):** [`conclusion_figures/`](conclusion_figures/) — regenerate with `python3 team_reviews/build_conclusion_figures.py` (PNG / PDF / SVG).
+
+| Fig | File | Maps to |
+|-----|------|---------|
+| 1 | [`fig1_baseline_scoreboard`](conclusion_figures/fig1_baseline_scoreboard.png) | §6.2 scoreboard MoE must clear |
+| 2 | [`fig2_gap_always_correct`](conclusion_figures/fig2_gap_always_correct.png) | §6.3 gap MoE vs BC3 |
+| 3 | [`fig3_concordant_help_harm`](conclusion_figures/fig3_concordant_help_harm.png) | §6.3 harm∶help |
+| 4 | [`fig4_workstream_c_ceiling`](conclusion_figures/fig4_workstream_c_ceiling.png) | §6.4 Workstream C |
+| 5 | [`fig5_moe_improvement_roadmap`](conclusion_figures/fig5_moe_improvement_roadmap.png) | §7 Discussion |
+
 ### 6.1 Phase 0/1 — MoE vs composition
 
 Under leave-genus / hard identity, **MoE views lost to or failed to clearly beat `BC3_aa`** on broad retrieval. Hybrids/F9 did not overturn that.

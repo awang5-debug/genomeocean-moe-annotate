@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="706.5pt" height="519.838793pt" viewBox="0 0 706.5 519.838793" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-07-25T23:25:07.742663</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.1, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 519.838793 
+L 706.5 519.838793 
+L 706.5 -0 
+L 0 -0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 67.401818 170.741173 
+L 265.745455 170.741173 
+Q 272.745818 170.741173 272.745818 164.737427 
+L 272.745818 107.201525 
+Q 272.745818 101.197778 265.745455 101.197778 
+L 67.401818 101.197778 
+Q 60.401455 101.197778 60.401455 107.201525 
+L 60.401455 164.737427 
+Q 60.401455 170.741173 67.401818 170.741173 
+z
+" clip-path="url(#p284da6453d)" style="fill: #f6ede8; stroke: #b85c38; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_3">
+    <path d="M 446.588182 170.741173 
+L 644.931818 170.741173 
+Q 651.932182 170.741173 651.932182 164.737427 
+L 651.932182 107.201525 
+Q 651.932182 101.197778 644.931818 101.197778 
+L 446.588182 101.197778 
+Q 439.587818 101.197778 439.587818 107.201525 
+L 439.587818 164.737427 
+Q 439.587818 170.741173 446.588182 170.741173 
+z
+" clip-path="url(#p284da6453d)" style="fill: #e8f2ef; stroke: #2b6e4f; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 67.401818 260.797369 
+L 114.070909 260.797369 
+Q 121.071273 260.797369 121.071273 254.793622 
+L 121.071273 202.260842 
+Q 121.071273 196.257095 114.070909 196.257095 
+L 67.401818 196.257095 
+Q 60.401455 196.257095 60.401455 202.260842 
+L 60.401455 254.793622 
+Q 60.401455 260.797369 67.401818 260.797369 
+z
+" clip-path="url(#p284da6453d)" style="fill: #d6e8e2; stroke: #3d4f5c; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 143.239091 260.797369 
+L 644.931818 260.797369 
+Q 651.932182 260.797369 651.932182 254.793622 
+L 651.932182 202.260842 
+Q 651.932182 196.257095 644.931818 196.257095 
+L 143.239091 196.257095 
+Q 136.238727 196.257095 136.238727 202.260842 
+L 136.238727 254.793622 
+Q 136.238727 260.797369 143.239091 260.797369 
+z
+" clip-path="url(#p284da6453d)" style="fill: #f7f9fb; stroke: #3d4f5c; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 67.401818 345.850442 
+L 114.070909 345.850442 
+Q 121.071273 345.850442 121.071273 339.846695 
+L 121.071273 287.313915 
+Q 121.071273 281.310169 114.070909 281.310169 
+L 67.401818 281.310169 
+Q 60.401455 281.310169 60.401455 287.313915 
+L 60.401455 339.846695 
+Q 60.401455 345.850442 67.401818 345.850442 
+z
+" clip-path="url(#p284da6453d)" style="fill: #d9e3ec; stroke: #3d4f5c; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 143.239091 345.850442 
+L 644.931818 345.850442 
+Q 651.932182 345.850442 651.932182 339.846695 
+L 651.932182 287.313915 
+Q 651.932182 281.310169 644.931818 281.310169 
+L 143.239091 281.310169 
+Q 136.238727 281.310169 136.238727 287.313915 
+L 136.238727 339.846695 
+Q 136.238727 345.850442 143.239091 345.850442 
+z
+" clip-path="url(#p284da6453d)" style="fill: #f7f9fb; stroke: #3d4f5c; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_8">
+    <path d="M 67.401818 430.903515 
+L 114.070909 430.903515 
+Q 121.071273 430.903515 121.071273 424.899769 
+L 121.071273 372.366988 
+Q 121.071273 366.363242 114.070909 366.363242 
+L 67.401818 366.363242 
+Q 60.401455 366.363242 60.401455 372.366988 
+L 60.401455 424.899769 
+Q 60.401455 430.903515 67.401818 430.903515 
+z
+" clip-path="url(#p284da6453d)" style="fill: #e8e6e2; stroke: #3d4f5c; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="patch_9">
+    <path d="M 143.239091 430.903515 
+L 644.931818 430.903515 
+Q 651.932182 430.903515 651.932182 424.899769 
+L 651.932182 372.366988 
+Q 651.932182 366.363242 644.931818 366.363242 
+L 143.239091 366.363242 
+Q 136.238727 366.363242 136.238727 372.366988 
+L 136.238727 424.899769 
+Q 136.238727 430.903515 143.239091 430.903515 
+z
+" clip-path="url(#p284da6453d)" style="fill: #f7f9fb; stroke: #3d4f5c; stroke-width: 1.2; stroke-linejoin: miter"/>
+   </g>
+   <g id="text_1">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(113.362699 126.197601)">Falsified this summer</text>
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(113.740043 138.728851)">frozen routing → kNN</text>
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(92.316605 152.228851)">(lost to BC3 / unsafe on gaps)</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(500.969375 125.228851)">Goal (unchanged)</text>
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(487.706094 138.728851)">MoE-primary annotator</text>
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(488.612344 153.197601)">beats BC3 &amp; DIAMOND</text>
+   </g>
+   <g id="patch_10">
+    <path d="M 282.33379 136.219632 
+Q 356.170925 136.219632 427.995599 136.219632 
+" style="fill: none; stroke: #6b7c88; stroke-width: 1.8; stroke-linecap: round"/>
+    <path d="M 423.595599 134.019632 
+L 427.995599 136.219632 
+L 423.595599 138.419632 
+" style="fill: none; stroke: #6b7c88; stroke-width: 1.8; stroke-linecap: round"/>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle; fill: #6b7c88" x="356.166818" y="114.706208" transform="rotate(-0 356.166818 114.706208)">improve recipe</text>
+   </g>
+   <g id="text_4">
+    <text style="font-size: 14px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle; fill: #1a1a1a" x="90.736364" y="233.623013" transform="rotate(-0 90.736364 233.623013)">P0</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(301.09483 224.536607)">Hidden / alternate GO representation</text>
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(272.729986 238.036607)">Family &amp; multidomain endpoints (HMMER ready)</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 14px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle; fill: #1a1a1a" x="90.736364" y="318.683743" transform="rotate(-0 90.736364 318.683743)">P1</text>
+   </g>
+   <g id="text_7">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(306.16983 309.58968)">Annotation-aware fine-tune / probe</text>
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(248.506548 323.08968)">Remote-hard curriculum  ·  Protein-LM ceiling on same IDs</text>
+   </g>
+   <g id="text_8">
+    <text style="font-size: 14px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: middle; fill: #1a1a1a" x="90.736364" y="403.828691" transform="rotate(-0 90.736364 403.828691)">P2</text>
+   </g>
+   <g id="text_9">
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(318.731548 394.642753)">Better labels  ·  Better pooling</text>
+    <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; fill: #1a1a1a" transform="translate(241.43858 408.142753)">Calibrated selective MoE (prec ≥ DIAMOND on called subset)</text>
+   </g>
+   <g id="text_10">
+    <text style="font-size: 9.5px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif; text-anchor: start; fill: #555555" x="61.568182" y="469.927866" transform="rotate(-0 61.568182 469.927866)">Do not redefine success as shipping DIAMOND+BC3.  Pre-register endpoints; report help/harm.</text>
+   </g>
+   <g id="text_11">
+    <text style="font-size: 13px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif" transform="translate(174.405547 43.579238)">Discussion — paths for MoE to beat BC3 and DIAMOND</text>
+    <text style="font-size: 13px; font-family: 'DejaVu Sans', 'Helvetica', 'Arial', sans-serif" transform="translate(172.675938 59.182793)">(research directions; not a DIAMOND-product roadmap)</text>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p284da6453d">
+   <rect x="32.4" y="77.182793" width="641.7" height="410.256"/>
+  </clipPath>
+ </defs>
+</svg>
