@@ -1,12 +1,15 @@
 # Internship handover — GenomeOcean MoE retrieval annotator
 
-**Intern:** Anthony Wang (`awang5`)  
+**Intern:** Anthony Wang (`awang5` / GitHub `awang5-debug`)  
 **Branch:** `retrieval-based-pipeline-awang`  
-**Repo:** https://github.com/jgi-genomeocean/genomeocean-moe-j  
-**Continuation:** LeAnn Lindsey (confirm LBL username before any ACL)
+**Org upstream:** https://github.com/jgi-genomeocean/genomeocean-moe-j  
+**Personal fork (durable for LeAnn):** https://github.com/awang5-debug/genomeocean-moe-j  
+**Continuation:** LeAnn Lindsey (confirm LBL + GitHub usernames)  
+**Fork checklist:** [`team_reviews/handover/GITHUB_PERSONAL_FORK.md`](team_reviews/handover/GITHUB_PERSONAL_FORK.md)
 
-**Readable summary + figures:** [`team_reviews/2026-07-25_moe_handover_summary_for_leann.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann.html)  
-(open from `team_reviews/` so `conclusion_figures/` loads)
+**Readable summary + figures:**  
+[`team_reviews/2026-07-25_moe_handover_summary_for_leann_standalone.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann_standalone.html) (embedded figures)  
+or [`…_for_leann.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann.html) + [`conclusion_figures/`](team_reviews/conclusion_figures/)
 
 ---
 
@@ -20,11 +23,11 @@
 
 Give LeAnn:
 
-1. GitHub repo URL + branch name  
+1. Personal fork URL + branch: https://github.com/awang5-debug/genomeocean-moe-j · `retrieval-based-pipeline-awang`  
 2. Google Drive link to the **entire** `leann_handover_<stamp>/` folder  
-3. This file + the HTML summary  
+3. Standalone HTML path (or HTML + `conclusion_figures/`)  
 
-**Do not** email bare LRC absolute paths as the way to find data. After cleanup they will break.
+See [`GITHUB_PERSONAL_FORK.md`](team_reviews/handover/GITHUB_PERSONAL_FORK.md) for fork/collaborator steps.
 
 Inside the Drive pack, all science paths are **relative to the repo root** after untar, e.g.:
 
@@ -75,10 +78,8 @@ More: [`team_reviews/README.md`](team_reviews/README.md)
 | Operator notes | `phase0/README.md` |
 
 ```bash
-git clone https://github.com/jgi-genomeocean/genomeocean-moe-j.git
+git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-j.git
 cd genomeocean-moe-j
-git checkout retrieval-based-pipeline-awang
-git pull origin retrieval-based-pipeline-awang
 ```
 
 ---

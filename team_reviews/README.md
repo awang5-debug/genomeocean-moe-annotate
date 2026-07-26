@@ -6,11 +6,12 @@ Reviewer notes, sealed artifacts, talks/posters, and LeAnn handoff materials for
 
 | File | Purpose |
 |------|---------|
-| [`2026-07-25_moe_handover_summary_for_leann.html`](2026-07-25_moe_handover_summary_for_leann.html) | **HTML handoff** (open from this directory) |
-| [`conclusion_figures/`](conclusion_figures/) | Figures for the HTML (keep beside the HTML) |
+| [`2026-07-25_moe_handover_summary_for_leann_standalone.html`](2026-07-25_moe_handover_summary_for_leann_standalone.html) | **HTML handoff (figures embedded — open anywhere)** |
+| [`2026-07-25_moe_handover_summary_for_leann.html`](2026-07-25_moe_handover_summary_for_leann.html) | HTML handoff (needs `conclusion_figures/` beside it) |
+| [`conclusion_figures/`](conclusion_figures/) | Figures for the non-standalone HTML |
 | [`2026-07-25_internship_project_conclusion_for_reviewer.md`](2026-07-25_internship_project_conclusion_for_reviewer.md) | Full MoE-primary scientific closeout |
 | [`artifacts/`](artifacts/) | Sealed small JSON/MD (numeric truth) |
-| [`handover/`](handover/) | Full report + Drive/data notes |
+| [`handover/`](handover/) | Full report + Drive/data notes + [`GITHUB_PERSONAL_FORK.md`](handover/GITHUB_PERSONAL_FORK.md) |
 | Root [`HANDOVER.md`](../HANDOVER.md) | Drive pack restore + cleanup checklist |
 
 ## Artifacts (numeric seals)

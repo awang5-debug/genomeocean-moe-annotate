@@ -1,12 +1,15 @@
 # GenomeOcean MoE — retrieval annotator (internship branch)
 
 **Branch:** `retrieval-based-pipeline-awang`  
-**Repo:** https://github.com/jgi-genomeocean/genomeocean-moe-j  
-**Intern:** Anthony Wang (`awang5`)  
-**Continuation:** LeAnn Lindsey (confirm LBL username before ACLs)
+**Org repo (upstream):** https://github.com/jgi-genomeocean/genomeocean-moe-j  
+**Personal fork (LeAnn durable code copy):** https://github.com/awang5-debug/genomeocean-moe-j  
+**Intern:** Anthony Wang (`awang5` / GitHub `awang5-debug`)  
+**Continuation:** LeAnn Lindsey (confirm LBL + GitHub usernames)
 
 This branch’s summer work is a **MoE-based retrieval CDS annotator**.  
 Composition (`BC3_aa`) and DIAMOND/BLAST are **baselines / diagnostics** MoE must eventually beat — not the long-term product to ship.
+
+**Fork setup:** [`team_reviews/handover/GITHUB_PERSONAL_FORK.md`](team_reviews/handover/GITHUB_PERSONAL_FORK.md)
 
 ---
 
@@ -14,7 +17,8 @@ Composition (`BC3_aa`) and DIAMOND/BLAST are **baselines / diagnostics** MoE mus
 
 | Priority | Doc | What it is |
 |----------|-----|------------|
-| **1** | [`team_reviews/2026-07-25_moe_handover_summary_for_leann.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann.html) | **Readable HTML summary + figures** (open from `team_reviews/` so images load) |
+| **1** | [`team_reviews/2026-07-25_moe_handover_summary_for_leann_standalone.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann_standalone.html) | **Single-file HTML** (figures embedded) |
+| **1b** | [`…_for_leann.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann.html) + [`conclusion_figures/`](team_reviews/conclusion_figures/) | Same summary if you prefer separate PNGs |
 | **2** | [`HANDOVER.md`](HANDOVER.md) | Drive pack checklist, restore instructions, cleanup |
 | **3** | [`team_reviews/2026-07-25_internship_project_conclusion_for_reviewer.md`](team_reviews/2026-07-25_internship_project_conclusion_for_reviewer.md) | Full scientific closeout (MoE-primary) |
 | **4** | [`team_reviews/artifacts/`](team_reviews/artifacts/) | Sealed small JSON/MD numbers |
@@ -85,15 +89,14 @@ Large regenerable matrices (`*.npy`, full CDS panels, DIAMOND DBs) are **gitigno
 
 ---
 
-## Quick clone
+## Quick clone (prefer personal fork)
 
 ```bash
-git clone https://github.com/jgi-genomeocean/genomeocean-moe-j.git
+git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-j.git
 cd genomeocean-moe-j
-git checkout retrieval-based-pipeline-awang
-git pull origin retrieval-based-pipeline-awang
 ```
 
+Org upstream (optional): `https://github.com/jgi-genomeocean/genomeocean-moe-j`  
 Then place Drive tarballs and untar at repo root (see `HANDOVER.md`).
 
 ---
