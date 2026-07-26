@@ -19,7 +19,7 @@ Org forking was disabled, so this is a copy under my account (not an org fork):
 
 ```bash
 git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-annotate.git
-cd genomeocean-moe-j
+cd genomeocean-moe-annotate
 ```
 
 Please send your **GitHub username** so I can add you as a collaborator.

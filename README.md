@@ -93,7 +93,7 @@ Large regenerable matrices (`*.npy`, full CDS panels, DIAMOND DBs) are **gitigno
 
 ```bash
 git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-annotate.git
-cd genomeocean-moe-j
+cd genomeocean-moe-annotate
 ```
 
 Org upstream (optional): `https://github.com/jgi-genomeocean/genomeocean-moe-j`  

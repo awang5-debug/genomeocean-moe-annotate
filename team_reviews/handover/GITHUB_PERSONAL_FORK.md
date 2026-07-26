@@ -70,7 +70,7 @@ Clone one-liner:
 
 ```bash
 git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-annotate.git
-cd genomeocean-moe-j
+cd genomeocean-moe-annotate
 ```
 
 ---
