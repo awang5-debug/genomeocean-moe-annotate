@@ -9,7 +9,7 @@
 This branch’s summer work is a **MoE-based retrieval CDS annotator**.  
 Composition (`BC3_aa`) and DIAMOND/BLAST are **baselines / diagnostics** MoE must eventually beat — not the long-term product to ship.
 
-**Fork setup:** [`team_reviews/handover/GITHUB_PERSONAL_FORK.md`](team_reviews/handover/GITHUB_PERSONAL_FORK.md)
+**Fork setup:** org forking is disabled — use a personal empty repo + push. See [`team_reviews/handover/GITHUB_PERSONAL_FORK.md`](team_reviews/handover/GITHUB_PERSONAL_FORK.md).
 
 ---
 

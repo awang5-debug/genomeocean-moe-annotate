@@ -5,7 +5,7 @@
 **Org upstream:** https://github.com/jgi-genomeocean/genomeocean-moe-j  
 **Personal fork (durable for LeAnn):** https://github.com/awang5-debug/genomeocean-moe-j  
 **Continuation:** LeAnn Lindsey (confirm LBL + GitHub usernames)  
-**Fork checklist:** [`team_reviews/handover/GITHUB_PERSONAL_FORK.md`](team_reviews/handover/GITHUB_PERSONAL_FORK.md)
+**Fork checklist:** org forking disabled — personal empty repo + push. See [`team_reviews/handover/GITHUB_PERSONAL_FORK.md`](team_reviews/handover/GITHUB_PERSONAL_FORK.md)
 
 **Readable summary + figures:**  
 [`team_reviews/2026-07-25_moe_handover_summary_for_leann_standalone.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann_standalone.html) (embedded figures)  
