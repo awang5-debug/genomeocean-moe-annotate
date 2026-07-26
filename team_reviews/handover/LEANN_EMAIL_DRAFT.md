@@ -14,11 +14,11 @@ Handing off the summer MoE retrieval-annotator work.
 
 Org forking was disabled, so this is a copy under my account (not an org fork):
 
-- Repo: https://github.com/awang5-debug/genomeocean-moe-j  
+- Repo: https://github.com/awang5-debug/genomeocean-moe-annotate  
 - Branch / default: `retrieval-based-pipeline-awang`
 
 ```bash
-git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-j.git
+git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-annotate.git
 cd genomeocean-moe-j
 ```
 

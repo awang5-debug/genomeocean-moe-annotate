@@ -2,7 +2,7 @@
 
 **Branch:** `retrieval-based-pipeline-awang`  
 **Org repo (upstream):** https://github.com/jgi-genomeocean/genomeocean-moe-j  
-**Personal fork (LeAnn durable code copy):** https://github.com/awang5-debug/genomeocean-moe-j  
+**Personal fork (LeAnn durable code copy):** https://github.com/awang5-debug/genomeocean-moe-annotate  
 **Intern:** Anthony Wang (`awang5` / GitHub `awang5-debug`)  
 **Continuation:** LeAnn Lindsey (confirm LBL + GitHub usernames)
 
@@ -92,7 +92,7 @@ Large regenerable matrices (`*.npy`, full CDS panels, DIAMOND DBs) are **gitigno
 ## Quick clone (prefer personal fork)
 
 ```bash
-git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-j.git
+git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-annotate.git
 cd genomeocean-moe-j
 ```
 

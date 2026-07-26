@@ -3,7 +3,7 @@
 **Anthony GitHub user:** `awang5-debug`  
 **Org upstream (no fork allowed):** `jgi-genomeocean/genomeocean-moe-j`  
 **Internship branch:** `retrieval-based-pipeline-awang`  
-**Personal durable repo:** https://github.com/awang5-debug/genomeocean-moe-j  
+**Personal durable repo:** https://github.com/awang5-debug/genomeocean-moe-annotate  
 
 Org **forking is disabled**, so this is a **new empty repo** under your account + push of the internship branch (not a GitHub “Fork” button).
 
@@ -17,7 +17,7 @@ Large data stay on Drive (`leann_handover_20260726_130455`). GitHub is **code + 
 
 1. Open https://github.com/new  
 2. Owner: **`awang5-debug`**  
-3. Repository name: **`genomeocean-moe-j`**  
+3. Repository name: **`genomeocean-moe-annotate`**  
 4. Public  
 5. **Do not** check “Add a README” / .gitignore / license (must be empty)  
 6. Create repository  
@@ -30,7 +30,7 @@ git checkout retrieval-based-pipeline-awang
 git pull --ff-only origin retrieval-based-pipeline-awang
 
 git remote remove mine 2>/dev/null || true
-git remote add mine https://github.com/awang5-debug/genomeocean-moe-j.git
+git remote add mine https://github.com/awang5-debug/genomeocean-moe-annotate.git
 
 # PAT with repo scope when prompted
 git push -u mine retrieval-based-pipeline-awang
@@ -50,7 +50,7 @@ git push origin retrieval-based-pipeline-awang
 
 ### 3. Repo settings
 
-On https://github.com/awang5-debug/genomeocean-moe-j/settings :
+On https://github.com/awang5-debug/genomeocean-moe-annotate/settings :
 
 1. **General → Default branch** → `retrieval-based-pipeline-awang` → Update  
 2. **Collaborators** → invite **LeAnn’s GitHub username** → **Write**  
@@ -69,7 +69,7 @@ See [`LEANN_EMAIL_DRAFT.md`](LEANN_EMAIL_DRAFT.md).
 Clone one-liner:
 
 ```bash
-git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-j.git
+git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-annotate.git
 cd genomeocean-moe-j
 ```
 
@@ -77,7 +77,7 @@ cd genomeocean-moe-j
 
 ## Verify
 
-- [ ] https://github.com/awang5-debug/genomeocean-moe-j opens  
+- [ ] https://github.com/awang5-debug/genomeocean-moe-annotate opens  
 - [ ] Branch `retrieval-based-pipeline-awang` has latest commits  
 - [ ] Default branch set  
 - [ ] LeAnn invited / accepted  

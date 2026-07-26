@@ -3,7 +3,7 @@
 **Intern:** Anthony Wang (`awang5` / GitHub `awang5-debug`)  
 **Branch:** `retrieval-based-pipeline-awang`  
 **Org upstream:** https://github.com/jgi-genomeocean/genomeocean-moe-j  
-**Personal fork (durable for LeAnn):** https://github.com/awang5-debug/genomeocean-moe-j  
+**Personal fork (durable for LeAnn):** https://github.com/awang5-debug/genomeocean-moe-annotate  
 **Continuation:** LeAnn Lindsey (confirm LBL + GitHub usernames)  
 **Fork checklist:** org forking disabled — personal empty repo + push. See [`team_reviews/handover/GITHUB_PERSONAL_FORK.md`](team_reviews/handover/GITHUB_PERSONAL_FORK.md)
 
@@ -23,7 +23,7 @@ or [`…_for_leann.html`](team_reviews/2026-07-25_moe_handover_summary_for_leann
 
 Give LeAnn:
 
-1. Personal fork URL + branch: https://github.com/awang5-debug/genomeocean-moe-j · `retrieval-based-pipeline-awang`  
+1. Personal fork URL + branch: https://github.com/awang5-debug/genomeocean-moe-annotate · `retrieval-based-pipeline-awang`  
 2. Google Drive link to the **entire** `leann_handover_<stamp>/` folder  
 3. Standalone HTML path (or HTML + `conclusion_figures/`)  
 
@@ -78,7 +78,7 @@ More: [`team_reviews/README.md`](team_reviews/README.md)
 | Operator notes | `phase0/README.md` |
 
 ```bash
-git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-j.git
+git clone -b retrieval-based-pipeline-awang https://github.com/awang5-debug/genomeocean-moe-annotate.git
 cd genomeocean-moe-j
 ```
 
