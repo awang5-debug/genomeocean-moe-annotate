@@ -1,18 +1,20 @@
 # Artifacts sync — sealed results index
 
-**Updated:** 2026-07-24  
-Dori login: `ssh awang5@jgi-interactive05.jgi.lbl.gov`
+**Updated:** 2026-07-25
 
-Compact JSON/MD copies under this folder. Full LRC trees are packaged separately (`HANDOVER.md` §4.1).
+Compact JSON/MD copies under this folder (on **GitHub**). Full science trees ship in the **Google Drive** pack `leann_handover_<stamp>/` — see root [`HANDOVER.md`](../../HANDOVER.md). Do not rely on Anthony’s LRC absolute paths (ephemeral).
 
-## Workstream B — DIAMOND_BC3 product seal (2026-07-21)
+Root [`seal.md`](../../seal.md) is a **deprecated pointer** — prefer files listed below.
+
+## Baseline scoreboard — DIAMOND / DIAMOND+BC3 (2026-07-21)
 
 - `phase2_diamond_bc3_confirm.json` / `.md`
-- Status: **`pass`** · product **`DIAMOND_BC3`**
-- Reviewer: `team_reviews/2026-07-21_workstream_b_seal_for_reviewer.md`
-- Short digest: repo-root [`seal.md`](../../seal.md)
+- Status: **`pass`** as an **engineering calibration / scoreboard** (homology+composition strength on this panel)
+- **Not** the MoE project’s success condition; MoE must eventually clear or beat this bar
+- Method label in the seal file: `DIAMOND_BC3` (selective DIAMOND + BC3 on gaps)
+- Reviewer trail: `team_reviews/2026-07-21_workstream_b_seal_for_reviewer.md`
 
-## Concordant rescue (non-product, powered negative)
+## Concordant rescue (powered negative)
 
 - `moe_concordant_rescue_dossier.json` / `.md`
 - `n(R_concordant)=208`; niche hypotheses **not** passed; no MoE Pass
@@ -23,7 +25,6 @@ Compact JSON/MD copies under this folder. Full LRC trees are packaged separately
 - `blast_gap_ceiling.json` / `.md`
 - Primary stratum `no_raw_alignment` · decision **`mixed_recovery`**
 - Reviewer: `team_reviews/2026-07-23_blast_gap_ceiling_results_for_reviewer.md`
-- Critical review: `team_reviews/2026-07-23_blast_gap_ceiling_results_critical_review.md`
 
 ## Workstream A — gap niche + metric sensitivity
 
@@ -42,3 +43,4 @@ Compact JSON/MD copies under this folder. Full LRC trees are packaged separately
 - HTML: `team_reviews/2026-07-25_moe_handover_summary_for_leann.html`
 - Figures: `team_reviews/conclusion_figures/`
 - Conclusion MD: `team_reviews/2026-07-25_internship_project_conclusion_for_reviewer.md`
+- Reorg review: `team_reviews/2026-07-25_github_drive_handoff_reorg_critical_review.md`
